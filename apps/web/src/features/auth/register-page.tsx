@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { PasswordInput } from '@/components/password-input';
+import { NewPasswordField } from '@/components/new-password-field';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -105,7 +105,8 @@ export function RegisterPage({ invite }: { invite?: RegisterInvite } = {}) {
       ) : null}
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" noValidate>
-          <div className="grid gap-5 sm:grid-cols-2">
+          {/* `items-start`: a message that wraps under one field must not stretch its neighbour. */}
+          <div className="grid items-start gap-5 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="name"
@@ -162,23 +163,11 @@ export function RegisterPage({ invite }: { invite?: RegisterInvite } = {}) {
               </FormItem>
             )}
           />
-          <FormField
+          <NewPasswordField
             control={form.control}
             name="password"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Password</FormLabel>
-                <FormControl>
-                  <PasswordInput
-                    autoComplete="new-password"
-                    className="h-11 rounded-lg pr-11"
-                    {...field}
-                  />
-                </FormControl>
-                <FormDescription>At least 8 characters.</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="Password"
+            inputClassName="h-11 rounded-lg pr-11"
           />
           <FormField
             control={form.control}

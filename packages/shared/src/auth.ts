@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tooLong } from './messages.js';
 import {
   emailSchema,
   meResponseSchema,
@@ -8,10 +9,62 @@ import {
   usernameSchema,
 } from './users.js';
 
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+
+/**
+ * What a new password needs. One list for both sides: the forms tick the lines off while the
+ * member types (`NewPasswordField` on the web) and `passwordSchema` refuses a password that
+ * misses any. Letters and digits of every script count; a symbol is whatever is neither.
+ */
+export const PASSWORD_RULES = [
+  {
+    id: 'length',
+    label: `At least ${PASSWORD_MIN_LENGTH} characters`,
+    test: (password: string) => password.length >= PASSWORD_MIN_LENGTH,
+  },
+  {
+    id: 'uppercase',
+    label: 'One uppercase letter',
+    test: (password: string) => /\p{Lu}/u.test(password),
+  },
+  { id: 'number', label: 'One number', test: (password: string) => /\p{Nd}/u.test(password) },
+  {
+    id: 'symbol',
+    label: 'One symbol, like ! or #',
+    test: (password: string) => /[^\p{L}\p{N}]/u.test(password),
+  },
+] as const;
+export type PasswordRule = (typeof PASSWORD_RULES)[number];
+
+/** The rules a password does not meet yet, in the order of the list. */
+export const unmetPasswordRules = (password: string): PasswordRule[] =>
+  PASSWORD_RULES.filter((rule) => !rule.test(password));
+
+/** Everything that is missing in one sentence, so nobody fixes one rule to be told the next. */
+const passwordProblem = (password: string): string =>
+  `Your password needs ${new Intl.ListFormat('en-GB').format(
+    unmetPasswordRules(password).map((rule) => rule.label.toLowerCase()),
+  )}`;
+
+/** A password being chosen: registration, a change, a reset. */
 export const passwordSchema = z
   .string()
-  .min(8, 'At least 8 characters')
-  .max(128, 'At most 128 characters');
+  .max(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'Your password'))
+  .refine((password) => unmetPasswordRules(password).length === 0, {
+    error: (issue) => passwordProblem(String(issue.input)),
+  });
+
+/**
+ * A password the account already has (signing in, confirming a change): never held to the rules
+ * above, since an account keeps the password it was given before them, only to the length the
+ * API is willing to hash.
+ */
+export const currentPasswordSchema = (missing = 'Enter your password') =>
+  z
+    .string()
+    .min(1, missing)
+    .max(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'This password'));
 
 export const registerSchema = z.object({
   email: emailSchema,
@@ -33,26 +86,33 @@ export type RegisterData = z.output<typeof registerSchema>;
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, 'Password is required').max(128),
+  password: currentPasswordSchema(),
 });
 export type LoginInput = z.input<typeof loginSchema>;
 export type LoginData = z.output<typeof loginSchema>;
 
+/** What the forms and the API answer when the "new" password is the one already in use. */
+export const SAME_PASSWORD = 'Your new password must be different from your current one';
+
 /** Change the own password; every other session is signed out, the current one stays. */
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Enter your current password').max(128),
+    currentPassword: currentPasswordSchema('Enter your current password'),
     newPassword: passwordSchema,
   })
   .refine((value) => value.currentPassword !== value.newPassword, {
-    message: 'Choose a password you have not used just now',
+    message: SAME_PASSWORD,
     path: ['newPassword'],
   });
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 export type ChangePasswordData = z.output<typeof changePasswordSchema>;
 
 /** Opaque single-use tokens from the links we mail (verify address, reset password). */
-const emailTokenSchema = z.string().trim().min(1, 'The link is incomplete').max(200);
+const emailTokenSchema = z
+  .string()
+  .trim()
+  .min(1, 'The link is incomplete')
+  .max(200, 'This link is not valid');
 
 export const verifyEmailSchema = z.object({ token: emailTokenSchema });
 export type VerifyEmailInput = z.input<typeof verifyEmailSchema>;
@@ -94,7 +154,7 @@ export type AuthResponse = z.infer<typeof authResponseSchema>;
 /** Settings → Email: the new address waits for the link mailed to it; the password proves the owner asked. */
 export const changeEmailSchema = z.object({
   newEmail: emailSchema,
-  password: z.string().min(1, 'Enter your password'),
+  password: currentPasswordSchema(),
 });
 export type ChangeEmailInput = z.input<typeof changeEmailSchema>;
 export type ChangeEmailData = z.output<typeof changeEmailSchema>;

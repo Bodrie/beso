@@ -3,21 +3,15 @@ import { cn } from 'cn';
 import { Link } from 'react-router';
 import { WORDMARK } from './logo-paths';
 
-type WordmarkProps = {
-  className?: string;
-  /** `mono`: everything in the text colour (the sign-in panel, where the accent would not read). */
-  variant?: 'solid' | 'mono';
-};
-
 /**
  * The brand: "Be•So" drawn as one rounded stroke, "Be" in the text colour, "So" and the dot in
  * the accent; the o is open, its top-right quarter floating off (the tab and app icons are that
- * o alone). The geometry lives in `scripts/brand-assets.mjs` (`pnpm brand`), which writes
- * `logo-paths.ts` and renders the icons and the mail header from the same drawing. The box is
- * 48 tall for a cap height of 36, so `h-[26px]` gives a B of about 19.5 px.
+ * o alone, and the sign-in poster is that o at architectural scale). The geometry lives in
+ * `scripts/brand-assets.mjs` (`pnpm brand`), which writes `logo-paths.ts` and renders the icons,
+ * the poster and the mail header from the same drawing. The box is 48 tall for a cap height of
+ * 36, so `h-[26px]` gives a B of about 19.5 px.
  */
-export function Wordmark({ className, variant = 'solid' }: WordmarkProps) {
-  const mono = variant === 'mono';
+export function Wordmark({ className }: { className?: string }) {
   return (
     <svg
       viewBox={WORDMARK.viewBox}
@@ -29,8 +23,8 @@ export function Wordmark({ className, variant = 'solid' }: WordmarkProps) {
       strokeLinejoin="round"
     >
       <path d={WORDMARK.be} stroke="currentColor" />
-      <path d={WORDMARK.so} className={mono ? 'stroke-current' : 'stroke-primary'} />
-      <path d={WORDMARK.dot} className={mono ? 'fill-current' : 'fill-primary'} />
+      <path d={WORDMARK.so} className="stroke-primary" />
+      <path d={WORDMARK.dot} className="fill-primary" />
     </svg>
   );
 }

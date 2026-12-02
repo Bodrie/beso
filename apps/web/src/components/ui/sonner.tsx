@@ -28,6 +28,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
           '--border-radius': 'var(--radius)',
+          // The close button sits on the toast's right corner; sonner puts it on the left
+          // (its own right-hand placement is tied to `dir="rtl"`).
+          '--toast-close-button-start': 'unset',
+          '--toast-close-button-end': '0',
+          '--toast-close-button-transform': 'translate(35%, -35%)',
         } as React.CSSProperties
       }
       {...props}

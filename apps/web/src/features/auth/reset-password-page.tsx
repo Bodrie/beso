@@ -4,6 +4,7 @@ import { Loader2Icon, MailWarningIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { NewPasswordField } from '@/components/new-password-field';
 import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import {
@@ -86,22 +87,11 @@ export function ResetPasswordPage() {
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" noValidate>
-          <FormField
+          <NewPasswordField
             control={form.control}
             name="newPassword"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>New password</FormLabel>
-                <FormControl>
-                  <PasswordInput
-                    autoComplete="new-password"
-                    className="h-11 rounded-lg pr-11"
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="New password"
+            inputClassName="h-11 rounded-lg pr-11"
           />
           <FormField
             control={form.control}

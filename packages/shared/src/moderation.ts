@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './common.js';
+import { tooLong } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { userSummarySchema } from './users.js';
 
@@ -42,7 +43,7 @@ export const createReportSchema = z.object({
   details: z
     .string()
     .trim()
-    .max(REPORT_DETAILS_MAX_LENGTH, `At most ${REPORT_DETAILS_MAX_LENGTH} characters`)
+    .max(REPORT_DETAILS_MAX_LENGTH, tooLong(REPORT_DETAILS_MAX_LENGTH, 'Your description'))
     .optional(),
 });
 export type CreateReportInput = z.input<typeof createReportSchema>;

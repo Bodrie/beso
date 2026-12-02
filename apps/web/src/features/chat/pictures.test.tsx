@@ -267,7 +267,7 @@ describe('chat pictures', () => {
 
     const many = Array.from({ length: MESSAGE_MAX_IMAGES + 2 }, (_, n) => photo(`p${n}.png`));
     await user.upload(screen.getByLabelText('Attach pictures'), many);
-    const refusal = `At most ${MESSAGE_MAX_IMAGES} pictures per message.`;
+    const refusal = `A message can have at most ${MESSAGE_MAX_IMAGES} pictures.`;
     expect(await screen.findByText(refusal)).toBeInTheDocument();
     expect(
       within(

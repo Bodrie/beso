@@ -443,7 +443,7 @@ export class ConversationsService {
       const toAdd = wanted.filter((person) => !current.has(person.id));
       if (current.size + toAdd.length > GROUP_MAX_MEMBERS) {
         throw badRequest(`A group can have at most ${GROUP_MAX_MEMBERS} members`, {
-          userIds: `At most ${GROUP_MAX_MEMBERS} members`,
+          userIds: `A group can have at most ${GROUP_MAX_MEMBERS} members`,
         });
       }
       if (toAdd.length === 0) return { added: 0, line: null };

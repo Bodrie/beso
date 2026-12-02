@@ -1,16 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { passwordSchema } from '@beso/shared';
+import { SAME_PASSWORD, currentPasswordSchema, passwordSchema } from '@beso/shared';
 import { useMutation } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { NewPasswordField } from '@/components/new-password-field';
 import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -21,12 +21,12 @@ import { changePassword } from '@/lib/api/auth';
 
 const formSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Enter your current password'),
+    currentPassword: currentPasswordSchema('Enter your current password'),
     newPassword: passwordSchema,
     confirmPassword: z.string(),
   })
   .refine((value) => value.newPassword !== value.currentPassword, {
-    message: 'Choose a password you have not used just now',
+    message: SAME_PASSWORD,
     path: ['newPassword'],
   })
   .refine((value) => value.confirmPassword === value.newPassword, {
@@ -70,19 +70,11 @@ export function PasswordForm() {
             </FormItem>
           )}
         />
-        <FormField
+        <NewPasswordField
           control={form.control}
           name="newPassword"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>New password</FormLabel>
-              <FormControl>
-                <PasswordInput autoComplete="new-password" className="pr-11" {...field} />
-              </FormControl>
-              <FormDescription>At least 8 characters.</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
+          label="New password"
+          inputClassName="pr-11"
         />
         <FormField
           control={form.control}

@@ -280,7 +280,7 @@ export function MessageComposer({
             disabled={disabled}
             onClick={() =>
               attached >= MESSAGE_MAX_IMAGES
-                ? toast.error(`At most ${MESSAGE_MAX_IMAGES} pictures per message.`)
+                ? toast.error(`A message can have at most ${MESSAGE_MAX_IMAGES} pictures.`)
                 : fileInputRef.current?.click()
             }
           >

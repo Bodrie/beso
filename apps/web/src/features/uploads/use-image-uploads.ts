@@ -18,7 +18,7 @@ export function useImageUploads(kind: ImageUploadKind, max: number, owner: strin
   const [items, setItems] = useState<ImageUploadItem[]>([]);
   const controllers = useRef(new Map<string, AbortController>());
   const previews = useRef(new Map<string, string>());
-  const tooMany = `At most ${max} pictures per ${owner}.`;
+  const tooMany = `A ${owner} can have at most ${max} pictures.`;
 
   const release = useCallback((id: string) => {
     controllers.current.get(id)?.abort();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tooLong } from './messages.js';
 import { paginatedSchema } from './pagination.js';
 
 /**
@@ -110,6 +111,7 @@ export function extractEntities(text: string): TextEntities {
 
 // --- hashtag pages -------------------------------------------------------------
 const HASHTAG_PATTERN = /^[\p{L}\p{N}_]+$/u;
+const TAG_CHARACTERS = 'A tag can only have letters, digits and underscores';
 
 /** A tag as it appears in a URL (`/tags/:tag`): a leading `#` is tolerated, case is folded. */
 export const hashtagSchema = z
@@ -120,9 +122,9 @@ export const hashtagSchema = z
     z
       .string()
       .toLowerCase()
-      .min(1, 'Tag is required')
-      .max(HASHTAG_MAX_LENGTH, `At most ${HASHTAG_MAX_LENGTH} characters`)
-      .regex(HASHTAG_PATTERN, 'Letters, digits and underscores only')
+      .min(1, 'Enter a tag')
+      .max(HASHTAG_MAX_LENGTH, tooLong(HASHTAG_MAX_LENGTH, 'This tag'))
+      .regex(HASHTAG_PATTERN, TAG_CHARACTERS)
       .regex(HAS_LETTER, 'A tag needs at least one letter'),
   );
 
@@ -150,8 +152,8 @@ export const tagSuggestQuerySchema = z.object({
         .string()
         .toLowerCase()
         .min(1, 'Type something after #')
-        .max(HASHTAG_MAX_LENGTH, `At most ${HASHTAG_MAX_LENGTH} characters`)
-        .regex(HASHTAG_PATTERN, 'Letters, digits and underscores only'),
+        .max(HASHTAG_MAX_LENGTH, tooLong(HASHTAG_MAX_LENGTH, 'This tag'))
+        .regex(HASHTAG_PATTERN, TAG_CHARACTERS),
     ),
 });
 export type TagSuggestQuery = z.output<typeof tagSuggestQuerySchema>;

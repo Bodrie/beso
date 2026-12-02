@@ -10,7 +10,20 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
-    expect(screen.getByText('Password is required')).toBeInTheDocument();
+    expect(screen.getByText('Enter your password')).toBeInTheDocument();
+  });
+
+  it('says in plain words that a password is longer than any account can have', async () => {
+    renderApp('/login');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Email'), 'alice@example.com');
+    await user.click(screen.getByLabelText('Password'));
+    await user.paste('x'.repeat(129));
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByText('This password is too long (maximum 128 characters)'),
+    ).toBeInTheDocument();
   });
 
   it('shows the API message for wrong credentials', async () => {

@@ -762,7 +762,7 @@ export const FEATURED_BADGES_MAX = 3;
 export const featuredBadgesSchema = z.object({
   keys: z
     .array(z.string().regex(/^[a-z0-9-]{1,64}$/))
-    .max(FEATURED_BADGES_MAX, `At most ${FEATURED_BADGES_MAX} badges`)
+    .max(FEATURED_BADGES_MAX, `You can feature at most ${FEATURED_BADGES_MAX} badges`)
     .refine((keys) => new Set(keys).size === keys.length, 'Each badge only once'),
 });
 export type FeaturedBadgesInput = z.infer<typeof featuredBadgesSchema>;

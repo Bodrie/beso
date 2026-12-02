@@ -74,7 +74,7 @@ export class VoiceProcessor {
     }
     if (info.durationMs > VOICE_LIMITS.maxDurationMs) {
       throw badRequest('Voice message is too long', {
-        file: `At most ${VOICE_LIMITS.maxDurationMs / 1000} seconds`,
+        file: `A voice message can be at most ${VOICE_LIMITS.maxDurationMs / 1000} seconds long`,
       });
     }
     return { data: input, durationMs: Math.max(1, info.durationMs), contentType: 'audio/ogg' };

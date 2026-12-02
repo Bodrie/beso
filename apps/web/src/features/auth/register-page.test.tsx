@@ -96,6 +96,54 @@ describe('RegisterPage', () => {
     expect(await screen.findByText('This username is taken')).toBeInTheDocument();
   });
 
+  it('ticks the password rules off while typing and sends nothing until all are met', async () => {
+    renderApp('/register');
+    const user = userEvent.setup();
+    const password = await screen.findByLabelText('Password');
+    expect(password).toHaveAccessibleDescription(
+      /At least 8 characters: missing\s+One uppercase letter: missing\s+One number: missing\s+One symbol, like ! or #: missing/,
+    );
+
+    await user.type(screen.getByLabelText('Username'), 'newbie');
+    await user.type(screen.getByLabelText('Name'), 'New Person');
+    await user.type(screen.getByLabelText('Email'), 'new@example.com');
+    await user.type(password, 'password');
+    expect(password).toHaveAccessibleDescription(
+      /At least 8 characters: done\s+One uppercase letter: missing/,
+    );
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => expect(password).toBeInvalid());
+    expect(mockDb.lastRegistration).toBeNull();
+    // The list is the message: the sentence of the schema is not repeated under it.
+    expect(screen.queryByText(/Your password needs/)).not.toBeInTheDocument();
+
+    await user.type(password, 'A1!');
+    await waitFor(() => expect(password).toBeValid());
+    expect(password).toHaveAccessibleDescription(
+      /One uppercase letter: done\s+One number: done\s+One symbol, like ! or #: done/,
+    );
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { name: 'Check your inbox' })).toBeInTheDocument();
+  });
+
+  it('says what is wrong with a name, a username and an address in plain words', async () => {
+    renderApp('/register');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Username'), 'ab');
+    await user.click(screen.getByLabelText('Email'));
+    await user.paste(`${'a'.repeat(250)}@example.com`);
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(
+      await screen.findByText('Your username is too short (minimum 3 characters)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enter your name')).toBeInTheDocument();
+    expect(
+      screen.getByText('This email address is too long (maximum 254 characters)'),
+    ).toBeInTheDocument();
+  });
+
   it('signs the new member in and holds them on the waiting room until the address is confirmed', async () => {
     renderApp('/register');
     await fillForm('newbie');

@@ -476,7 +476,7 @@ describe('chat', () => {
       ),
     }).expect(400);
     expect(apiErrorSchema.parse(tooMany.body).fields).toEqual({
-      imageKeys: `At most ${MESSAGE_MAX_IMAGES} pictures`,
+      imageKeys: `A message can have at most ${MESSAGE_MAX_IMAGES} pictures`,
     });
     const bobs = await uploadPicture(bobSession.agent, 'message');
     const notMine = await send({ imageKeys: [one.key, bobs.key] }).expect(400);

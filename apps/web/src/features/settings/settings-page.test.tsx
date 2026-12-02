@@ -27,6 +27,34 @@ describe('SettingsPage', () => {
     expect(mockDb.calls.passwordChanges).toBe(0);
   });
 
+  it('holds a new password to the rules before anything is sent', async () => {
+    signedInAs(alice);
+    renderApp('/settings');
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    await fill(user, ['Password123!', 'newpassword', 'newpassword']);
+
+    const field = screen.getByLabelText('New password');
+    await waitFor(() => expect(field).toBeInvalid());
+    expect(field).toHaveAccessibleDescription(
+      /At least 8 characters: done\s+One uppercase letter: missing\s+One number: missing/,
+    );
+    expect(mockDb.calls.passwordChanges).toBe(0);
+  });
+
+  it('wants a new password that is not the current one', async () => {
+    signedInAs(alice);
+    renderApp('/settings');
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    await fill(user, ['Password123!', 'Password123!', 'Password123!']);
+
+    expect(
+      await screen.findByText('Your new password must be different from your current one'),
+    ).toBeInTheDocument();
+    expect(mockDb.calls.passwordChanges).toBe(0);
+  });
+
   it('puts a wrong current password on its field', async () => {
     signedInAs(alice);
     renderApp('/settings');

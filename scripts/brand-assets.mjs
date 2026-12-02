@@ -8,7 +8,10 @@
  *     notification), all of them the open o;
  *   - apps/web/public/mail-logo.png: the wordmark on a white tile, the picture every mail shows
  *     in its header (hosted by the web app, see apps/api/src/email/brand.ts), and
- *     apps/api/src/email/mail-logo.ts with its path and CSS size.
+ *     apps/api/src/email/mail-logo.ts with its path and CSS size;
+ *   - apps/web/public/auth-poster.svg and auth-poster-dark.svg: the sign-in pages' poster, the
+ *     open o at architectural scale with "Be social." set inside it (placed by `.auth-poster`
+ *     in apps/web/src/index.css).
  * Rendering uses the API's `sharp`; the generated modules go through Prettier, so the tree
  * stays clean. `--preview <file.png>` also writes a sheet with the wordmark on both themes and
  * the icons.
@@ -77,10 +80,9 @@ function openO(cx, cy, r, stroke) {
   const R = r + stroke + (1.6 * r) / 9.7;
   const [b1x, b1y] = at(cx, cy, R, -68);
   const [b2x, b2y] = at(cx, cy, R, -24);
-  return {
-    d: `M${a1x} ${a1y} A${f(r)} ${f(r)} 0 1 0 ${a2x} ${a2y} M${b1x} ${b1y} A${f(R)} ${f(R)} 0 0 1 ${b2x} ${b2y}`,
-    right: Math.max(cx + r, b2x),
-  };
+  const ring = `M${a1x} ${a1y} A${f(r)} ${f(r)} 0 1 0 ${a2x} ${a2y}`;
+  const quarter = `M${b1x} ${b1y} A${f(R)} ${f(R)} 0 0 1 ${b2x} ${b2y}`;
+  return { d: `${ring} ${quarter}`, ring, quarter, right: Math.max(cx + r, b2x) };
 }
 
 function drawWordmark() {
@@ -139,6 +141,30 @@ const iconSvg = ({ color, stroke }, background = '', scale = 1) => {
   const offset = f(24 - 24 * scale);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${background}<g transform="translate(${offset} ${offset}) scale(${scale})"><path d="${iconPath(stroke)}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 };
+
+/**
+ * The sign-in poster (R16, proposal "Big blue"): the open o about 910 px across on a comp of
+ * 1000 × 900 px, its floating quarter in peach, and "Be social." inside the ring: "Be so" in the
+ * ink, "cial." in a tint of the ground, so the name explains itself. The page's CSS scales the
+ * drawing and lets the screen's left and bottom edges crop it; the ground is CSS (`--poster`).
+ *
+ * The headline is Outfit Bold (SIL Open Font License 1.1) set at 150 px, line height 0.9,
+ * tracking -0.04 em, its top-left corner at 56, 336, and outlined once, so no font is loaded for
+ * it: these are the glyphs as paths in the comp's pixels (first baseline 459, second 594).
+ */
+const POSTER = {
+  // The wordmark's o (r 9.97, stroke 4.05) enlarged 38.1 times, centred where the comp has it.
+  o: openO(196, 500, 380, 154),
+  stroke: 154,
+  // Everything the drawing can reach: the ring's left edge to the quarter's far cap.
+  viewBox: '-261 -131 1080 1088',
+  ink: 'M111.3 459L84.2 459L84.2 440.7L109.1 440.7Q116 440.7 119.9 436.6Q123.8 432.6 123.8 426.8L123.8 426.8Q123.8 422.7 122 419.6Q120.2 416.4 117.0 414.6Q113.8 412.8 109.1 412.8L109.1 412.8L84.2 412.8L84.2 394.9L107.2 394.9Q113 394.9 116.6 392.0Q120.2 389.1 120.2 383.1L120.2 383.1Q120.2 377.3 116.6 374.3Q113 371.4 107.2 371.4L107.2 371.4L84.2 371.4L84.2 353.1L111.7 353.1Q121.8 353.1 129.0 356.9Q136.1 360.6 139.8 366.9Q143.6 373.2 143.6 380.9L143.6 380.9Q143.6 390.6 137.3 397.4Q131 404.1 118.7 406.6L118.7 406.6L119.3 398.7Q132.6 401.3 139.9 409.1Q147.2 416.9 147.2 428.3L147.2 428.3Q147.2 436.9 142.9 443.9Q138.6 450.9 130.6 454.9Q122.6 459 111.3 459L111.3 459ZM89.4 459L66.2 459L66.2 353.1L89.4 353.1L89.4 459ZM190.2 460.6L190.2 460.6Q178.4 460.6 169.2 455.8Q159.9 450.9 154.7 442.2Q149.4 433.5 149.4 422.6L149.4 422.6Q149.4 411.6 154.6 403.0Q159.8 394.4 168.6 389.4Q177.5 384.4 188.6 384.4L188.6 384.4Q199.4 384.4 207.6 389.1Q215.9 393.8 220.6 402Q225.3 410.3 225.3 420.9L225.3 420.9Q225.3 422.9 225.1 425.0Q224.9 427.2 224.3 430.1L224.3 430.1L161.4 430.2L161.4 414.4L214.5 414.3L204.6 420.9Q204.5 414.6 202.7 410.5Q200.9 406.4 197.4 404.2Q193.8 402 188.7 402L188.7 402Q183.3 402 179.4 404.5Q175.4 406.9 173.2 411.4Q171.0 415.9 171.0 422.4L171.0 422.4Q171.0 428.9 173.4 433.4Q175.7 438 180.0 440.5Q184.2 442.9 190.1 442.9L190.1 442.9Q195.5 442.9 199.8 441.1Q204.2 439.2 207.5 435.4L207.5 435.4L220.1 448.1Q214.7 454.4 207.0 457.5Q199.4 460.6 190.2 460.6ZM90.7 595.8L90.7 595.8Q84.2 595.8 78.0 594.1Q71.8 592.5 66.4 589.4Q61.1 586.4 57.4 582.3L57.4 582.3L70.4 569.1Q74 573 79.0 575.2Q83.9 577.4 89.8 577.4L89.8 577.4Q93.8 577.4 96.0 576.1Q98.2 575.0 98.2 572.9L98.2 572.9Q98.2 570.1 95.5 568.7Q92.9 567.3 88.8 566.2Q84.8 565.0 80.3 563.7Q75.8 562.4 71.8 560.0Q67.7 557.5 65.2 553.3Q62.6 549 62.6 542.4L62.6 542.4Q62.6 535.4 66.2 530.2Q69.8 525 76.4 522Q83 519 91.8 519L91.8 519Q101.2 519 109.0 522.2Q116.9 525.5 121.8 531.8L121.8 531.8L108.8 545.0Q105.3 540.9 101.1 539.3Q96.8 537.6 92.8 537.6L92.8 537.6Q88.8 537.6 86.9 538.7Q85.0 539.9 85.0 542.0L85.0 542.0Q85.0 544.2 87.5 545.5Q90.0 546.9 94.1 548.0Q98.2 549 102.7 550.5Q107.2 552 111.2 554.5Q115.3 557.1 117.8 561.4Q120.3 565.6 120.3 572.5L120.3 572.5Q120.3 583.2 112.3 589.5Q104.3 595.8 90.7 595.8ZM161.9 595.6L161.9 595.6Q150.7 595.6 141.6 590.6Q132.5 585.6 127.3 576.9Q122 568.2 122 557.4L122 557.4Q122 546.6 127.3 538.0Q132.5 529.5 141.5 524.5Q150.5 519.5 161.9 519.5L161.9 519.5Q173.3 519.5 182.3 524.4Q191.3 529.4 196.6 538.0Q201.8 546.6 201.8 557.4L201.8 557.4Q201.8 568.2 196.6 576.9Q191.3 585.6 182.3 590.6Q173.3 595.6 161.9 595.6ZM161.9 574.8L161.9 574.8Q166.8 574.8 170.6 572.6Q174.3 570.5 176.4 566.5Q178.4 562.5 178.4 557.4L178.4 557.4Q178.4 552.3 176.3 548.5Q174.2 544.6 170.5 542.5Q166.8 540.3 161.9 540.3L161.9 540.3Q157.1 540.3 153.3 542.5Q149.6 544.6 147.5 548.5Q145.4 552.5 145.4 557.5L145.4 557.5Q145.4 562.5 147.5 566.5Q149.6 570.5 153.3 572.6Q157.1 574.8 161.9 574.8Z',
+  tint: 'M242.4 595.6L242.4 595.6Q231.2 595.6 222.0 590.7Q212.9 585.8 207.7 577.0Q202.4 568.4 202.4 557.5L202.4 557.5Q202.4 546.6 207.7 538.0Q213.0 529.4 222.2 524.4Q231.3 519.5 242.8 519.5L242.8 519.5Q251.3 519.5 258.4 522.4Q265.6 525.3 271.1 531.1L271.1 531.1L256.4 545.9Q253.8 543 250.5 541.6Q247.1 540.3 242.8 540.3L242.8 540.3Q237.8 540.3 234.0 542.5Q230.1 544.6 228.0 548.5Q225.8 552.3 225.8 557.4L225.8 557.4Q225.8 562.5 228.0 566.4Q230.1 570.3 234.0 572.5Q237.9 574.8 242.8 574.8L242.8 574.8Q247.3 574.8 250.8 573.2Q254.3 571.6 256.9 568.8L256.9 568.8L271.4 583.5Q265.7 589.5 258.5 592.6Q251.3 595.6 242.4 595.6ZM298.6 594L275.6 594L275.6 521.1L298.6 521.1L298.6 594ZM287.1 511.1L287.1 511.1Q281.8 511.1 278.2 507.4Q274.7 503.7 274.7 498.4L274.7 498.4Q274.7 493.1 278.2 489.4Q281.8 485.9 287.1 485.9L287.1 485.9Q292.6 485.9 296 489.4Q299.4 493.1 299.4 498.4L299.4 498.4Q299.4 503.7 296 507.4Q292.6 511.1 287.1 511.1ZM339.2 595.5L339.2 595.5Q329.1 595.5 321.3 590.5Q313.4 585.6 308.8 577.0Q304.3 568.5 304.3 557.5L304.3 557.5Q304.3 546.6 308.8 538.0Q313.4 529.5 321.3 524.5Q329.1 519.6 339.2 519.6L339.2 519.6Q346.5 519.6 352.5 522.5Q358.4 525.3 362.1 530.3Q365.9 535.4 366.3 541.8L366.3 541.8L366.3 573.3Q365.9 579.8 362.2 584.8Q358.5 589.8 352.5 592.6Q346.5 595.5 339.2 595.5ZM343.8 574.8L343.8 574.8Q351.2 574.8 355.7 569.9Q360.2 565.0 360.2 557.5L360.2 557.5Q360.2 552.5 358.2 548.5Q356.1 544.6 352.5 542.5Q348.8 540.3 344 540.3L344 540.3Q339.2 540.3 335.5 542.5Q331.8 544.6 329.7 548.5Q327.5 552.5 327.5 557.5L327.5 557.5Q327.5 562.5 329.6 566.4Q331.7 570.3 335.4 572.5Q339.2 574.8 343.8 574.8ZM381.8 594L359.3 594L359.3 574.4L362.8 556.6L359.3 539.0L359.3 521.1L381.8 521.1L381.8 594ZM414.9 594L392 594L392 485.1L414.9 485.1L414.9 594ZM439.5 595.6L439.5 595.6Q433.7 595.6 429.8 591.6Q425.9 587.5 425.9 581.9L425.9 581.9Q425.9 575.9 429.8 571.9Q433.7 567.9 439.5 567.9L439.5 567.9Q445.5 567.9 449.4 571.9Q453.2 575.9 453.2 581.9L453.2 581.9Q453.2 587.5 449.4 591.6Q445.5 595.6 439.5 595.6Z',
+};
+/** Peach, `oklch(0.86 0.09 58)`: the one warm colour, from the ready-made avatars' grounds. */
+const PEACH = '#fec396';
+const posterSvg = ({ ring, ink, tint }) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${POSTER.viewBox}"><g fill="none" stroke-width="${POSTER.stroke}" stroke-linecap="round"><path d="${POSTER.o.ring}" stroke="${ring}"/><path d="${POSTER.o.quarter}" stroke="${PEACH}"/></g><path d="${POSTER.ink}" fill="${ink}"/><path d="${POSTER.tint}" fill="${tint}"/></svg>\n`;
 
 const png = (svg, size) =>
   sharp(Buffer.from(svg), { density: 600 }).resize(size, size).png().toBuffer();
@@ -215,6 +241,18 @@ await writeFile(
   await png(iconSvg({ color: '#ffffff', stroke: 6 }), 96),
 );
 
+// The poster: white on the accent in the light theme (the tint is `oklch(0.86 0.07 238)`); on
+// the dark theme's navy the ring takes the accent and the headline its own ink and tint
+// (`oklch(0.97 0.01 240)`, `oklch(0.7 0.11 235)`).
+await writeFile(
+  path.join(webPublic, 'auth-poster.svg'),
+  posterSvg({ ring: '#ffffff', ink: '#ffffff', tint: '#a6d8fa' }),
+);
+await writeFile(
+  path.join(webPublic, 'auth-poster-dark.svg'),
+  posterSvg({ ring: ACCENT_DARK, ink: '#eff6fb', tint: '#50a9d9' }),
+);
+
 // The mail header: the wordmark 26 px tall (as in the web's header) on a white tile with the
 // card's border, rendered at 4× for sharp screens. The tile is part of the picture because a
 // mail client in dark mode (Gmail on Android above all) turns the HTML's light background dark
@@ -271,5 +309,5 @@ if (preview) {
 }
 
 console.log(
-  `written: ${path.relative(root, webPaths)}, favicon.ico, icon.svg, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png, badge-96.png, mail-logo.png (${mail.length} bytes, ${mailSize.width}×${mailSize.height}), ${path.relative(root, emailModule)}${preview ? `, ${preview}` : ''}`,
+  `written: ${path.relative(root, webPaths)}, favicon.ico, icon.svg, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png, badge-96.png, auth-poster.svg, auth-poster-dark.svg, mail-logo.png (${mail.length} bytes, ${mailSize.width}×${mailSize.height}), ${path.relative(root, emailModule)}${preview ? `, ${preview}` : ''}`,
 );

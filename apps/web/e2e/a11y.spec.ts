@@ -54,6 +54,12 @@ test.describe('accessibility (signed out)', () => {
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy notice' })).toBeVisible();
     await audit(page, '/privacy');
+    // The card and the poster on the dark theme's navy.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/login');
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audit(page, '/login (dark)');
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/terms');
     await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible();
     await audit(page, '/terms');

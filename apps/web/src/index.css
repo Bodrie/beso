@@ -51,6 +51,9 @@
   /* Behind the picture viewer: dark in both themes, so pictures are seen as they are. */
   --scrim: oklch(0.13 0.01 255 / 0.96);
   --scrim-foreground: oklch(0.97 0.004 250);
+  /* The sign-in poster's ground: the brand blue itself, a deep navy in the dark theme. */
+  --poster: oklch(0.5 0.15 241);
+  --poster-foreground: oklch(1 0 0);
 }
 
 .dark {
@@ -87,6 +90,8 @@
   --collector-silver: oklch(0.8 0.015 250);
   --collector-gold: oklch(0.82 0.15 88);
   --collector-platinum: oklch(0.8 0.07 205);
+  --poster: oklch(0.29 0.105 255);
+  --poster-foreground: oklch(0.93 0.008 250);
 }
 
 @theme inline {
@@ -246,21 +251,111 @@
   }
 }
 
-/* Sign in / sign up brand panel: a mesh of brand hues on deep navy, with a faint grid. */
-.auth-panel {
-  background-color: oklch(0.24 0.06 262);
-  background-image:
-    radial-gradient(at 18% 22%, oklch(0.6 0.17 241 / 0.95) 0, transparent 55%),
-    radial-gradient(at 82% 8%, oklch(0.58 0.2 300 / 0.55) 0, transparent 50%),
-    radial-gradient(at 72% 82%, oklch(0.74 0.14 190 / 0.65) 0, transparent 55%),
-    radial-gradient(at 8% 92%, oklch(0.5 0.19 262 / 0.8) 0, transparent 50%);
+/*
+ * Sign-in pages (R16, the "Big blue" poster): one flat field of the brand blue with the logo's
+ * open o at architectural scale and "Be social." inside it, and the form on a card. The drawing
+ * is a static picture `pnpm brand` writes (public/auth-poster*.svg: the o, its peach quarter and
+ * the headline as outlines), so nothing here costs JavaScript.
+ *
+ * `--u` is one pixel of the 1000 × 900 comp the drawing was composed on. From `lg` up the poster
+ * fills the screen left of the card (which reaches 120 px into it) and stays put while a long
+ * form scrolls; the drawing grows with the window's height, never past the poster's width, and
+ * the screen's left and bottom edges crop the o. Below `lg` the form comes first and the poster
+ * is a foot under the card, which overlaps it.
+ */
+.auth-page {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
 }
-.auth-panel-grid {
-  background-image:
-    linear-gradient(to right, oklch(1 0 0 / 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(1 0 0 / 0.08) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 50% 40%, black 30%, transparent 75%);
+.auth-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding: 1rem 1rem 0;
+}
+.auth-card {
+  width: 100%;
+  max-width: 29rem;
+  box-shadow:
+    0 1px 2px oklch(0.21 0.02 255 / 0.06),
+    0 28px 64px -24px oklch(0.3 0.12 250 / 0.35);
+}
+.dark .auth-card {
+  box-shadow:
+    0 1px 2px oklch(0 0 0 / 0.3),
+    0 28px 64px -24px oklch(0 0 0 / 0.7);
+}
+.auth-poster {
+  --u: clamp(0.369px, 100vw / 1057, 0.6px);
+  position: relative;
+  flex: 1;
+  min-height: calc(1014 * var(--u));
+  margin-top: -3rem;
+  overflow: hidden;
+  background: var(--poster);
+  color: var(--poster-foreground);
+}
+.auth-poster::before {
+  position: absolute;
+  /* The foot's bottom edge crops the o, however tall the foot is. */
+  bottom: calc(-86 * var(--u));
+  left: calc(-261 * var(--u));
+  width: calc(1080 * var(--u));
+  height: calc(1088 * var(--u));
+  background: url('/auth-poster.svg') 0 0 / 100% 100% no-repeat;
+  content: '';
+}
+.dark .auth-poster::before {
+  background-image: url('/auth-poster-dark.svg');
+}
+.auth-poster-line {
+  display: none;
+}
+@media (min-width: 64rem) {
+  .auth-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 27.5rem;
+  }
+  .auth-main {
+    grid-row: 1;
+    grid-column: 2;
+    min-height: 100svh;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 2rem 0;
+  }
+  .auth-card {
+    width: 29rem;
+    flex-shrink: 0;
+    margin-left: -7.5rem;
+  }
+  .auth-poster {
+    --u: min(100svh / 900, (100vw - 27.5rem) / 1000, 1.75px);
+    --poster-top: calc((100svh - 900 * var(--u)) * 0.35);
+    position: sticky;
+    top: 0;
+    grid-row: 1;
+    grid-column: 1;
+    height: 100svh;
+    min-height: 0;
+    margin-top: 0;
+    flex: none;
+  }
+  .auth-poster::before {
+    top: calc(var(--poster-top) - 131 * var(--u));
+    bottom: auto;
+  }
+  .auth-poster-line {
+    position: absolute;
+    top: calc(var(--poster-top) + 624 * var(--u));
+    left: calc(56 * var(--u));
+    display: block;
+    font-size: clamp(0.75rem, 18 * var(--u), 1.375rem);
+    font-weight: 500;
+    white-space: nowrap;
+  }
 }
 
 /* Sticky sidebars: a thin, unobtrusive scrollbar when their content is taller than the screen. */

@@ -72,9 +72,37 @@ test.describe('smoke', () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
+  test('the sign-in poster is a picture the server has, in both themes', async ({ page }) => {
+    // The stylesheet places it as a background: were the file missing, the single-page fallback
+    // would answer with HTML and the poster would silently be a plain blue field.
+    const files = ['/auth-poster.svg', '/auth-poster-dark.svg'];
+    const answers = await Promise.all(files.map((file) => page.request.get(file)));
+    expect(answers.map((answer) => answer.status())).toEqual([200, 200]);
+    for (const answer of answers) {
+      expect(answer.headers()['content-type']).toContain('image/svg+xml');
+    }
+    // From `lg` up the poster is on the left and the form's card reaches into it.
+    await page.goto('/login');
+    const form = await page.getByRole('main').boundingBox();
+    const poster = await page.locator('aside').boundingBox();
+    expect(form).not.toBeNull();
+    expect(poster).not.toBeNull();
+    if (form && poster) {
+      expect(poster.x).toBe(0);
+      expect(form.x).toBeLessThan(poster.width);
+      expect(form.x + form.width).toBeGreaterThan(poster.width);
+    }
+  });
+
   test('is usable on a phone-sized screen', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/login');
+    // The form comes first; the poster is the foot under the card.
+    const button = await page.getByRole('button', { name: 'Sign in' }).boundingBox();
+    const foot = await page.locator('aside').boundingBox();
+    expect(button).not.toBeNull();
+    expect(foot).not.toBeNull();
+    if (button && foot) expect(button.y + button.height).toBeLessThan(foot.y);
     await page.getByLabel('Email').fill(ALICE.email);
     await page.getByLabel('Password', { exact: true }).fill(ALICE.password);
     await page.getByRole('button', { name: 'Sign in' }).click();

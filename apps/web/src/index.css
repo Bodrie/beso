@@ -25,12 +25,15 @@
   --muted-foreground: oklch(0.5 0.02 255);
   --accent: oklch(0.95 0.025 240);
   --accent-foreground: oklch(0.36 0.11 241);
-  --destructive: oklch(0.58 0.22 27);
+  /* Error text is 4.7:1 or more on every light surface (0.58 was 4.45:1 on the background). */
+  --destructive: oklch(0.55 0.22 27);
   --border: oklch(0.905 0.007 250);
   --input: oklch(0.88 0.008 250);
   --ring: oklch(0.5 0.15 241);
   --like: oklch(0.62 0.22 15);
   --online: oklch(0.7 0.19 150);
+  /* Text and icons that say "done" (a password rule that is met): 4.9:1 or more on every surface. */
+  --success: oklch(0.5 0.14 150);
   /* Achievement tiers (F2): the icon on its medallion is at least 5.6:1 in both themes. */
   --badge-bronze: oklch(0.9 0.06 65);
   --badge-bronze-foreground: oklch(0.45 0.11 50);
@@ -71,6 +74,7 @@
   --ring: oklch(0.78 0.13 230);
   --like: oklch(0.72 0.2 15);
   --online: oklch(0.76 0.18 150);
+  --success: oklch(0.78 0.16 150);
   --badge-bronze: oklch(0.36 0.07 50);
   --badge-bronze-foreground: oklch(0.86 0.08 65);
   --badge-silver: oklch(0.36 0.012 255);
@@ -110,6 +114,7 @@
   --color-ring: var(--ring);
   --color-like: var(--like);
   --color-online: var(--online);
+  --color-success: var(--success);
   --color-badge-bronze: var(--badge-bronze);
   --color-badge-bronze-foreground: var(--badge-bronze-foreground);
   --color-badge-silver: var(--badge-silver);

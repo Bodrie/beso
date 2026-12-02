@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { reactionTypeSchema, setReactionSchema } from './comments.js';
 import { apiErrorSchema } from './errors.js';
 import { uuidSchema } from './common.js';
+import { tooLong } from './messages.js';
 import type { Activity } from './activities.js';
 import type { Notification } from './notifications.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
@@ -162,12 +163,12 @@ export const sendMessageSchema = z
     content: z
       .string()
       .trim()
-      .max(MESSAGE_MAX_LENGTH, `At most ${MESSAGE_MAX_LENGTH} characters`)
+      .max(MESSAGE_MAX_LENGTH, tooLong(MESSAGE_MAX_LENGTH, 'Your message'))
       .default(''),
     /** The sender's own uploads of kind `message`, shown in this order. */
     imageKeys: z
       .array(messageImageKeySchema)
-      .max(MESSAGE_MAX_IMAGES, `At most ${MESSAGE_MAX_IMAGES} pictures`)
+      .max(MESSAGE_MAX_IMAGES, `A message can have at most ${MESSAGE_MAX_IMAGES} pictures`)
       .refine((keys) => new Set(keys).size === keys.length, 'Each picture only once')
       .optional(),
     /** @deprecated One picture, the way tabs opened before `imageKeys` send it; `imageKeys` wins. */
@@ -210,7 +211,7 @@ export const editMessageSchema = z.object({
     .string()
     .trim()
     .min(1, 'Write something first')
-    .max(MESSAGE_MAX_LENGTH, `At most ${MESSAGE_MAX_LENGTH} characters`),
+    .max(MESSAGE_MAX_LENGTH, tooLong(MESSAGE_MAX_LENGTH, 'Your message')),
 });
 export type EditMessageInput = z.input<typeof editMessageSchema>;
 export type EditMessageData = z.output<typeof editMessageSchema>;
@@ -256,13 +257,13 @@ export type ConversationList = z.infer<typeof conversationListSchema>;
 const memberIdsSchema = z
   .array(uuidSchema)
   .min(1, 'Pick at least one person')
-  .max(GROUP_MAX_MEMBERS - 1, `At most ${GROUP_MAX_MEMBERS} members`);
+  .max(GROUP_MAX_MEMBERS - 1, `A group can have at most ${GROUP_MAX_MEMBERS} members`);
 
 const groupTitleSchema = z
   .string()
   .trim()
   .min(1, 'Give the group a name')
-  .max(GROUP_TITLE_MAX_LENGTH, `At most ${GROUP_TITLE_MAX_LENGTH} characters`);
+  .max(GROUP_TITLE_MAX_LENGTH, tooLong(GROUP_TITLE_MAX_LENGTH, 'The group name'));
 
 export const createGroupSchema = z.object({
   title: groupTitleSchema,

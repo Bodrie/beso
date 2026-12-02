@@ -199,7 +199,7 @@ export const conversationHandlers = [
     }
     if (memberIds.length + 1 > GROUP_MAX_MEMBERS) {
       return apiError(400, 'BAD_REQUEST', `A group can have at most ${GROUP_MAX_MEMBERS} members`, {
-        memberIds: `At most ${GROUP_MAX_MEMBERS} members`,
+        memberIds: `A group can have at most ${GROUP_MAX_MEMBERS} members`,
       });
     }
     const row = seedConversation('group', [me, ...memberIds], {
@@ -362,7 +362,7 @@ export const conversationHandlers = [
     }
     if (row.members.length + wanted.length > GROUP_MAX_MEMBERS) {
       return apiError(400, 'BAD_REQUEST', `A group can have at most ${GROUP_MAX_MEMBERS} members`, {
-        userIds: `At most ${GROUP_MAX_MEMBERS} members`,
+        userIds: `A group can have at most ${GROUP_MAX_MEMBERS} members`,
       });
     }
     const joinedAt = new Date().toISOString();

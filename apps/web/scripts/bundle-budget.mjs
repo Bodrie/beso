@@ -34,6 +34,10 @@ import path from 'node:path';
 // input's two new refinements and the upload limits are about 0.3 kB gz there; measured 260.1 kB).
 // R14 (several pictures in a chat message) left the budget alone: the pile and the strip are
 // lazy chat code, the send input's key list rides on the first paint; measured 260.4 kB.
+// R15 (readable validation messages, the password rules) left it alone too, with nothing to
+// spare: the rules, the wording helpers and zod's fallback map are shared schema code, about
+// 0.5 kB gz on the first paint (the checklist itself is a lazy chunk); measured 260.96 kB, 42
+// bytes under. The next change to the shared schemas needs E1 first.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 261);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

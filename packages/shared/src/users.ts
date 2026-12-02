@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { optionalText } from './common.js';
+import { tooLong, tooShort } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { timeZoneSchema } from './time-zone.js';
 import { avatarKeySchema, coverKeySchema } from './uploads.js';
@@ -11,29 +12,28 @@ export const usernameSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .min(3, 'At least 3 characters')
-  .max(30, 'At most 30 characters')
-  .regex(USERNAME_PATTERN, 'Only lowercase letters, digits and underscores');
+  .min(3, tooShort(3, 'Your username'))
+  .max(30, tooLong(30, 'Your username'))
+  .regex(USERNAME_PATTERN, 'A username can only have lowercase letters, digits and underscores');
 
 export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .max(254, 'At most 254 characters')
+  .max(254, tooLong(254, 'This email address'))
   .pipe(z.email('Enter a valid email address'));
 
 export const nameSchema = z
   .string()
   .trim()
-  .min(1, 'Name is required')
-  .max(80, 'At most 80 characters');
-export const bioSchema = optionalText(300);
-export const citySchema = optionalText(80);
+  .min(1, 'Enter your name')
+  .max(80, tooLong(80, 'Your name'));
+export const bioSchema = optionalText(300, 'Your bio');
+export const citySchema = optionalText(80, 'Your city');
+const WEBSITE_INVALID = 'Enter a web address that starts with http:// or https://';
 /** http(s) only: a `javascript:` or `data:` URL must never reach an anchor tag. */
-export const websiteSchema = optionalText(200).pipe(
-  z
-    .url({ protocol: /^https?$/, hostname: z.regexes.domain, error: 'Enter a valid http(s) URL' })
-    .nullable(),
+export const websiteSchema = optionalText(200, 'Your website address').pipe(
+  z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: WEBSITE_INVALID }).nullable(),
 );
 
 // --- outputs ------------------------------------------------------------
@@ -188,7 +188,11 @@ export type UpdateProfileData = z.output<typeof updateProfileSchema>;
 
 export const USER_SEARCH_MAX_LENGTH = 80;
 export const listUsersQuerySchema = cursorQuerySchema.extend({
-  q: z.string().trim().max(USER_SEARCH_MAX_LENGTH).optional(),
+  q: z
+    .string()
+    .trim()
+    .max(USER_SEARCH_MAX_LENGTH, tooLong(USER_SEARCH_MAX_LENGTH, 'Your search'))
+    .optional(),
 });
 export type ListUsersQuery = z.output<typeof listUsersQuerySchema>;
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './common.js';
+import { tooLong } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { userSummarySchema } from './users.js';
 
@@ -72,7 +73,7 @@ const commentContentSchema = z
   .string()
   .trim()
   .min(1, 'Write something first')
-  .max(COMMENT_MAX_LENGTH, `At most ${COMMENT_MAX_LENGTH} characters`);
+  .max(COMMENT_MAX_LENGTH, tooLong(COMMENT_MAX_LENGTH, 'Your comment'));
 
 /** `parentId` makes it a reply to that comment (a reply to a reply lands under the same parent). */
 export const createCommentSchema = z.object({

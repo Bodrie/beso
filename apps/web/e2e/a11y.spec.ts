@@ -29,6 +29,14 @@ test.describe('accessibility (signed out)', () => {
     await page.goto('/register');
     await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
     await audit(page, '/register');
+    // The password rules in every state: ticked, and open after a refused submit.
+    await page.getByLabel('Password', { exact: true }).fill('password');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await audit(page, '/register (refused)');
     await page.goto('/join/welcome-from-alice');
     await expect(
       page.getByRole('heading', { name: 'Alice Anderson invited you to BeSo' }),

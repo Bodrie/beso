@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { currentPasswordSchema } from './auth.js';
 import { reactionTypeSchema } from './comments.js';
 import { UPLOAD_KINDS } from './uploads.js';
 import { userPrivateSchema } from './users.js';
 
 /** `DELETE /users/me`: the password confirms it is the owner asking. */
 export const deleteAccountSchema = z.object({
-  password: z.string().min(1, 'Enter your password').max(128),
+  password: currentPasswordSchema(),
 });
 export type DeleteAccountInput = z.input<typeof deleteAccountSchema>;
 export type DeleteAccountData = z.output<typeof deleteAccountSchema>;

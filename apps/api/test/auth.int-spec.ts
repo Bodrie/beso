@@ -1,5 +1,6 @@
 import { apiErrorSchema, authResponseSchema } from '@beso/shared';
 import { JwtService } from '@nestjs/jwt';
+import argon2 from 'argon2';
 import { CREDENTIAL_THROTTLE } from '../src/auth/credential-throttle.js';
 import request from 'supertest';
 import { type TestApp, createTestApp } from './setup/app.js';
@@ -79,12 +80,33 @@ describe('auth', () => {
 
       const error = apiErrorSchema.parse(response.body);
       expect(error.code).toBe('VALIDATION_ERROR');
-      expect(Object.keys(error.fields ?? {}).toSorted()).toEqual([
-        'email',
-        'name',
-        'password',
-        'username',
-      ]);
+      // Sentences a form can show as they are, never zod's own wording.
+      expect(error.fields).toEqual({
+        email: 'Enter a valid email address',
+        username: 'A username can only have lowercase letters, digits and underscores',
+        name: 'Enter your name',
+        password:
+          'Your password needs at least 8 characters, one uppercase letter, one number and one symbol, like ! or #',
+      });
+    });
+
+    it('holds a new password to the rules and says what is missing', async () => {
+      const send = (password: string) =>
+        request(t.server)
+          .post('/api/v1/auth/register')
+          .send({ email: 'rules@example.com', username: 'rules', name: 'Rules', password });
+
+      const refused = [
+        ['password1234', 'Your password needs one uppercase letter and one symbol, like ! or #'],
+        ['Password!!!!', 'Your password needs one number'],
+        ['Pass1!', 'Your password needs at least 8 characters'],
+        [`Aa1!${'x'.repeat(125)}`, 'Your password is too long (maximum 128 characters)'],
+      ] as const;
+      const answers = await Promise.all(refused.map(([password]) => send(password).expect(400)));
+      expect(answers.map((answer) => apiErrorSchema.parse(answer.body).fields)).toEqual(
+        refused.map(([, message]) => ({ password: message })),
+      );
+      await send('Aa1!aaaa').expect(201);
     });
   });
 
@@ -115,6 +137,26 @@ describe('auth', () => {
       expect(apiErrorSchema.parse(wrong.body).message).toBe('Invalid email or password');
       expect(unknown.body.message).toBe(wrong.body.message);
       expect(wrong.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('keeps a password from before the rules working, and refuses an endless one in plain words', async () => {
+      const user = await createUser(t.prisma);
+      await t.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await argon2.hash('oldandweak', { type: argon2.argon2id }) },
+      });
+      await request(t.server)
+        .post('/api/v1/auth/login')
+        .send({ email: user.email, password: 'oldandweak' })
+        .expect(200);
+
+      const endless = await request(t.server)
+        .post('/api/v1/auth/login')
+        .send({ email: user.email, password: 'x'.repeat(129) })
+        .expect(400);
+      expect(apiErrorSchema.parse(endless.body).fields).toEqual({
+        password: 'This password is too long (maximum 128 characters)',
+      });
     });
   });
 
@@ -387,7 +429,9 @@ describe('password change', () => {
           .expect(400)
       ).body,
     );
-    expect(same.fields).toHaveProperty('newPassword');
+    expect(same.fields).toEqual({
+      newPassword: 'Your new password must be different from your current one',
+    });
 
     const short = apiErrorSchema.parse(
       (
@@ -397,7 +441,10 @@ describe('password change', () => {
           .expect(400)
       ).body,
     );
-    expect(short.fields).toHaveProperty('newPassword');
+    expect(short.fields).toEqual({
+      newPassword:
+        'Your password needs at least 8 characters, one uppercase letter, one number and one symbol, like ! or #',
+    });
     await request(t.server)
       .post('/api/v1/auth/password')
       .send({ currentPassword: TEST_PASSWORD, newPassword: 'NewPassword456!' })

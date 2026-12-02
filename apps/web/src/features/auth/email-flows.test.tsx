@@ -133,6 +133,23 @@ describe('forgot and reset password', () => {
     expect(mockDb.emailTokens).toHaveLength(1);
   });
 
+  it('holds the new password to the rules before the link is spent', async () => {
+    mockDb.users.push(makeUser({ ...bob }));
+    mockDb.emailTokens.push({ token: 'reset-link', kind: 'reset', email: bob.email });
+    renderApp('/reset-password?token=reset-link');
+    const user = userEvent.setup();
+    const field = await screen.findByLabelText('New password');
+    await user.type(field, 'brandnew1');
+    await user.type(screen.getByLabelText('Confirm new password'), 'brandnew1');
+    await user.click(screen.getByRole('button', { name: 'Save new password' }));
+
+    await waitFor(() => expect(field).toBeInvalid());
+    expect(field).toHaveAccessibleDescription(
+      /One uppercase letter: missing\s+One number: done\s+One symbol, like ! or #: missing/,
+    );
+    expect(mockDb.emailTokens).toHaveLength(1);
+  });
+
   it('saves the new password and signs the browser in', async () => {
     mockDb.users.push(makeUser({ ...bob }));
     mockDb.emailTokens.push({ token: 'reset-link', kind: 'reset', email: bob.email });

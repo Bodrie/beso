@@ -58,7 +58,7 @@ describe('PostComposer', () => {
     expect(await screen.findByRole('img', { name: 'Attachment preview 3' })).toBeInTheDocument();
     // Two more: one fits, the other is refused with a reason.
     await user.upload(input, [picture('d.png'), picture('e.png')]);
-    expect(await screen.findByText('At most 4 pictures per post.')).toBeInTheDocument();
+    expect(await screen.findByText('A post can have at most 4 pictures.')).toBeInTheDocument();
     expect(previews()).toHaveLength(4);
     await waitFor(() => expect(mockDb.uploads).toBe(4));
 

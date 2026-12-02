@@ -16,6 +16,26 @@ test.describe('smoke', () => {
     await page.getByLabel('Password', { exact: true }).fill('not-the-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText('Invalid email or password')).toBeVisible();
+
+    // The toast is closed from its right corner.
+    const toast = page.getByRole('listitem').filter({ hasText: 'Invalid email or password' });
+    const toastBox = await toast.boundingBox();
+    const closeBox = await toast.getByRole('button', { name: 'Close toast' }).boundingBox();
+    expect(toastBox).not.toBeNull();
+    expect(closeBox).not.toBeNull();
+    if (toastBox && closeBox) {
+      expect(closeBox.x + closeBox.width / 2).toBeGreaterThan(toastBox.x + toastBox.width * 0.9);
+    }
+  });
+
+  test('a password that cannot be right is refused in plain words', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(ALICE.email);
+    await page.getByLabel('Password', { exact: true }).fill('x'.repeat(129));
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(
+      page.getByText('This password is too long (maximum 128 characters)'),
+    ).toBeVisible();
   });
 
   test('sign in, use the shell, toggle the theme, sign out', async ({ page }) => {

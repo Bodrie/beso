@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tooLong } from './messages.js';
 
 /**
  * Ids coming from clients (params, bodies, socket payloads). Lower-cased so that keys built
@@ -6,11 +7,14 @@ import { z } from 'zod';
  */
 export const uuidSchema = z.uuid().toLowerCase();
 
-/** Optional free-text fields: trimmed, empty becomes null so there is one "unset" state. */
-export function optionalText(max: number) {
+/**
+ * Optional free-text fields: trimmed, empty becomes null so there is one "unset" state. `what`
+ * names the field in the message of a text that is too long ("Your bio").
+ */
+export function optionalText(max: number, what: string) {
   return z
     .string()
     .trim()
-    .max(max, `At most ${max} characters`)
+    .max(max, tooLong(max, what))
     .transform((value) => (value === '' ? null : value));
 }

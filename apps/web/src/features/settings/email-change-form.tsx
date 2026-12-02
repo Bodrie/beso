@@ -1,10 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { emailSchema } from '@beso/shared';
+import { type ChangeEmailInput, changeEmailSchema } from '@beso/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { z } from 'zod';
 import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,11 +20,7 @@ import { applyApiErrors } from '@/features/auth/form-errors';
 import { setMe } from '@/features/auth/use-me';
 import { requestEmailChange } from '@/lib/api/account';
 
-const formSchema = z.object({
-  newEmail: emailSchema,
-  password: z.string().min(1, 'Enter your password'),
-});
-type FormValues = z.infer<typeof formSchema>;
+type FormValues = ChangeEmailInput;
 const EMPTY: FormValues = { newEmail: '', password: '' };
 
 /**
@@ -34,7 +29,10 @@ const EMPTY: FormValues = { newEmail: '', password: '' };
  */
 export function EmailChangeForm({ onRequested }: { onRequested?: () => void }) {
   const queryClient = useQueryClient();
-  const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: EMPTY });
+  const form = useForm<FormValues>({
+    resolver: zodResolver(changeEmailSchema),
+    defaultValues: EMPTY,
+  });
   const request = useMutation({ mutationFn: requestEmailChange });
 
   const onSubmit = (values: FormValues) => {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './common.js';
+import { tooLong } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { postImageKeySchema, storedImageSchema } from './uploads.js';
 import { userSummarySchema } from './users.js';
@@ -62,10 +63,10 @@ export const createPollSchema = z.object({
         .string()
         .trim()
         .min(1, 'Write the option or remove it')
-        .max(POLL_OPTION_MAX_LENGTH, `At most ${POLL_OPTION_MAX_LENGTH} characters`),
+        .max(POLL_OPTION_MAX_LENGTH, tooLong(POLL_OPTION_MAX_LENGTH, 'This option')),
     )
-    .min(POLL_MIN_OPTIONS, `At least ${POLL_MIN_OPTIONS} options`)
-    .max(POLL_MAX_OPTIONS, `At most ${POLL_MAX_OPTIONS} options`)
+    .min(POLL_MIN_OPTIONS, `A poll needs at least ${POLL_MIN_OPTIONS} options`)
+    .max(POLL_MAX_OPTIONS, `A poll can have at most ${POLL_MAX_OPTIONS} options`)
     .refine(
       (options) => new Set(options.map((option) => option.toLowerCase())).size === options.length,
       'Each option only once',
@@ -144,10 +145,10 @@ const postInputSchema = z.object({
     .string()
     .trim()
     .min(1, 'Write something first')
-    .max(POST_MAX_LENGTH, `At most ${POST_MAX_LENGTH} characters`),
+    .max(POST_MAX_LENGTH, tooLong(POST_MAX_LENGTH, 'Your post')),
   imageKeys: z
     .array(postImageKeySchema)
-    .max(POST_MAX_IMAGES, `At most ${POST_MAX_IMAGES} pictures`)
+    .max(POST_MAX_IMAGES, `A post can have at most ${POST_MAX_IMAGES} pictures`)
     .refine((keys) => new Set(keys).size === keys.length, 'Each picture only once')
     .optional(),
   /** @deprecated One picture, as tabs opened before D2 send it; `imageKeys` wins when both come. */
@@ -218,7 +219,7 @@ export const searchQuerySchema = cursorQuerySchema.extend({
   q: z
     .string()
     .trim()
-    .min(SEARCH_MIN_LENGTH, `At least ${SEARCH_MIN_LENGTH} characters`)
-    .max(SEARCH_MAX_LENGTH, `At most ${SEARCH_MAX_LENGTH} characters`),
+    .min(SEARCH_MIN_LENGTH, `Type at least ${SEARCH_MIN_LENGTH} characters to search`)
+    .max(SEARCH_MAX_LENGTH, tooLong(SEARCH_MAX_LENGTH, 'Your search')),
 });
 export type SearchQuery = z.output<typeof searchQuerySchema>;

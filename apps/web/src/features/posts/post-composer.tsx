@@ -164,7 +164,7 @@ export function PostComposer() {
                   poll
                     ? toast.error(BOTH)
                     : full
-                      ? toast.error(`At most ${POST_MAX_IMAGES} pictures per post.`)
+                      ? toast.error(`A post can have at most ${POST_MAX_IMAGES} pictures.`)
                       : fileInputRef.current?.click()
                 }
               >

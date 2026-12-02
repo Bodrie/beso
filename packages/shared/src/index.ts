@@ -8,6 +8,7 @@ export * from './errors.js';
 export * from './health.js';
 export * from './invites.js';
 export * from './conversations.js';
+export * from './messages.js';
 export * from './moderation.js';
 export * from './notifications.js';
 export * from './pagination.js';

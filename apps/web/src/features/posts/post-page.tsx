@@ -1,4 +1,4 @@
-import { type CommentSort, commentSortSchema, uuidSchema } from '@beso/shared';
+import { type CommentSort, type Post, commentSortSchema, uuidSchema } from '@beso/shared';
 import { FileXIcon } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { EmptyState, ErrorState } from '@/components/empty-state';
@@ -40,7 +40,7 @@ function PostDetail({ postId }: { postId: string }) {
   if (query.isError && !(isApiClientError(query.error) && query.error.status === 404)) {
     return <ErrorState message="Could not load this post." onRetry={() => void query.refetch()} />;
   }
-  if (!post) return <GoneState />;
+  if (!post) return <PostGone />;
 
   return (
     <div className="space-y-4">
@@ -51,12 +51,34 @@ function PostDetail({ postId }: { postId: string }) {
         commentSort={sort}
         onCommentSortChange={setSort}
         highlightCommentId={highlight}
+        summary={<PostCounts post={post} />}
       />
     </div>
   );
 }
 
-function GoneState() {
+/**
+ * How many liked and reposted it, each the way to who did (R19): the lists under
+ * `/p/:postId/`. Nothing while both are zero. Reposts count quotes too, as on the button.
+ */
+function PostCounts({ post }: { post: Post }) {
+  if (post.likeCount === 0 && post.repostCount === 0) return null;
+  const count = (value: number, one: string, list: string) =>
+    value > 0 ? (
+      <Link to={`/p/${post.id}/${list}`} className="hover:underline">
+        <strong className="text-foreground tabular-nums">{value}</strong>{' '}
+        {value === 1 ? one : `${one}s`}
+      </Link>
+    ) : null;
+  return (
+    <p className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 px-5 pt-3 text-sm">
+      {count(post.likeCount, 'like', 'likes')}
+      {count(post.repostCount, 'repost', 'reposts')}
+    </p>
+  );
+}
+
+export function PostGone() {
   usePageTitle('Post not found');
   return (
     <EmptyState

@@ -58,6 +58,12 @@ export function useCreatePost() {
       prependPostTo(queryClient, queryKeys.posts.byUser(me.id), post);
       adjustMyPostCount(queryClient, 1);
       adjustQuotedCount(queryClient, post, 1);
+      // A new quote belongs in the original's list of quotes (R19) the next time it is shown.
+      if (post.quotedPost && isAvailableEmbed(post.quotedPost)) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.posts.quotes(post.quotedPost.id),
+        });
+      }
     },
   });
 }
@@ -113,8 +119,11 @@ export function useToggleLike() {
       for (const queryKey of showing) void queryClient.invalidateQueries({ queryKey, exact: true });
       toast.error('Could not update the like');
     },
-    onSettled: (_result, _error, _input, context) =>
-      resumeQueries(queryClient, context?.interrupted ?? []),
+    onSettled: (_result, _error, { postId }, context) => {
+      // Who liked it (R19) is a list of its own: read again the next time it is shown.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.postLikes(postId) });
+      return resumeQueries(queryClient, context?.interrupted ?? []);
+    },
   });
 }
 
@@ -209,8 +218,10 @@ export function useToggleRepost() {
       for (const queryKey of showing) void queryClient.invalidateQueries({ queryKey, exact: true });
       toast.error('Could not update the repost');
     },
-    onSettled: (_result, _error, _input, context) =>
-      resumeQueries(queryClient, context?.interrupted ?? []),
+    onSettled: (_result, _error, { postId }, context) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.postReposts(postId) });
+      return resumeQueries(queryClient, context?.interrupted ?? []);
+    },
   });
 }
 

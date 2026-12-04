@@ -50,6 +50,9 @@ export const mockDb = {
   /** Members an admin suspended (ids). */
   suspended: [] as string[],
   posts: [] as Post[],
+  /** Who else liked a post and who else reposted it, newest first (R19): post id → user ids. */
+  postLikers: new Map<string, string[]>(),
+  postReposters: new Map<string, string[]>(),
   comments: [] as Comment[],
   activities: [] as Activity[],
   /** The signed-in user's notifications, newest first (the handlers do not filter by recipient). */
@@ -114,6 +117,8 @@ export function resetMockDb(): void {
   mockDb.reports = [];
   mockDb.suspended = [];
   mockDb.posts = [];
+  mockDb.postLikers = new Map();
+  mockDb.postReposters = new Map();
   mockDb.comments = [];
   mockDb.activities = [];
   mockDb.notifications = [];

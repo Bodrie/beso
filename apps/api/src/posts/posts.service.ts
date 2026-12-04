@@ -9,6 +9,7 @@ import {
   type SearchQuery,
   type UpdatePostData,
   type UserPostsQuery,
+  type UserPublic,
   extractEntities,
   EXPLORE_POPULAR_DAYS,
   POLL_DURATION_HOURS,
@@ -41,7 +42,12 @@ import { Prisma } from '../generated/prisma/client.js';
 import { VisibilityService } from '../moderation/visibility.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { toUserSummary, userSummarySelect } from '../users/users.mapper.js';
+import {
+  toUserPublic,
+  toUserSummary,
+  userPublicSelect,
+  userSummarySelect,
+} from '../users/users.mapper.js';
 import { UsersService } from '../users/users.service.js';
 import { postSelect, toPost } from './posts.mapper.js';
 
@@ -547,6 +553,92 @@ export class PostsService {
     if (result.count === 1) {
       await this.events.emitAsync(PostUnlikedEvent.EVENT, new PostUnlikedEvent(postId, viewerId));
     }
+  }
+
+  /**
+   * Who liked the post, newest like first (R19). Likes are public here (followers already read
+   * them in the activity list), so anyone who can open the post reads the list; members on
+   * either side of a block with the viewer are left out of it, though the count keeps them.
+   */
+  async likedBy(
+    viewerId: string,
+    postId: string,
+    query: CursorQuery,
+  ): Promise<Paginated<UserPublic>> {
+    const blocked = await this.blockedForReaderOf(viewerId, postId);
+    const cursor = decodeCursor(query.cursor);
+    const rows = await this.prisma.postLike.findMany({
+      where: {
+        AND: [
+          { postId, userId: { notIn: blocked } },
+          cursor ? keysetAfter(cursor, (id) => ({ userId: { lt: id } })) : {},
+        ],
+      },
+      select: { userId: true, createdAt: true, user: { select: userPublicSelect(viewerId) } },
+      orderBy: [{ createdAt: 'desc' }, { userId: 'desc' }],
+      take: query.limit + 1,
+    });
+    return paginateBy(
+      rows,
+      query.limit,
+      (row) => ({ createdAt: row.createdAt, id: row.userId }),
+      (row) => toUserPublic(row.user, this.assets.base),
+    );
+  }
+
+  /** Who reposted the post plainly, newest first (R19); quotes are posts and have `quotes`. */
+  async repostedBy(
+    viewerId: string,
+    postId: string,
+    query: CursorQuery,
+  ): Promise<Paginated<UserPublic>> {
+    const blocked = await this.blockedForReaderOf(viewerId, postId);
+    const cursor = decodeCursor(query.cursor);
+    const rows = await this.prisma.repost.findMany({
+      where: {
+        AND: [
+          { postId, userId: { notIn: blocked } },
+          cursor ? keysetAfter(cursor, (id) => ({ userId: { lt: id } })) : {},
+        ],
+      },
+      select: { userId: true, createdAt: true, user: { select: userPublicSelect(viewerId) } },
+      orderBy: [{ createdAt: 'desc' }, { userId: 'desc' }],
+      take: query.limit + 1,
+    });
+    return paginateBy(
+      rows,
+      query.limit,
+      (row) => ({ createdAt: row.createdAt, id: row.userId }),
+      (row) => toUserPublic(row.user, this.assets.base),
+    );
+  }
+
+  /** The posts that quote this one, newest first (R19), filtered like every feed. */
+  async quotes(viewerId: string, postId: string, query: CursorQuery): Promise<Paginated<Post>> {
+    await this.blockedForReaderOf(viewerId, postId);
+    return this.list(
+      viewerId,
+      query,
+      { quotedPostId: postId },
+      await this.visibility.hiddenAuthorIds(viewerId),
+    );
+  }
+
+  /**
+   * 404 unless the viewer can open the post (it exists and its author is not across a block,
+   * as `getById` answers); gives the viewer's blocked set for the list that follows.
+   */
+  private async blockedForReaderOf(viewerId: string, postId: string): Promise<string[]> {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { authorId: true },
+    });
+    if (!post) throw notFound('Post not found');
+    const blocked = await this.visibility.blockedIds(viewerId);
+    if (post.authorId !== viewerId && blocked.includes(post.authorId)) {
+      throw notFound('Post not found');
+    }
+    return blocked;
   }
 
   /** A private save-for-later (C3a): idempotent, no count on the post, no event, nobody told. */

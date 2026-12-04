@@ -1,6 +1,7 @@
 import type { Post } from '@beso/shared';
 import {
   FlagIcon,
+  HeartIcon,
   LinkIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -8,7 +9,8 @@ import {
   PinOffIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { type RefObject, Suspense, lazy, useState } from 'react';
+import { type RefObject, Suspense, lazy, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -48,13 +50,23 @@ type PostMenuProps = {
   triggerRef?: RefObject<HTMLButtonElement | null>;
 };
 
-/** Copy link for everyone; pin, edit and delete for the author, report for everyone else. */
+/**
+ * Copy link and the way to who liked and reposted it for everyone; pin, edit and delete for the
+ * author, report for everyone else.
+ */
 export function PostMenu({ post, isAuthor, onEdit, triggerRef }: PostMenuProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const remove = useDeletePost();
   const pin = usePinPost();
   const pinned = useCurrentUser().pinnedPostId === post.id;
+  const navigate = useNavigate();
+  // After choosing a page focus belongs to that page, not back on this button.
+  const navigated = useRef(false);
+  const openLists = () => {
+    navigated.current = true;
+    void navigate(`/p/${post.id}/${post.likeCount > 0 ? 'likes' : 'reposts'}`);
+  };
 
   const copyLink = async () => {
     try {
@@ -73,10 +85,21 @@ export function PostMenu({ post, isAuthor, onEdit, triggerRef }: PostMenuProps) 
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (navigated.current) event.preventDefault();
+            navigated.current = false;
+          }}
+        >
           <DropdownMenuItem onSelect={() => void copyLink()}>
             <LinkIcon /> Copy link
           </DropdownMenuItem>
+          {post.likeCount + post.repostCount > 0 ? (
+            <DropdownMenuItem onSelect={openLists}>
+              <HeartIcon /> Likes and reposts
+            </DropdownMenuItem>
+          ) : null}
           {isAuthor ? (
             <>
               <DropdownMenuSeparator />

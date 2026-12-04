@@ -19,6 +19,9 @@ export const queryKeys = {
     followers: (userId: string) => ['users', 'list', 'followers', userId] as const,
     following: (userId: string) => ['users', 'list', 'following', userId] as const,
     search: (q: string) => ['users', 'list', 'search', q] as const,
+    /** Who liked a post and who reposted it (R19): lists of people, so follows reach them. */
+    postLikes: (postId: string) => ['users', 'list', 'post-likes', postId] as const,
+    postReposts: (postId: string) => ['users', 'list', 'post-reposts', postId] as const,
     /** A flat `{ items }` list, deliberately outside `lists` (which hold infinite pages). */
     suggestions: ['users', 'suggestions'] as const,
     /** Flat search results behind the @mention autocomplete (also outside `lists`). */
@@ -34,6 +37,8 @@ export const queryKeys = {
     explore: (sort: ExploreSort) => ['posts', 'list', 'explore', sort] as const,
     /** The viewer's saved posts, newest save first; under the lists prefix like every post list. */
     bookmarks: ['posts', 'list', 'bookmarks'] as const,
+    /** The posts that quote one post (R19). */
+    quotes: (postId: string) => ['posts', 'list', 'quotes', postId] as const,
     /** One post as a one-item list, so every cache helper (likes, edits, deletes) reaches it. */
     detail: (postId: string) => ['posts', 'list', 'detail', postId] as const,
   },

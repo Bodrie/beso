@@ -37,7 +37,7 @@ export const entitiesOf = (content: string): { mentions: UserSummary[]; hashtags
   };
 };
 import { API, apiError, unauthorized } from './auth';
-import { mockDb, paginate, reactionsFor } from './db';
+import { mockDb, paginate, reactionsFor, toPublic } from './db';
 
 const notFound = (what: string) => apiError(404, 'NOT_FOUND', `${what} not found`);
 const forbidden = (message: string) => apiError(403, 'FORBIDDEN', message);
@@ -45,6 +45,16 @@ const noContent = () => new HttpResponse(null, { status: 204 });
 const storedUrl = (key: string) => `http://localhost/api/v1/uploads/${key}`;
 const param = (value: string | readonly string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? '';
+
+/**
+ * The people of one of a post's lists (R19) as the viewer sees them: the viewer first when
+ * the post says they are in it, then whoever the test put there.
+ */
+const peopleOf = (others: string[] | undefined, viewerId: string, viewerToo: boolean) =>
+  [...(viewerToo ? [viewerId] : []), ...(others ?? []).filter((id) => id !== viewerId)]
+    .map((id) => mockDb.users.find((user) => user.id === id))
+    .filter((user) => user !== undefined)
+    .map((user) => toPublic(user, viewerId));
 
 /** Explore's Popular order, as the API ranks it (F1). */
 const popularity = (post: (typeof mockDb.posts)[number]) =>
@@ -71,6 +81,32 @@ export const postHandlers = [
     if (!mockDb.user) return unauthorized();
     const post = mockDb.posts.find((item) => item.id === param(params.id));
     return post ? HttpResponse.json(post) : notFound('Post');
+  }),
+
+  http.get(`${API}/posts/:id/likes`, ({ request, params }) => {
+    if (!mockDb.user) return unauthorized();
+    const post = mockDb.posts.find((item) => item.id === param(params.id));
+    if (!post) return notFound('Post');
+    const people = peopleOf(mockDb.postLikers.get(post.id), mockDb.user.id, post.likedByMe);
+    return HttpResponse.json(paginate(people, new URL(request.url)));
+  }),
+
+  http.get(`${API}/posts/:id/reposts`, ({ request, params }) => {
+    if (!mockDb.user) return unauthorized();
+    const post = mockDb.posts.find((item) => item.id === param(params.id));
+    if (!post) return notFound('Post');
+    const people = peopleOf(mockDb.postReposters.get(post.id), mockDb.user.id, post.repostedByMe);
+    return HttpResponse.json(paginate(people, new URL(request.url)));
+  }),
+
+  http.get(`${API}/posts/:id/quotes`, ({ request, params }) => {
+    if (!mockDb.user) return unauthorized();
+    const id = param(params.id);
+    if (!mockDb.posts.some((item) => item.id === id)) return notFound('Post');
+    const quotes = mockDb.posts.filter(
+      (item) => item.quotedPost && 'id' in item.quotedPost && item.quotedPost.id === id,
+    );
+    return HttpResponse.json(paginate(quotes, new URL(request.url)));
   }),
 
   /** Every word must occur in the text, like the API's `websearch_to_tsquery` does for plain words. */

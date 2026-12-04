@@ -26,10 +26,10 @@ test.describe('profile', () => {
     const before = await count(await followers.textContent());
 
     await header.getByRole('button', { name: 'Following' }).click();
-    await expect(header.getByRole('button', { name: 'Follow', exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: /^Follow( back)?$/ })).toBeVisible();
     await expect(followers).toHaveText(new RegExp(`^${before - 1} Followers$`));
 
-    await header.getByRole('button', { name: 'Follow', exact: true }).click();
+    await header.getByRole('button', { name: /^Follow( back)?$/ }).click();
     await expect(header.getByRole('button', { name: 'Following' })).toBeVisible();
     await expect(followers).toHaveText(new RegExp(`^${before} Followers$`));
 

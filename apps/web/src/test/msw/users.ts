@@ -17,6 +17,9 @@ const notFound = () => apiError(404, 'NOT_FOUND', 'User not found');
 const noContent = () => new HttpResponse(null, { status: 204 });
 const assetUrl = (key: string) => `http://localhost/api/v1/uploads/${key}`;
 
+const follows = (followerId: string, followingId: string) =>
+  mockDb.follows.some((f) => f.followerId === followerId && f.followingId === followingId);
+
 export const userHandlers = [
   http.patch(`${API}/users/me/settings`, async ({ request }) => {
     if (!mockDb.user) return unauthorized();
@@ -153,6 +156,31 @@ export const userHandlers = [
     }
     me.updatedAt = new Date().toISOString();
     return HttpResponse.json({ user: me });
+  }),
+
+  /** The viewer's followees among that member's followers, as the API answers (R20). */
+  http.get(`${API}/users/:userId/followers/known`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const viewerId = mockDb.user.id;
+    const userId = param(params.userId);
+    const known = mockDb.users.filter(
+      (u) => u.id !== viewerId && follows(u.id, userId) && follows(viewerId, u.id),
+    );
+    return HttpResponse.json({
+      items: known.slice(0, 3).map(summaryOf),
+      total: userId === viewerId ? 0 : known.length,
+    });
+  }),
+
+  http.delete(`${API}/users/:userId/follower`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const viewerId = mockDb.user.id;
+    const userId = param(params.userId);
+    if (!mockDb.users.some((u) => u.id === userId)) return notFound();
+    mockDb.follows = mockDb.follows.filter(
+      (f) => !(f.followerId === userId && f.followingId === viewerId),
+    );
+    return noContent();
   }),
 
   http.get(`${API}/users/:userId/followers`, ({ request, params }) => {

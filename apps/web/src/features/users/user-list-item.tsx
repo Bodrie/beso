@@ -24,10 +24,11 @@ export function UserListItem({ user }: { user: UserPublic }) {
       {/* The follow in both directions lives in one place: beside the name the note cost a phone
           most of the name. Button and note are together as tall as the two lines of text, so
           every row keeps its height (the note hangs 2 px into the row's padding to stand clear of
-          the button); the own row has neither and the column goes. */}
+          the button); the own row has neither and the column goes. Until the viewer follows
+          back the button says it ("Follow back", R20), so the note is for mutual follows. */}
       <div className="flex shrink-0 flex-col items-center empty:hidden">
         <FollowButton user={user} size="sm" />
-        {user.followsMe ? (
+        {user.followsMe && user.followedByMe ? (
           <span className="text-muted-foreground mt-0.5 -mb-0.5 text-[11px] leading-3 font-medium">
             Follows you
           </span>

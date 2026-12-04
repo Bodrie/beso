@@ -9,11 +9,11 @@ async function setFollowing(page: Page, username: string, name: string, followin
   const followingButton = header.getByRole('button', { name: 'Following' });
   const isFollowing = await followingButton.isVisible();
   if (following && !isFollowing) {
-    await header.getByRole('button', { name: 'Follow', exact: true }).click();
+    await header.getByRole('button', { name: /^Follow( back)?$/ }).click();
     await expect(followingButton).toBeVisible();
   } else if (!following && isFollowing) {
     await followingButton.click();
-    await expect(header.getByRole('button', { name: 'Follow', exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: /^Follow( back)?$/ })).toBeVisible();
   }
 }
 

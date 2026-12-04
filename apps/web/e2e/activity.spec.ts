@@ -12,7 +12,7 @@ test('what a followed member does reaches the open Activity page and the sidebar
   await expect(header.getByRole('heading', { level: 1, name: USERS.bob.name })).toBeVisible();
   const following = header.getByRole('button', { name: 'Following' });
   const followedBefore = await following.isVisible();
-  if (!followedBefore) await header.getByRole('button', { name: 'Follow', exact: true }).click();
+  if (!followedBefore) await header.getByRole('button', { name: /^Follow( back)?$/ }).click();
   await expect(following).toBeVisible();
 
   // A push only reaches a socket that is there, so wait for the page's own.
@@ -45,6 +45,6 @@ test('what a followed member does reaches the open Activity page and the sidebar
   if (!followedBefore) {
     await page.goto(`/u/${USERS.bob.username}`);
     await header.getByRole('button', { name: 'Following' }).click();
-    await expect(header.getByRole('button', { name: 'Follow', exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: /^Follow( back)?$/ })).toBeVisible();
   }
 });

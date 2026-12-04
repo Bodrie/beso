@@ -162,6 +162,14 @@ export type MeResponse = z.infer<typeof meResponseSchema>;
 export const userListSchema = paginatedSchema(userPublicSchema);
 export type UserList = z.infer<typeof userListSchema>;
 
+/** How many of a member's followers the viewer follows, and the newest few of them (R20). */
+export const KNOWN_FOLLOWERS_SHOWN = 3;
+export const knownFollowersSchema = z.object({
+  items: z.array(userSummarySchema),
+  total: z.number().int().nonnegative(),
+});
+export type KnownFollowers = z.infer<typeof knownFollowersSchema>;
+
 // --- inputs -------------------------------------------------------------
 /**
  * No `email`: a new address has to be confirmed before it replaces the old one, and that flow

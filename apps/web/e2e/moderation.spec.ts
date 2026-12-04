@@ -38,7 +38,7 @@ test('a block hides the two members from each other until it is lifted, and a re
     .click();
   await expect(page.getByText('You have not blocked anyone.')).toBeVisible();
   await bob.goto(`/u/${member.username}`);
-  await expect(theirProfile.getByRole('button', { name: 'Follow', exact: true })).toBeVisible();
+  await expect(theirProfile.getByRole('button', { name: /^Follow( back)?$/ })).toBeVisible();
   const post = bob.getByRole('article').filter({ hasText: text }).first();
   await expect(post).toBeVisible();
 

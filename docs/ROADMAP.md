@@ -69,7 +69,7 @@ previews, private accounts and pinning and searching inside a chat. The how is �
 | Item | Why |
 |---|---|
 | ~~Who liked, reposted and quoted a post (R19)~~ ✅ 2026-12-04 | a count nobody can open is half an answer |
-| Follow back, people you know, remove a follower, a profile link (R20) | the follow in both directions is the network's basic move; a follower could only be removed by blocking |
+| ~~Follow back, people you know, remove a follower, a profile link (R20)~~ ✅ 2026-12-04 | the follow in both directions is the network's basic move; a follower could only be removed by blocking |
 | New posts arriving in the feed (R21) | the feed stood still until the page was left and opened again |
 | Chat: mute a chat, search your chats (R22) | a busy group rings for everyone; the list has no way in but scrolling |
 | Chat privacy: who may message you, online status, "Seen" (R23) | anyone not blocked can write to anyone and sees when they are there |

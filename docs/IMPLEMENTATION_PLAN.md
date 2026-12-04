@@ -1000,14 +1000,15 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
 - **R19 Who liked, reposted and quoted a post · S · ✅ 2026-12-04.** `GET /posts/:id/likes`,
   `/reposts` (people) and `/quotes` (posts); pages `/p/:postId/likes|reposts|quotes` with tabs,
   reached from the counts on the post page and from the card's menu.
-- **R20 Follow back, people you know, remove a follower, a profile link · S–M.** The follow button
-  says "Follow back" to someone who follows the viewer (`FollowButton`'s `followLabel`, decided
-  from `followsMe`). `DELETE /users/:userId/follower` takes someone off the viewer's followers
-  without a block and without telling them (through `UserUnfollowedEvent`, so counts and
-  activities stay right); in the profile menu and on the rows of the viewer's own followers. A
-  profile says "Followed by Bob, Carol and 3 others you follow" from a small endpoint of its own
-  (never a field of `UserPublic`: that shape is in every row of every list). The profile menu
-  gains "Copy link".
+- **R20 Follow back, people you know, remove a follower, a profile link · S–M · ✅ 2026-12-04.**
+  The follow button says "Follow back" to someone who follows the viewer (decided inside
+  `FollowButton` from `followsMe`). `DELETE /users/:userId/follower` takes someone off the
+  viewer's followers without a block and without telling them (through `UserUnfollowedEvent`,
+  so counts and activities stay right); it is in the profile menu only, a row of a people list
+  has no room for a second control on a phone. A profile says "Followed by Bob, Carol and 3
+  others you follow" from `GET /users/:userId/followers/known` (never a field of `UserPublic`:
+  that shape is in every row of every list). The profile's address is copied from an icon beside
+  the handle, which serves one's own profile too.
 - **R21 New posts in the feed · S–M.** Followers already get `activity:new` for a post, a repost
   and a quote, filtered by the rule the feed uses (C7); Home counts those and offers "New posts",
   which loads them and scrolls up. Nothing is inserted under the reader. No new event unless the

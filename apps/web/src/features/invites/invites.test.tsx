@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { alice, bob, makeNotification, summaryOf } from '@/test/fixtures';
-import { mockDb, signedInAs } from '@/test/msw/handlers';
+import { mockDb, seedFollow, signedInAs } from '@/test/msw/handlers';
 import { renderApp } from '@/test/render';
 
 async function register(user: ReturnType<typeof userEvent.setup>) {
@@ -83,6 +83,8 @@ describe('inviting', () => {
 
   it('lets the inviter follow back from the notification', async () => {
     signedInAs(alice);
+    // An invite makes the newcomer follow the inviter (F1), which is what "back" answers.
+    seedFollow(bob.id, alice.id);
     mockDb.notifications.push(
       makeNotification('INVITE_JOINED', { actor: summaryOf(bob), post: null }),
     );

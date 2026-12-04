@@ -22,6 +22,9 @@ export const queryKeys = {
     /** Who liked a post and who reposted it (R19): lists of people, so follows reach them. */
     postLikes: (postId: string) => ['users', 'list', 'post-likes', postId] as const,
     postReposts: (postId: string) => ['users', 'list', 'post-reposts', postId] as const,
+    /** Which of a member's followers the viewer follows (R20); prefix `known`. */
+    known: ['users', 'known'] as const,
+    knownFollowers: (userId: string) => ['users', 'known', userId] as const,
     /** A flat `{ items }` list, deliberately outside `lists` (which hold infinite pages). */
     suggestions: ['users', 'suggestions'] as const,
     /** Flat search results behind the @mention autocomplete (also outside `lists`). */

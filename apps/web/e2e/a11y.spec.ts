@@ -10,6 +10,9 @@ async function audit(page: Page, label: string): Promise<void> {
   await animationsDone(page);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    // Every worker is alice: a badge she earns in another spec is pushed to this tab too, and
+    // its toast, caught mid-fade or over a dialog, fails contrast on a page that is not about it.
+    .exclude('[data-sonner-toaster]')
     .analyze();
   const violations = results.violations.map(
     (violation) =>

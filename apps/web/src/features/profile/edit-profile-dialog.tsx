@@ -47,12 +47,12 @@ import { useUpdateProfile } from './use-update-profile';
 
 const BIO_MAX = 300;
 
-export function EditProfileDialog() {
+export function EditProfileDialog({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" className={className}>
           <PencilIcon /> Edit profile
         </Button>
       </DialogTrigger>

@@ -63,6 +63,56 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('feed', { name: `Posts by ${USERS.bob.name}` })).toBeVisible();
   });
 
+  test('the buttons of a profile stay inside its card', async ({ page }) => {
+    // Beside the avatar they were wider than a phone and the card cut them off: on a narrow card
+    // they are a row of their own. 360 px is the narrowest phone in common use.
+    await page.setViewportSize({ width: 360, height: 800 });
+    const card = page.getByRole('region').filter({ has: page.getByRole('heading', { level: 1 }) });
+    const expectInside = async (names: (string | RegExp)[]) => {
+      const frame = await card.boundingBox();
+      if (!frame) throw new Error('The profile card has no box');
+      const boxes = await Promise.all(
+        names.map((name) =>
+          card.getByRole('button', { name }).or(card.getByRole('link', { name })).boundingBox(),
+        ),
+      );
+      for (const [index, box] of boxes.entries()) {
+        if (!box) throw new Error(`${String(names[index])} has no box`);
+        expect(box.x).toBeGreaterThanOrEqual(frame.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+      }
+    };
+
+    await page.goto(`/u/${USERS.bob.username}`);
+    await expect(card.getByRole('button', { name: 'Profile options' })).toBeVisible();
+    await expectInside(['Message', /^Follow(ing)?$/, 'Profile options']);
+
+    await page.goto(`/u/${USERS.alice.username}`);
+    await expect(card.getByRole('button', { name: 'Invite friends' })).toBeVisible();
+    await expectInside(['Edit profile', 'Invite friends']);
+  });
+
+  test('"Follows you" sits under the follow button and its row is as tall as the others', async ({
+    page,
+  }) => {
+    // Beside the name the note left a phone three letters of the name.
+    await page.goto('/users');
+    const rows = page.getByRole('list', { name: 'People' }).getByRole('listitem');
+    const follower = rows.filter({ hasText: 'Follows you' }).first();
+    await expect(follower).toBeVisible();
+    const [row, other, button, note] = await Promise.all([
+      follower.boundingBox(),
+      rows.filter({ hasNotText: 'Follows you' }).first().boundingBox(),
+      follower.getByRole('button', { name: /^Follow(ing)?$/ }).boundingBox(),
+      follower.getByText('Follows you').boundingBox(),
+    ]);
+    if (!row || !other || !button || !note) throw new Error('A row of the list has no box');
+    expect(row.height).toBe(other.height);
+    expect(note.y).toBeGreaterThanOrEqual(button.y + button.height);
+    expect(note.x).toBeGreaterThanOrEqual(button.x);
+    expect(note.x + note.width).toBeLessThanOrEqual(button.x + button.width);
+  });
+
   test('a new message shows a bubble row at the top and opens as a full-width panel', async ({
     page,
     browser,

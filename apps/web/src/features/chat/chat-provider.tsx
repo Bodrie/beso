@@ -38,6 +38,7 @@ import {
   replaceMessage,
   resyncConversations,
   setMemberReadAt,
+  isMuted,
   upsertConversation,
 } from './message-cache';
 import { forgetConversation } from './use-conversations';
@@ -198,6 +199,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       appendToThread(queryClient, message.conversationId, message);
       upsertConversation(queryClient, message, { countUnread: fromOther && !onScreen });
       if (onScreen) void markRead(message.conversationId);
+      // A chat the viewer silenced (R22) makes no sound, notification or bubble: the listeners
+      // are exactly those. The thread and the list above have it all the same.
+      if (isMuted(queryClient, message.conversationId)) return;
       for (const listener of messageListeners.current) listener(message, { onScreen: shownHere });
     });
     // Deleted, edited or reacted to: the new copy takes the old one's place, nothing else moves.

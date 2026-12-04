@@ -222,6 +222,8 @@ export const messageReactionInputSchema = setReactionSchema;
 export const messagesQuerySchema = cursorQuerySchema;
 /** The list is keyset-paginated by activity (`lastMessageAt`, else `createdAt`), newest first. */
 export const conversationsQuerySchema = cursorQuerySchema;
+/** The longest search of one's chats (`GET /conversations?q=`, R22). */
+export const CONVERSATION_SEARCH_MAX_LENGTH = 50;
 
 /** Read state lives on the membership: everything up to `lastReadAt` has been seen. */
 export const conversationMemberSchema = z.object({
@@ -248,6 +250,8 @@ export const conversationSchema = z.object({
   members: z.array(conversationMemberSchema),
   lastMessage: messageSchema.nullable(),
   unreadCount: z.int().nonnegative(),
+  /** The viewer silenced this chat (R22); nobody else's answer says so. */
+  muted: z.boolean(),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 

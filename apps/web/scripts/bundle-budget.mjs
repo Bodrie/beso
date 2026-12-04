@@ -46,6 +46,9 @@ import path from 'node:path';
 // a query key (260.8), and the feed's "New posts" is a lazy chunk whose only part on the first
 // paint is the flag a push sets and a feed read clears; measured 260.91 kB, 96 bytes under.
 // The next slice that puts anything on Home needs E1 first, or a raise with its reason here.
+// R22 (muting a chat) fitted with 32 bytes to spare: `muted` in the conversation's schema, the
+// unread total's exception and the provider's one check are on the first paint (64 bytes), the
+// toggle, the search and their fetchers are lazy chat code; measured 260.97 kB.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 261);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

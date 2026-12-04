@@ -78,6 +78,19 @@ export class ConversationsController {
     return this.conversations.get(user.id, params.id);
   }
 
+  /** Silences the chat for the caller alone (R22): no push, and the app keeps quiet about it. */
+  @Put(':id/mute')
+  @ZodResponse({ status: 200, type: ConversationDto })
+  mute(@CurrentUser() user: AuthUser, @Param() params: IdParamDto): Promise<Conversation> {
+    return this.conversations.setMuted(user.id, params.id, true);
+  }
+
+  @Delete(':id/mute')
+  @ZodResponse({ status: 200, type: ConversationDto })
+  unmute(@CurrentUser() user: AuthUser, @Param() params: IdParamDto): Promise<Conversation> {
+    return this.conversations.setMuted(user.id, params.id, false);
+  }
+
   /** Admins rename a group; a system line tells the members. */
   @Patch(':id')
   @ZodResponse({ status: 200, type: ConversationDto })

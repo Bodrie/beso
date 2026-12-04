@@ -68,6 +68,7 @@ export function conversationFor(viewerId: string, row: MockConversation): Conver
     }),
     lastMessage: messages[0] ?? null,
     unreadCount,
+    muted: viewerId === mockDb.user?.id && mockDb.mutedConversations.has(row.id),
   };
 }
 
@@ -177,9 +178,38 @@ export function markConversationRead(viewerId: string, row: MockConversation): s
 }
 
 export const conversationHandlers = [
+  /** `q` keeps the chats whose title or other members match, as the API does (R22). */
   http.get(`${API}/conversations`, ({ request }) => {
     if (!mockDb.user) return unauthorized();
-    return HttpResponse.json(paginate(conversationsFor(mockDb.user.id), new URL(request.url)));
+    const viewerId = mockDb.user.id;
+    const url = new URL(request.url);
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+    const matches = (row: Conversation) =>
+      (row.title ?? '').toLowerCase().includes(q) ||
+      row.members.some(
+        (member) =>
+          member.user.id !== viewerId &&
+          (member.user.name.toLowerCase().includes(q) ||
+            member.user.username.toLowerCase().includes(q)),
+      );
+    const rows = conversationsFor(viewerId);
+    return HttpResponse.json(paginate(q ? rows.filter(matches) : rows, url));
+  }),
+
+  http.put(`${API}/conversations/:id/mute`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const row = memberRow(mockDb.user.id, param(params.id));
+    if (!row) return notFound();
+    mockDb.mutedConversations.add(row.id);
+    return HttpResponse.json(conversationFor(mockDb.user.id, row));
+  }),
+
+  http.delete(`${API}/conversations/:id/mute`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const row = memberRow(mockDb.user.id, param(params.id));
+    if (!row) return notFound();
+    mockDb.mutedConversations.delete(row.id);
+    return HttpResponse.json(conversationFor(mockDb.user.id, row));
   }),
 
   http.post(`${API}/conversations`, async ({ request }) => {

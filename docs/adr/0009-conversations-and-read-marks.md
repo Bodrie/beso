@@ -226,6 +226,26 @@ reader's other tabs lower their badge (review L9).
   the size of one picture however many it carries and says "there is more" at a glance, which
   suits the narrow chat windows.
 
+## Amendment 2026-12-04: muting a chat, searching the chats (R22)
+
+- **Mute** is a member's own setting on their membership (`conversation_members.muted`), not a
+  property of the conversation: the answer a member reads carries `muted` for them alone (a
+  field of the conversation next to `unreadCount`, never of a member row), nobody else is
+  told, and `PUT`/`DELETE /conversations/:id/mute` answer the conversation. On or off, without
+  a duration: "for eight hours" needs a clock nobody asked for yet, and the column can become a
+  timestamp later without changing the routes.
+- **What it silences.** The server sends no web push about that chat to that member
+  (`PushService.message`). In the app the message still arrives and the thread and the list
+  show it, but the chat provider tells no listener (so no sound, system notification or
+  bubble), and the unread total behind the navigation badge and the tab title leaves the chat
+  out. The chat's own row keeps its count, in a quieter badge, with a "muted" mark. System
+  lines and read marks are untouched.
+- **Search** is `GET /conversations?q=`: the caller's chats whose title, or one of whose other
+  members' name or username, contains the words, newest activity first, paged like the list.
+  It is asked of the server because the list is paged; `LIKE` over one member's chats needs no
+  index. The web keeps the answer in a list of its own, read when asked: the live list is the
+  one the pushes maintain.
+
 ## Consequences
 
 - The web client addresses threads by conversation id (`/messages/:conversationId`); `/messages/with/:username` resolves a person to their direct thread and redirects. Member lists, per-member read receipts and multi-person typing all derive from the conversation's `members`; a group's avatar is its own picture when an admin set one (amendment 2026-10-31), a tile otherwise.

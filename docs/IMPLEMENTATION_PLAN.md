@@ -1015,11 +1015,12 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   the feed again and scrolls there. Nothing is inserted under the reader. A tab that comes back
   after half a minute away compares the top of the feed with what it shows, for the pushes a
   sleeping phone never got.
-- **R22 Chat: mute a chat, search your chats · M.** `conversation_members.muted`,
-  `PUT`/`DELETE /conversations/:id/mute`, `muted` on the conversation as its member reads it; a
-  muted chat makes no push, sound, system notification or bubble and stays out of the unread
-  total (its row keeps its count). `GET /conversations?q=` filters by group title and by the
-  other members' names on the server (the list is paginated); a search field over the list.
+- **R22 Chat: mute a chat, search your chats · M · ✅ 2026-12-04** (ADR 0009 amendment).
+  `conversation_members.muted`, `PUT`/`DELETE /conversations/:id/mute`, `muted` on the
+  conversation as its member reads it; a muted chat makes no push, sound, system notification
+  or bubble and stays out of the unread total (its row keeps its count). On or off, no
+  duration. `GET /conversations?q=` filters by group title and by the other members' names on
+  the server (the list is paginated); a search field over the list.
 - **R23 Chat privacy · M.** Account preferences in `users.settings`: who may start a chat with me
   or add me to a group (everyone, people I follow, nobody; checked in `ensureDirect`,
   `createGroup` and `addMembers`, a running chat goes on), showing when I am online, and showing

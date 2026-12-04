@@ -191,6 +191,18 @@ export function setMemberReadAt(
  * writes without touching anyone's mark). A conversation the list has never seen is inserted
  * from its detail query when that is loaded, otherwise the list is refetched.
  */
+/** Whether the viewer silenced that chat (R22), as far as the caches know it. */
+export function isMuted(queryClient: QueryClient, conversationId: string): boolean {
+  return (
+    (
+      queryClient.getQueryData<Conversation>(queryKeys.conversations.detail(conversationId)) ??
+      flattenPages(queryClient.getQueryData<ConversationPages>(queryKeys.conversations.list)).find(
+        (row) => row.id === conversationId,
+      )
+    )?.muted ?? false
+  );
+}
+
 export function upsertConversation(
   queryClient: QueryClient,
   message: Message,

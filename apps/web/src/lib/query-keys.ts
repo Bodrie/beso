@@ -110,6 +110,9 @@ export const queryKeys = {
   conversations: {
     all: ['conversations'] as const,
     list: ['conversations', 'list'] as const,
+    /** What a search of the chats found (R22): read when asked, not kept by pushes. */
+    searches: ['conversations', 'search'] as const,
+    search: (q: string) => ['conversations', 'search', q] as const,
     details: ['conversations', 'detail'] as const,
     detail: (id: string) => ['conversations', 'detail', id] as const,
     /** Prefix of every loaded thread. */

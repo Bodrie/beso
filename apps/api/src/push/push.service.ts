@@ -125,15 +125,23 @@ export class PushService {
     });
   }
 
-  /** A chat message, to every member but the sender who wants message pushes. */
+  /**
+   * A chat message, to every member but the sender who wants message pushes and has not
+   * silenced this chat (R22).
+   */
   async message(message: Message, memberIds: readonly string[]): Promise<void> {
     if (!this.enabled || message.kind !== 'user' || message.deletedAt !== null) return;
-    const recipients = memberIds.filter((id) => id !== message.senderId);
-    if (recipients.length === 0) return;
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: message.conversationId },
-      select: { kind: true, title: true },
+      select: {
+        kind: true,
+        title: true,
+        members: { where: { muted: true }, select: { userId: true } },
+      },
     });
+    const muted = new Set(conversation?.members.map((member) => member.userId));
+    const recipients = memberIds.filter((id) => id !== message.senderId && !muted.has(id));
+    if (recipients.length === 0) return;
     const sender = await this.prisma.user.findUnique({
       where: { id: message.senderId },
       select: { name: true },

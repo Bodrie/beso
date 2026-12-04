@@ -44,6 +44,7 @@ function conversation(
     members,
     lastMessage: null,
     unreadCount: 0,
+    muted: false,
   };
 }
 

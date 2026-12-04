@@ -122,7 +122,13 @@ export const conversationSelect = {
   createdAt: true,
   lastMessageAt: true,
   members: {
-    select: { role: true, joinedAt: true, lastReadAt: true, user: { select: userSummarySelect } },
+    select: {
+      role: true,
+      joinedAt: true,
+      lastReadAt: true,
+      muted: true,
+      user: { select: userSummarySelect },
+    },
     orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
   },
   messages: {
@@ -140,8 +146,10 @@ export const memberIdsOf = (row: ConversationRow): string[] =>
 export const isAdminOf = (row: ConversationRow, userId: string): boolean =>
   row.members.some((member) => member.user.id === userId && member.role === 'admin');
 
+/** As `viewerId` reads it: the unread count and the mute are theirs, the rest is everyone's. */
 export function toConversation(
   row: ConversationRow,
+  viewerId: string,
   unreadCount: number,
   assetsBase: string,
 ): Conversation {
@@ -162,6 +170,7 @@ export function toConversation(
     })),
     lastMessage: latest ? toMessage(latest, assetsBase) : null,
     unreadCount,
+    muted: row.members.some((member) => member.user.id === viewerId && member.muted),
   };
 }
 

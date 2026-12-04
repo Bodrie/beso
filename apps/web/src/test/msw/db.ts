@@ -58,6 +58,8 @@ export const mockDb = {
   /** The signed-in user's notifications, newest first (the handlers do not filter by recipient). */
   notifications: [] as Notification[],
   conversations: [] as MockConversation[],
+  /** Chats the signed-in member silenced (R22). */
+  mutedConversations: new Set<string>(),
   messages: [] as Message[],
   reactions: [] as { commentId: string; userId: string; type: ReactionType }[],
   commentRevisions: new Map<string, Revision[]>(),
@@ -123,6 +125,7 @@ export function resetMockDb(): void {
   mockDb.activities = [];
   mockDb.notifications = [];
   mockDb.conversations = [];
+  mockDb.mutedConversations = new Set();
   conversationSequence = 0;
   mockDb.messages = [];
   mockDb.reactions = [];

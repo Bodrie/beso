@@ -43,7 +43,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { VisibilityService } from '../moderation/visibility.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { UsersService } from '../users/users.service.js';
+import { UsersService, escapeLike } from '../users/users.service.js';
 import {
   type ConversationRow,
   type MessageRow,
@@ -56,6 +56,7 @@ import {
   toConversation,
   toMessage,
 } from './conversations.mapper.js';
+import type { ConversationListQuery } from './conversations.dto.js';
 import { promoteIfNoAdminSql } from './roles.js';
 
 type UnreadRow = { conversation_id: string; unread: number };
@@ -98,7 +99,7 @@ export class ConversationsService {
         data: { kind: 'direct', directKey, members: { create: [{ userId: meId }, { userId }] } },
         select: conversationSelect,
       });
-      return toConversation(created, 0, this.assets.base);
+      return toConversation(created, meId, 0, this.assets.base);
     } catch (error) {
       // Two tabs opened the same thread at once: the other one won, use its row.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -146,17 +147,19 @@ export class ConversationsService {
       new ConversationUpdatedEvent(row.id, memberIdsOf(row)),
     );
     await this.events.emitAsync(GroupCreatedEvent.EVENT, new GroupCreatedEvent(row.id, meId));
-    return toConversation(row, 0, this.assets.base);
+    return toConversation(row, meId, 0, this.assets.base);
   }
 
   /**
    * Most recent activity first: the newest message, or the creation for a group that has none
    * yet. Keyset on that stamp and the id (the stamp is a `COALESCE`, so the page's ids come
-   * from SQL and are hydrated afterwards). Direct threads need a message to show.
+   * from SQL and are hydrated afterwards). Direct threads need a message to show. `q` (R22)
+   * keeps the chats whose title, or one of whose other members' name or username, contains it.
    */
-  async list(meId: string, query: CursorQuery): Promise<Paginated<Conversation>> {
+  async list(meId: string, query: ConversationListQuery): Promise<Paginated<Conversation>> {
     const cursor = decodeCursor(query.cursor);
     const blocked = await this.visibility.blockedIds(meId);
+    const like = query.q ? `%${escapeLike(query.q)}%` : null;
     const page = await this.prisma.$queryRaw<ActivityRow[]>(Prisma.sql`
       SELECT c.id, COALESCE(c.last_message_at, c.created_at) AS activity_at
       FROM conversations c
@@ -165,6 +168,14 @@ export class ConversationsService {
         AND NOT (c.kind = 'direct' AND EXISTS (
           SELECT 1 FROM conversation_members o
           WHERE o.conversation_id = c.id AND o.user_id = ANY(${blocked}::uuid[])))
+        ${
+          like
+            ? Prisma.sql`AND (c.title ILIKE ${like} OR EXISTS (
+                SELECT 1 FROM conversation_members o JOIN users u ON u.id = o.user_id
+                WHERE o.conversation_id = c.id AND o.user_id <> ${meId}::uuid
+                  AND (u.name ILIKE ${like} OR u.username ILIKE ${like})))`
+            : Prisma.empty
+        }
         ${
           cursor
             ? Prisma.sql`AND (COALESCE(c.last_message_at, c.created_at), c.id) < (${cursor.createdAt}, ${cursor.id}::uuid)`
@@ -193,12 +204,30 @@ export class ConversationsService {
       ordered,
       query.limit,
       (entry) => encodeCursor({ createdAt: entry.activity_at, id: entry.id }),
-      (entry) => unreadById.get(entry.id) ?? toConversation(entry.row, 0, this.assets.base),
+      (entry) => unreadById.get(entry.id) ?? toConversation(entry.row, meId, 0, this.assets.base),
     );
   }
 
   async get(meId: string, id: string): Promise<Conversation> {
     return this.withUnreadOne(await this.rowForMember(meId, id), meId);
+  }
+
+  /**
+   * Silences the chat for the caller, or ends that (R22): their own setting, so no other member
+   * is told; the caller's other tabs are, to take the new answer. Messages still arrive and are
+   * still counted on the chat itself.
+   */
+  async setMuted(meId: string, id: string, muted: boolean): Promise<Conversation> {
+    await this.rowForMember(meId, id);
+    await this.prisma.conversationMember.update({
+      where: { conversationId_userId: { conversationId: id, userId: meId } },
+      data: { muted },
+    });
+    await this.events.emitAsync(
+      ConversationUpdatedEvent.EVENT,
+      new ConversationUpdatedEvent(id, [meId]),
+    );
+    return this.get(meId, id);
   }
 
   /** Messages in the conversation, newest first (deleted ones and system lines included). */
@@ -783,7 +812,9 @@ export class ConversationsService {
       GROUP BY m.conversation_id
     `);
     const unreadById = new Map(counts.map((row) => [row.conversation_id, row.unread]));
-    return rows.map((row) => toConversation(row, unreadById.get(row.id) ?? 0, this.assets.base));
+    return rows.map((row) =>
+      toConversation(row, meId, unreadById.get(row.id) ?? 0, this.assets.base),
+    );
   }
 
   private readonly toMessage = (row: MessageRow): Message => toMessage(row, this.assets.base);

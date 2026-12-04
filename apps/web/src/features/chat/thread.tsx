@@ -13,6 +13,8 @@ import dayjs from 'dayjs';
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
+  BellOffIcon,
+  BellRingIcon,
   DownloadIcon,
   Loader2Icon,
   MoreHorizontalIcon,
@@ -74,6 +76,7 @@ import {
   typingText,
 } from './conversation-display';
 import { GroupMembersDialog } from './group-members-dialog';
+import { useSetMuted } from './use-chat-extras';
 import { GroupTitleEditor } from './group-title-editor';
 import {
   type ThreadMessage,
@@ -109,6 +112,7 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
   const chat = useChat();
   const queryClient = useQueryClient();
   const thread = useMessages(conversation.id);
+  const setMuted = useSetMuted();
   const messages = useMemo(() => flattenPages(thread.data).toReversed(), [thread.data]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -362,6 +366,17 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
               </>
             )}
           </div>
+          {/* The viewer's own (R22): the name stays, `aria-pressed` says whether it is on. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Mute chat"
+            aria-pressed={conversation.muted}
+            disabled={setMuted.isPending}
+            onClick={() => setMuted.mutate({ id: conversation.id, muted: !conversation.muted })}
+          >
+            {conversation.muted ? <BellOffIcon /> : <BellRingIcon />}
+          </Button>
           {admin && !renaming ? (
             <Button
               variant="ghost"

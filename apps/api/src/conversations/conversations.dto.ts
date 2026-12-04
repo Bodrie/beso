@@ -1,4 +1,5 @@
 import {
+  CONVERSATION_SEARCH_MAX_LENGTH,
   addMembersSchema,
   conversationsQuerySchema,
   createGroupSchema,
@@ -18,7 +19,12 @@ export class SendMessageDto extends createZodDto(sendMessageSchema) {}
 export class EditMessageDto extends createZodDto(editMessageSchema) {}
 export class MessageReactionDto extends createZodDto(messageReactionInputSchema) {}
 export class MessagesQueryDto extends createZodDto(messagesQuerySchema) {}
-export class ConversationsQueryDto extends createZodDto(conversationsQuerySchema) {}
+/** `q` narrows the list to chats whose title or other members match (R22). */
+const conversationListQuerySchema = conversationsQuerySchema.extend({
+  q: z.string().trim().max(CONVERSATION_SEARCH_MAX_LENGTH).optional(),
+});
+export type ConversationListQuery = z.infer<typeof conversationListQuerySchema>;
+export class ConversationsQueryDto extends createZodDto(conversationListQuerySchema) {}
 export class CreateGroupDto extends createZodDto(createGroupSchema) {}
 export class AddMembersDto extends createZodDto(addMembersSchema) {}
 export class RenameGroupDto extends createZodDto(renameGroupSchema) {}

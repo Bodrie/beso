@@ -333,6 +333,78 @@ test.describe('chat', () => {
     await bob.context().close();
   });
 
+  test('a muted group stays quiet for the member who muted it, and the list finds a chat by name', async ({
+    page,
+    browser,
+  }) => {
+    const bob = await (await contextAs(browser, 'bob')).newPage();
+    await openHome(bob);
+    await openHome(page);
+    await page.goto('/messages');
+    const list = page.getByRole('complementary', { name: 'Conversations' });
+
+    const title = `Quiet room ${Date.now()}`;
+    await list.getByRole('button', { name: 'New group' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New group' });
+    await dialog.getByLabel('Group name').fill(title);
+    await dialog.getByRole('searchbox').fill('bob');
+    await dialog.getByRole('button', { name: /Bob Brown/ }).click();
+    await dialog.getByRole('button', { name: 'Create group' }).click();
+    const log = page.getByRole('log', { name: `Group ${title}` });
+    await expect(log).toBeVisible();
+    const say = async (text: string) => {
+      await page.getByRole('textbox', { name: `Message ${title}` }).fill(text);
+      await page.keyboard.press('Enter');
+      await expect(log.getByText(text)).toBeVisible();
+    };
+
+    // Bob is on his feed: the first message pops up as a bubble. He opens the group and mutes it.
+    await say(`Loud ${Date.now()}`);
+    const bubble = bob.getByRole('button', { name: new RegExp(`^Open chat with ${title}`) });
+    await expect(bubble).toBeVisible();
+    await bob.goto(page.url());
+    await expect(bob.getByRole('log', { name: `Group ${title}` })).toBeVisible();
+    const mute = bob.getByRole('button', { name: 'Mute chat' });
+    await mute.click();
+    await expect(mute).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      bob
+        .getByRole('list', { name: 'Conversations' })
+        .getByRole('link', { name: new RegExp(title) }),
+    ).toContainText('Muted');
+
+    // Back on the feed the next message arrives in silence: no bubble, nothing on the badge.
+    const socket = bob.waitForEvent('websocket');
+    await bob.goto('/');
+    await socket;
+    await expect(bob.getByLabel('New post')).toBeVisible();
+    const quiet = `Quiet ${Date.now()}`;
+    await say(quiet);
+    // It did arrive: the list has it, counted on the chat itself.
+    await bob.goto('/messages/with/alice');
+    const row = bob
+      .getByRole('list', { name: 'Conversations' })
+      .getByRole('link', { name: new RegExp(title) });
+    await expect(row).toContainText(quiet);
+    await expect(row).toContainText('Unread: 1');
+    await expect(bob.getByRole('list', { name: 'Chat bubbles' })).toHaveCount(0);
+    // Alice was never told: her header still offers to mute.
+    await expect(page.getByRole('button', { name: 'Mute chat' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    // The list finds the group by its name and by its other member.
+    await list.getByRole('searchbox', { name: 'Search chats' }).fill(title.slice(0, 16));
+    const found = list.getByRole('list', { name: /^Chats matching/ });
+    await expect(found.getByRole('link', { name: new RegExp(title) })).toBeVisible();
+    await list.getByRole('searchbox', { name: 'Search chats' }).fill('no such chat anywhere');
+    await expect(list.getByText('No chat matches “no such chat anywhere”.')).toBeVisible();
+    await list.getByRole('button', { name: 'Clear search' }).click();
+    await expect(list.getByRole('list', { name: 'Conversations' })).toBeVisible();
+    await bob.context().close();
+  });
+
   test('a post sent from the feed reaches the chat as a card, and leaves a frame once deleted', async ({
     page,
     browser,

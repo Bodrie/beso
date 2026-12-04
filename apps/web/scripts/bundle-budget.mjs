@@ -41,6 +41,11 @@ import path from 'node:path';
 // R16 (the sign-in poster) gave 0.5 kB back: the brand panel's copy, its three feature rows and
 // the wordmark's second variant left the layout, and the poster that replaced them is a static
 // picture placed by the stylesheet; measured 260.46 kB.
+// R19 to R21 (2026-12-04) left it alone and used up what was left: who liked a post is a lazy
+// page with fetchers of its own (260.7), "Follow back" and the profile's extras are a label and
+// a query key (260.8), and the feed's "New posts" is a lazy chunk whose only part on the first
+// paint is the flag a push sets and a feed read clears; measured 260.91 kB, 96 bytes under.
+// The next slice that puts anything on Home needs E1 first, or a raise with its reason here.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 261);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

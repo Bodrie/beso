@@ -33,6 +33,8 @@ export const queryKeys = {
   posts: {
     lists: ['posts', 'list'] as const,
     feed: ['posts', 'list', 'feed'] as const,
+    /** `true` while the feed on screen is known to be behind (R21); not a list. */
+    fresh: ['posts', 'fresh'] as const,
     byUser: (userId: string) => ['posts', 'list', 'user', userId] as const,
     byTag: (tag: string) => ['posts', 'list', 'tag', tag] as const,
     search: (q: string) => ['posts', 'list', 'search', q] as const,

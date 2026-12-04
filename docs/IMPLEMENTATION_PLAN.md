@@ -1009,10 +1009,12 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   others you follow" from `GET /users/:userId/followers/known` (never a field of `UserPublic`:
   that shape is in every row of every list). The profile's address is copied from an icon beside
   the handle, which serves one's own profile too.
-- **R21 New posts in the feed · S–M.** Followers already get `activity:new` for a post, a repost
-  and a quote, filtered by the rule the feed uses (C7); Home counts those and offers "New posts",
-  which loads them and scrolls up. Nothing is inserted under the reader. No new event unless the
-  activity push turns out not to cover the feed.
+- **R21 New posts in the feed · S · ✅ 2026-12-04.** Followers already get `activity:new` for
+  a post, a repost and a quote, filtered by the rule the feed uses (C7), so nothing changed on
+  the server: that push sets a flag, Home offers "New posts", and pressing it reads the top of
+  the feed again and scrolls there. Nothing is inserted under the reader. A tab that comes back
+  after half a minute away compares the top of the feed with what it shows, for the pushes a
+  sleeping phone never got.
 - **R22 Chat: mute a chat, search your chats · M.** `conversation_members.muted`,
   `PUT`/`DELETE /conversations/:id/mute`, `muted` on the conversation as its member reads it; a
   muted chat makes no push, sound, system notification or bubble and stays out of the unread

@@ -92,6 +92,27 @@ test.describe('on a phone', () => {
     await expectInside(['Edit profile', 'Invite friends']);
   });
 
+  test('"Follows you" sits under the follow button and its row is as tall as the others', async ({
+    page,
+  }) => {
+    // Beside the name the note left a phone three letters of the name.
+    await page.goto('/users');
+    const rows = page.getByRole('list', { name: 'People' }).getByRole('listitem');
+    const follower = rows.filter({ hasText: 'Follows you' }).first();
+    await expect(follower).toBeVisible();
+    const [row, other, button, note] = await Promise.all([
+      follower.boundingBox(),
+      rows.filter({ hasNotText: 'Follows you' }).first().boundingBox(),
+      follower.getByRole('button', { name: /^Follow(ing)?$/ }).boundingBox(),
+      follower.getByText('Follows you').boundingBox(),
+    ]);
+    if (!row || !other || !button || !note) throw new Error('A row of the list has no box');
+    expect(row.height).toBe(other.height);
+    expect(note.y).toBeGreaterThanOrEqual(button.y + button.height);
+    expect(note.x).toBeGreaterThanOrEqual(button.x);
+    expect(note.x + note.width).toBeLessThanOrEqual(button.x + button.width);
+  });
+
   test('a new message shows a bubble row at the top and opens as a full-width panel', async ({
     page,
     browser,

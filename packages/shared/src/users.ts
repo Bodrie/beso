@@ -86,8 +86,17 @@ export const userPublicSchema = userSummarySchema.extend({
   pinnedPostId: z.uuid().nullable(),
   /** Up to three badges the member chose to show under their name; empty when badges are off. */
   featuredBadges: z.array(z.string()),
+  /**
+   * The viewer may start a chat with this member or add them to one (R23): the member's
+   * `messagesFrom` as it applies to the viewer. A chat already under way goes on regardless.
+   */
+  canMessage: z.boolean(),
 });
 export type UserPublic = z.infer<typeof userPublicSchema>;
+
+/** Who may start a chat with a member or add them to a group (R23). */
+export const MESSAGES_FROM = ['everyone', 'following', 'nobody'] as const;
+export type MessagesFrom = (typeof MESSAGES_FROM)[number];
 
 /**
  * Account-level preferences, stored as JSON on the user row. Unknown keys are dropped and
@@ -110,6 +119,14 @@ export const userSettingsSchema = z.object({
   showRing: z.boolean().default(true),
   /** The Getting started card on the home feed was dismissed. */
   hideGettingStarted: z.boolean().default(false),
+  /** Who may start a chat with the member: anyone, the people they follow, or nobody (R23). */
+  messagesFrom: z.enum(MESSAGES_FROM).default('everyone'),
+  /**
+   * Being shown as online, and "Seen" under what the member has read (R23). Each is mutual:
+   * whoever hides theirs is not shown the others'.
+   */
+  showOnline: z.boolean().default(true),
+  showSeen: z.boolean().default(true),
   /**
    * The member's IANA time zone (F2b), set by the web from the device when missing: the
    * time-of-day badges and the weekly digest use it, nothing does without it. A name `Intl` no
@@ -130,6 +147,9 @@ export const updateSettingsSchema = z.object({
   showAchievements: z.boolean().optional(),
   showRing: z.boolean().optional(),
   hideGettingStarted: z.boolean().optional(),
+  messagesFrom: z.enum(MESSAGES_FROM).optional(),
+  showOnline: z.boolean().optional(),
+  showSeen: z.boolean().optional(),
   timeZone: timeZoneSchema.nullable().optional(),
 });
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

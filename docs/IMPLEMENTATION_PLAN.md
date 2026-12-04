@@ -993,7 +993,7 @@ backgammon (dice rolled by the server), a daily word puzzle everyone plays and c
 What a member of any network expects and BeSo lacked (`ROADMAP.md` §5). Order: **R19 → R20 → R21 →
 R22 → R23 → R24 → R25 → R26 → C4 → F8 → R27 → R28**, one commit each. The lines below are where
 each slice starts from; what was built goes into its row of `REBUILD_PLAN.md` §4.12. The rules of
-§7 and §9 hold for all of them. The first paint is at 260.7 of 261 kB after R19: whatever a slice
+§7 and §9 hold for all of them. The first paint was at 260.7 of 261 kB after R19 (262 since R23): whatever a slice
 needs on Home goes into a lazy chunk where it can, and the slice that cannot fit either raises the
 budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
 
@@ -1021,11 +1021,13 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   or bubble and stays out of the unread total (its row keeps its count). On or off, no
   duration. `GET /conversations?q=` filters by group title and by the other members' names on
   the server (the list is paginated); a search field over the list.
-- **R23 Chat privacy · M.** Account preferences in `users.settings`: who may start a chat with me
-  or add me to a group (everyone, people I follow, nobody; checked in `ensureDirect`,
-  `createGroup` and `addMembers`, a running chat goes on), showing when I am online, and showing
-  "Seen". The last two are mutual, as elsewhere: who hides theirs does not see the others'. The
-  profile learns whether the viewer may write (`canMessage`).
+- **R23 Chat privacy · M · ✅ 2026-12-04** (ADR 0009 amendment). Account preferences in
+  `users.settings`: who may start a chat with me or add me to a group (everyone, people I
+  follow, nobody; checked in `ensureDirect`, at the first message of an empty direct thread and
+  in `createGroup` and `addMembers`; a running chat goes on), showing when I am online, and
+  showing "Seen". The last two are mutual: who hides theirs does not see the others'. The
+  profile learns whether the viewer may write (`canMessage`). The same rule closed the gap that
+  let a blocked member pull the blocker into a group. Budget 261 → 262 kB.
 - **R24 Chat: pin a message, search inside a chat · M–L.** One pinned message per chat
   (`conversations.pinned_message_id`, SET NULL; any member of a direct chat, admins of a group; a
   system line), shown as a bar under the header that leads to it. `GET

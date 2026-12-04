@@ -93,6 +93,7 @@ export function toUserPublic(
   assetsBase: string,
   relationship: Relationship = NO_RELATIONSHIP,
 ): UserPublic {
+  const settings = toUserSettings(row.settings);
   return {
     ...toUserSummary(row, assetsBase),
     bio: row.bio,
@@ -109,7 +110,13 @@ export function toUserPublic(
     followsMe: row.following.length > 0,
     ...relationship,
     pinnedPostId: row.pinnedPostId,
-    featuredBadges: toUserSettings(row.settings).showAchievements ? row.featuredBadges : [],
+    featuredBadges: settings.showAchievements ? row.featuredBadges : [],
+    // Their rule, read for this viewer (R23): `following` is "this user follows the viewer".
+    canMessage:
+      !relationship.blocked &&
+      !relationship.blockedMe &&
+      (settings.messagesFrom === 'everyone' ||
+        (settings.messagesFrom === 'following' && row.following.length > 0)),
   };
 }
 
@@ -132,7 +139,19 @@ export function toBlockedUserPublic(
     ...relationship,
     pinnedPostId: null,
     featuredBadges: [],
+    canMessage: false,
   };
+}
+
+/**
+ * Whether a stored preference that is on by default was switched off, read straight from the
+ * JSON: for places that ask it of many rows at once (every member of every listed chat), where
+ * parsing the whole settings object each time would be the larger part of the work.
+ */
+export function switchedOff(stored: unknown, key: 'showOnline' | 'showSeen'): boolean {
+  if (typeof stored !== 'object' || stored === null) return false;
+  const value: unknown = Reflect.get(stored, key);
+  return value === false;
 }
 
 /** The stored JSON with defaults applied; anything unreadable falls back to the defaults. */

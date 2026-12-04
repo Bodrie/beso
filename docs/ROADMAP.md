@@ -72,7 +72,7 @@ previews, private accounts and pinning and searching inside a chat. The how is �
 | ~~Follow back, people you know, remove a follower, a profile link (R20)~~ ✅ 2026-12-04 | the follow in both directions is the network's basic move; a follower could only be removed by blocking |
 | ~~New posts arriving in the feed (R21)~~ ✅ 2026-12-04 | the feed stood still until the page was left and opened again |
 | ~~Chat: mute a chat, search your chats (R22)~~ ✅ 2026-12-04 | a busy group rings for everyone; the list has no way in but scrolling |
-| Chat privacy: who may message you, online status, "Seen" (R23) | anyone not blocked can write to anyone and sees when they are there |
+| ~~Chat privacy: who may message you, online status, "Seen" (R23)~~ ✅ 2026-12-04 | anyone not blocked can write to anyone and sees when they are there |
 | Chat: pin a message, search inside a chat (R24) | the address, the date, the link everybody asks for again |
 | Notifications grouped, with a switch per kind (R25) | twenty likes are twenty rows; the only switches are for push |
 | Link previews (R26) | a pasted link is a bare address |

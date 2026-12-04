@@ -1310,3 +1310,122 @@ describe('chat extras (C5): editing, reactions and the new system lines', () => 
     bobSocket.close();
   });
 });
+
+describe('chat privacy over the socket (R23)', () => {
+  let t: TestApp;
+  let alice: CreatedUser;
+  let bob: CreatedUser;
+  let aliceSession: { agent: TestAgent; token: string };
+  let bobSession: { agent: TestAgent; token: string };
+  const sockets: Socket[] = [];
+
+  beforeAll(async () => {
+    t = await createTestApp({ listen: true });
+    alice = await createUser(t.prisma);
+    bob = await createUser(t.prisma);
+    aliceSession = await sessionFor(t, alice);
+    bobSession = await sessionFor(t, bob);
+  });
+
+  afterEach(() => {
+    for (const socket of sockets.splice(0)) socket.disconnect();
+  });
+
+  afterAll(async () => {
+    await t.app.close();
+  });
+
+  it('keeps a member who hides their online status out of every list, and gives them none (R23)', async () => {
+    const showOnline = (value: boolean) =>
+      aliceSession.agent.patch('/api/v1/users/me/settings').send({ showOnline: value }).expect(200);
+    await showOnline(false);
+    const aliceSocket = connect(t, { token: aliceSession.token });
+    const bobSocket = connect(t, { token: bobSession.token });
+    sockets.push(aliceSocket, bobSocket);
+    try {
+      const aliceList = waitFor<unknown>(aliceSocket, SOCKET_EVENTS.presenceUpdate);
+      await connected(aliceSocket);
+      expect(presenceIds(await aliceList)).toEqual([]);
+      const bobList = waitFor<unknown>(bobSocket, SOCKET_EVENTS.presenceUpdate);
+      await connected(bobSocket);
+      expect(presenceIds(await bobList)).toEqual([bob.id]);
+
+      // Hidden is not unreachable: a message still arrives on her socket.
+      const direct = await directWith(bobSession.agent, alice.id);
+      const arrived = waitFor<unknown>(aliceSocket, SOCKET_EVENTS.messageNew);
+      await bobSession.agent
+        .post(`/api/v1/conversations/${direct.id}/messages`)
+        .send({ content: 'Are you there?' })
+        .expect(201);
+      expect(messageSchema.parse(await arrived).content).toBe('Are you there?');
+
+      // The switch works on the open sockets, both ways, without a reconnect.
+      const bobSeesBoth = waitFor<unknown>(
+        bobSocket,
+        SOCKET_EVENTS.presenceUpdate,
+        (p) => presenceIds(p).length === 2,
+      );
+      const aliceSeesBoth = waitFor<unknown>(
+        aliceSocket,
+        SOCKET_EVENTS.presenceUpdate,
+        (p) => presenceIds(p).length === 2,
+      );
+      await showOnline(true);
+      expect(presenceIds(await bobSeesBoth)).toEqual([alice.id, bob.id].toSorted());
+      await aliceSeesBoth;
+
+      const bobAlone = waitFor<unknown>(
+        bobSocket,
+        SOCKET_EVENTS.presenceUpdate,
+        (p) => presenceIds(p).length === 1,
+      );
+      const aliceEmptied = waitFor<unknown>(
+        aliceSocket,
+        SOCKET_EVENTS.presenceUpdate,
+        (p) => presenceIds(p).length === 0,
+      );
+      await showOnline(false);
+      expect(presenceIds(await bobAlone)).toEqual([bob.id]);
+      await aliceEmptied;
+    } finally {
+      await showOnline(true);
+    }
+  });
+
+  it('tells of a read only as far as "Seen" is shown between the two (R23)', async () => {
+    const showSeen = (value: boolean) =>
+      bobSession.agent.patch('/api/v1/users/me/settings').send({ showSeen: value }).expect(200);
+    const aliceSocket = connect(t, { token: aliceSession.token });
+    const bobSocket = connect(t, { token: bobSession.token });
+    sockets.push(aliceSocket, bobSocket);
+    await Promise.all([connected(aliceSocket), connected(bobSocket)]);
+    const direct = await directWith(aliceSession.agent, bob.id);
+    await showSeen(false);
+    try {
+      await aliceSession.agent
+        .post(`/api/v1/conversations/${direct.id}/messages`)
+        .send({ content: 'Did you read this?' })
+        .expect(201);
+      // Bob's own tabs hear of his read (their badge goes down); alice, to whom it is not shown,
+      // hears nothing.
+      const bobsOwn = waitFor<unknown>(bobSocket, SOCKET_EVENTS.conversationRead);
+      const aliceHeard = collectUntil<unknown>(
+        aliceSocket,
+        SOCKET_EVENTS.conversationRead,
+        bobsOwn.then(() => new Promise((resolve) => setTimeout(resolve, 150))),
+      );
+      const ack = markReadAckSchema.parse(
+        await bobSocket.emitWithAck(SOCKET_EVENTS.messageRead, { conversationId: direct.id }),
+      );
+      expect(ack.ok).toBe(true);
+      expect(conversationReadPayloadSchema.parse(await bobsOwn).userId).toBe(bob.id);
+      expect(await aliceHeard).toEqual([]);
+      const bobAsAliceReadsIt = (await listFor(aliceSession.agent)).items
+        .find((row) => row.id === direct.id)
+        ?.members.find((member) => member.user.id === bob.id);
+      expect(bobAsAliceReadsIt?.lastReadAt).toBeNull();
+    } finally {
+      await showSeen(true);
+    }
+  });
+});

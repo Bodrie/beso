@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { blocked } from '../common/errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { toUserSettings } from '../users/users.mapper.js';
 
 export type Relationship = { blocked: boolean; blockedMe: boolean; muted: boolean };
 
@@ -43,6 +44,38 @@ export class VisibilityService {
       this.prisma.mute.findMany({ where: { muterId: viewerId }, select: { mutedId: true } }),
     ]);
     return [...new Set([...blocks, ...mutes.map((row) => row.mutedId)])];
+  }
+
+  /**
+   * Of `recipientIds`, the members `senderId` may not start a chat with or add to one (R23):
+   * either side blocked the other (or the member is suspended), or the member's `messagesFrom`
+   * keeps the sender out ("following" lets in the people that member follows). A chat already
+   * under way is not this rule's business.
+   */
+  async closedTo(senderId: string, recipientIds: readonly string[]): Promise<string[]> {
+    if (recipientIds.length === 0) return [];
+    const [across, rows] = await Promise.all([
+      this.blockedIds(senderId),
+      this.prisma.user.findMany({
+        where: { id: { in: [...recipientIds] } },
+        select: {
+          id: true,
+          settings: true,
+          following: { where: { followeeId: senderId }, select: { followeeId: true } },
+        },
+      }),
+    ]);
+    const closed = new Set(across.filter((id) => recipientIds.includes(id)));
+    for (const row of rows) {
+      const { messagesFrom } = toUserSettings(row.settings);
+      if (
+        messagesFrom === 'nobody' ||
+        (messagesFrom === 'following' && row.following.length === 0)
+      ) {
+        closed.add(row.id);
+      }
+    }
+    return [...closed];
   }
 
   async isBlockedBetween(a: string, b: string): Promise<boolean> {

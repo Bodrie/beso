@@ -53,6 +53,7 @@ import {
   isAdminOf,
   memberIdsOf,
   messageSelect,
+  seenAudience,
   toConversation,
   toMessage,
 } from './conversations.mapper.js';
@@ -94,6 +95,7 @@ export class ConversationsService {
       select: conversationSelect,
     });
     if (existing) return this.withUnreadOne(existing, meId);
+    await this.assertOpenTo(meId, userId);
     try {
       const created = await this.prisma.conversation.create({
         data: { kind: 'direct', directKey, members: { create: [{ userId: meId }, { userId }] } },
@@ -250,6 +252,12 @@ export class ConversationsService {
 
   async send(meId: string, id: string, input: SendMessageData): Promise<Message> {
     const row = await this.rowForMember(meId, id);
+    // The first words of a direct chat are the start of it: an empty thread opened before the
+    // other closed their messages (R23) does not get around that.
+    if (row.kind === 'direct' && row.messages.length === 0) {
+      const other = row.members.find((member) => member.user.id !== meId);
+      if (other) await this.assertOpenTo(meId, other.user.id);
+    }
     const imageKeys = messageImageKeysOf(input);
     await this.uploads.assertAllOwned(imageKeys, {
       ownerId: meId,
@@ -448,10 +456,11 @@ export class ConversationsService {
       where: { conversationId_userId: { conversationId: id, userId: meId } },
       data: { lastReadAt: readAt },
     });
-    // Everyone, the reader included: their other tabs lower their badge on it (review L9).
+    // The reader included: their other tabs lower their badge on it (review L9). The others
+    // only as far as "Seen" is shown between them (R23).
     await this.events.emitAsync(
       ConversationReadEvent.EVENT,
-      new ConversationReadEvent(id, meId, readAt, memberIdsOf(row)),
+      new ConversationReadEvent(id, meId, readAt, seenAudience(row, meId)),
     );
     return { readAt: readAt.toISOString() };
   }
@@ -459,7 +468,12 @@ export class ConversationsService {
   /** Any member can bring people into a group. */
   async addMembers(meId: string, id: string, input: AddMembersInput): Promise<Conversation> {
     const row = await this.groupForMember(meId, id);
-    const wanted = await this.resolveMembers(meId, input.userIds, 'userIds');
+    const wanted = await this.resolveMembers(
+      meId,
+      input.userIds,
+      'userIds',
+      new Set(memberIdsOf(row)),
+    );
     // The cap is checked and the rows are written under a lock on the group, so two
     // concurrent additions cannot both pass the count (review L16).
     const { added, line } = await this.prisma.$transaction(async (tx) => {
@@ -710,6 +724,8 @@ export class ConversationsService {
     meId: string,
     ids: readonly string[],
     field: string,
+    /** Already in the chat: naming them again adds nobody, so nothing is asked of them. */
+    present: ReadonlySet<string> = new Set(),
   ): Promise<PersonRef[]> {
     const unique = [...new Set(ids)].filter((userId) => userId !== meId);
     if (unique.length === 0) {
@@ -724,7 +740,30 @@ export class ConversationsService {
     if (found.length !== unique.length) {
       throw badRequest('Unknown member', { [field]: 'Someone on the list does not exist' });
     }
+    // Nobody is pulled into a chat past a block or past their own choice of who may write to
+    // them (R23). The words do not say which of the two it was.
+    const closed = new Set(
+      await this.visibility.closedTo(
+        meId,
+        unique.filter((userId) => !present.has(userId)),
+      ),
+    );
+    if (closed.size > 0) {
+      const names = found.filter((person) => closed.has(person.id)).map((person) => person.name);
+      const message =
+        names.length === 1
+          ? `${names[0]} has limited who can add them to chats`
+          : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} have limited who can add them to chats`;
+      throw badRequest(message, { [field]: message });
+    }
     return found;
+  }
+
+  /** 403 when `userId` does not take a new chat from the caller (R23): their own setting. */
+  private async assertOpenTo(meId: string, userId: string): Promise<void> {
+    if ((await this.visibility.closedTo(meId, [userId])).length > 0) {
+      throw forbidden('This member has limited who can message them');
+    }
   }
 
   /** A message of the conversation that can still be edited or reacted to: a user's, not deleted. */

@@ -20,7 +20,15 @@ export function OnlineCard({ className }: { className?: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="px-4">
-        {!connected ? (
+        {!me.settings.showOnline ? (
+          // Mutual (R23): whoever hides their own status is not shown the others'.
+          <p className="text-muted-foreground text-sm">
+            You are hidden, so this list is too.{' '}
+            <Link to="/settings" className="text-primary hover:underline">
+              Settings
+            </Link>
+          </p>
+        ) : !connected ? (
           <p className="text-muted-foreground text-sm">Connecting…</p>
         ) : others.length === 0 ? (
           <p className="text-muted-foreground text-sm">Nobody else is online right now.</p>

@@ -268,6 +268,7 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
       pinnedPostId: null,
       ring: user.ring,
       featuredBadges: [],
+      canMessage: false,
     };
   }
   return {
@@ -297,6 +298,11 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
     pinnedPostId: user.pinnedPostId,
     ring: user.ring,
     featuredBadges: user.settings.showAchievements ? user.featuredBadges : [],
+    // Their rule as it applies to the viewer (R23): "following" lets in whom they follow.
+    canMessage:
+      user.settings.messagesFrom === 'everyone' ||
+      (user.settings.messagesFrom === 'following' &&
+        follows.some((follow) => follow.followerId === user.id && follow.followingId === viewerId)),
   };
 }
 

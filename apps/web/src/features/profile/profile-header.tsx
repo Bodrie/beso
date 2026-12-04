@@ -55,11 +55,14 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
     </Button>
   ) : acrossBlock ? null : (
     <>
-      <Button asChild variant="outline" className={action}>
-        <Link to={`/messages/with/${user.username}`}>
-          <MessageCircleIcon /> Message
-        </Link>
-      </Button>
+      {/* Their own choice of who may write to them (R23); a chat already under way is in Messages. */}
+      {user.canMessage ? (
+        <Button asChild variant="outline" className={action}>
+          <Link to={`/messages/with/${user.username}`}>
+            <MessageCircleIcon /> Message
+          </Link>
+        </Button>
+      ) : null}
       <FollowButton user={user} className={action} />
       <ProfileActions user={user} />
     </>

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { animationsDone, contextAs, openHome } from './helpers.js';
+import { ANONYMOUS, animationsDone, contextAs, openHome, registerAndConfirm } from './helpers.js';
 
 // Both tests talk between alice and bob, so they must not interleave (fullyParallel is on).
 test.describe.configure({ mode: 'default' });
@@ -403,6 +403,61 @@ test.describe('chat', () => {
     await list.getByRole('button', { name: 'Clear search' }).click();
     await expect(list.getByRole('list', { name: 'Conversations' })).toBeVisible();
     await bob.context().close();
+  });
+
+  test('a member decides who may start a chat with them', async ({ page, browser }) => {
+    const context = await browser.newContext({ storageState: ANONYMOUS });
+    const theirs = await context.newPage();
+    const member = await registerAndConfirm(theirs);
+
+    // Open to everyone by default: alice is offered "Message" on the profile.
+    await page.goto(`/u/${member.username}`);
+    const header = page.getByRole('region', { name: member.name });
+    await expect(header.getByRole('link', { name: 'Message' })).toBeVisible();
+
+    // The member closes their messages in Settings → Privacy.
+    await theirs.goto('/settings');
+    const who = theirs.getByRole('combobox', { name: 'Who can start a chat with you' });
+    await who.selectOption('nobody');
+    await expect(who).toHaveValue('nobody');
+    await expect(who).toBeEnabled();
+
+    // No "Message" on the profile, the address says why, and the picker does not offer them.
+    await page.reload();
+    await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Message' })).toHaveCount(0);
+    await page.goto(`/messages/with/${member.username}`);
+    await expect(
+      page.getByRole('heading', { name: 'You cannot message this member' }),
+    ).toBeVisible();
+    await page
+      .getByRole('complementary', { name: 'Conversations' })
+      .getByRole('button', { name: 'New message' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'New message' });
+    await dialog.getByRole('searchbox').fill(member.username);
+    const row = dialog.getByRole('button', { name: new RegExp(member.name) });
+    await expect(row).toBeDisabled();
+    await expect(row).toContainText('not taking messages');
+    await page.keyboard.press('Escape');
+
+    // The member may still write first, and then the chat is under way for both.
+    await theirs.goto('/messages/with/alice');
+    const hello = `Me first ${Date.now()}`;
+    await theirs.getByRole('textbox', { name: 'Message Alice Anderson' }).fill(hello);
+    await theirs.keyboard.press('Enter');
+    await page.goto('/messages');
+    await page
+      .getByRole('list', { name: 'Conversations' })
+      .getByRole('link', { name: new RegExp(member.name) })
+      .click();
+    const reply = `And I answer ${Date.now()}`;
+    await page.getByRole('textbox', { name: `Message ${member.name}` }).fill(reply);
+    await page.keyboard.press('Enter');
+    await expect(
+      theirs.getByRole('log', { name: 'Conversation with Alice Anderson' }).getByText(reply),
+    ).toBeVisible();
+    await context.close();
   });
 
   test('a post sent from the feed reaches the chat as a card, and leaves a frame once deleted', async ({

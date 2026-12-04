@@ -246,6 +246,34 @@ reader's other tabs lower their badge (review L9).
   index. The web keeps the answer in a list of its own, read when asked: the live list is the
   one the pushes maintain.
 
+## Amendment 2026-12-04: who may write, online status and "Seen" (R23)
+
+Three account preferences (`users.settings`, Settings → Privacy), all the member's own:
+
+- **`messagesFrom`**: `everyone` (default), `following` (the people the member follows) or
+  `nobody`. It decides who may *start* a chat with the member or add them to a group, not who
+  may talk in one: `VisibilityService.closedTo(sender, recipients)` is asked when a direct chat
+  is created, at the first message of a direct chat that has none yet (a thread opened before
+  the door closed is no way round it), and for everyone named in `createGroup` and
+  `addMembers` (not for those already in the group). A chat under way goes on, and the member
+  can always write first, after which the other side answers. The refusal is a 403 for a
+  direct chat and a field error naming the person for a group; neither says whether it was a
+  setting or a block. The same rule also keeps both sides of a block out of each other's
+  groups, which until now only checked that a member exists. `UserPublic.canMessage` is the
+  rule as it applies to the viewer, read from the columns every profile row already selects.
+- **`showOnline`**: off, the member's sockets are not in the presence list and are not in the
+  room that gets it (they are handed an empty list). Everything else about the socket is as
+  for anyone. A change of the preference is applied to the open sockets at once
+  (`UserSettingsChangedEvent`), without a reconnect. The list stays global otherwise: it still
+  ignores blocks.
+- **`showSeen`**: off, the member's read mark is shown to nobody else, and nobody else's is
+  shown to them: `toConversation` blanks `lastReadAt` of the others for a viewer unless both
+  show it, and `conversation:read` goes only to `seenAudience` (the reader's own tabs always,
+  so their badge goes down). The member's own mark and unread counts work as before.
+
+Both of the last two are mutual on purpose: hiding one's own while reading everyone else's is
+the asymmetry that makes such a switch feel unfair in a small community.
+
 ## Consequences
 
 - The web client addresses threads by conversation id (`/messages/:conversationId`); `/messages/with/:username` resolves a person to their direct thread and redirects. Member lists, per-member read receipts and multi-person typing all derive from the conversation's `members`; a group's avatar is its own picture when an admin set one (amendment 2026-10-31), a tile otherwise.

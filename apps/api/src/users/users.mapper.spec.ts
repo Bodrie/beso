@@ -63,6 +63,9 @@ describe('toUserSettings', () => {
       showAchievements: true,
       showRing: true,
       hideGettingStarted: false,
+      messagesFrom: 'everyone',
+      showOnline: true,
+      showSeen: true,
       timeZone: null,
     });
     expect(toUserSettings(null)).toEqual({
@@ -75,6 +78,9 @@ describe('toUserSettings', () => {
       showAchievements: true,
       showRing: true,
       hideGettingStarted: false,
+      messagesFrom: 'everyone',
+      showOnline: true,
+      showSeen: true,
       timeZone: null,
     });
     expect(toUserSettings('garbage').chatBubbles).toBe(true);

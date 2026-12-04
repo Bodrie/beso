@@ -153,7 +153,7 @@ describe('ChatGateway', () => {
   });
 
   it('survives a failing lookup at connection: logs, closes the transport, registers nothing', async () => {
-    users.summary.mockRejectedValue(new Error('connection pool timeout'));
+    users.presenceProfile.mockRejectedValue(new Error('connection pool timeout'));
     const { socket, chatSocket } = connectedSocket(summary(1).id);
 
     // Nest ignores the returned promise; it must never reject.
@@ -170,7 +170,7 @@ describe('ChatGateway', () => {
     const people = [summary(1), summary(2), summary(3)];
     const sockets = people.map((person) => connectedSocket(person.id));
     for (const [i, person] of people.entries()) {
-      users.summary.mockResolvedValueOnce(person);
+      users.presenceProfile.mockResolvedValueOnce({ user: person, visible: true });
       // oxlint-disable-next-line no-await-in-loop -- one after the other, like real handshakes
       await gateway.handleConnection(sockets[i]?.chatSocket as ChatSocket);
     }
@@ -181,6 +181,31 @@ describe('ChatGateway', () => {
     expect(server.to).toHaveBeenCalledWith(PRESENCE_ROOM);
     expect(broadcast).toHaveBeenCalledTimes(1);
     expect(broadcast).toHaveBeenCalledWith('presence:update', people);
+  });
+
+  it('keeps a member who hides their status out of the list and out of its room (R23)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const [shown, hidden] = [summary(1), summary(2)];
+    const visible = connectedSocket(shown.id);
+    const quiet = connectedSocket(hidden.id);
+    users.presenceProfile.mockResolvedValueOnce({ user: shown, visible: true });
+    await gateway.handleConnection(visible.chatSocket);
+    users.presenceProfile.mockResolvedValueOnce({ user: hidden, visible: false });
+    await gateway.handleConnection(quiet.chatSocket);
+
+    // Their own room, so messages and notifications reach them; an empty list, and no place
+    // in the room the list is broadcast to.
+    expect(quiet.socket.join).toHaveBeenCalledWith(`user:${hidden.id}`);
+    expect(quiet.socket.join).not.toHaveBeenCalledWith(PRESENCE_ROOM);
+    expect(quiet.socket.emit).toHaveBeenCalledWith('presence:update', []);
+    vi.advanceTimersByTime(PRESENCE_BROADCAST_DELAY_MS);
+    expect(broadcast).toHaveBeenCalledWith('presence:update', [shown]);
+
+    // Leaving changes nobody's list, so nothing is broadcast for it.
+    broadcast.mockClear();
+    gateway.handleDisconnect(quiet.chatSocket);
+    vi.advanceTimersByTime(PRESENCE_BROADCAST_DELAY_MS);
+    expect(broadcast).not.toHaveBeenCalled();
   });
 
   it('refuses a user who keeps reconnecting, even though no socket stays open', async () => {

@@ -17,7 +17,14 @@ import {
 import { HttpResponse, http } from 'msw/http';
 import { makeMessage, summaryOf, testId } from '../fixtures';
 import { API, apiError, unauthorized } from './auth';
-import { type MockConversation, mockDb, paginate, seedConversation, seedDirect } from './db';
+import {
+  type MockConversation,
+  mockDb,
+  paginate,
+  seedConversation,
+  seedDirect,
+  toPublic,
+} from './db';
 
 const param = (value: string | readonly string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? '';
@@ -253,6 +260,17 @@ export const conversationHandlers = [
     if (userId === me) return apiError(400, 'BAD_REQUEST', 'You cannot message yourself');
     if (!mockDb.users.some((u) => u.id === userId)) {
       return apiError(404, 'NOT_FOUND', 'User not found');
+    }
+    // Their own setting (R23) refuses a new chat; one that exists is simply opened.
+    const target = mockDb.users.find((u) => u.id === userId);
+    const exists = mockDb.conversations.some(
+      (row) =>
+        row.kind === 'direct' &&
+        row.members.some((m) => m.userId === me) &&
+        row.members.some((m) => m.userId === userId),
+    );
+    if (target && !exists && !toPublic(target, me).canMessage) {
+      return apiError(403, 'FORBIDDEN', 'This member has limited who can message them');
     }
     return HttpResponse.json(conversationFor(me, seedDirect(me, userId)));
   }),

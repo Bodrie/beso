@@ -25,11 +25,40 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
   const [viewing, setViewing] = useState<'avatar' | 'cover' | null>(null);
   const viewed = viewing === 'avatar' ? user.avatarUrl : viewing === 'cover' ? user.coverUrl : null;
   const zoomable = 'cursor-zoom-in focus-visible:outline-ring focus-visible:outline-3';
+  // Beside the avatar there is room for the buttons only on a wide card (`@md`, the card's own
+  // width): on a phone they are a row of their own under the name and share its width, and the
+  // row wraps before anything is cut off.
+  const action = 'flex-1 @md:flex-none';
+  const actions = isMe ? (
+    <>
+      <EditProfileDialog className={action} />
+      <InviteButton className={action} />
+    </>
+  ) : user.blocked ? (
+    <Button
+      variant="outline"
+      className={action}
+      disabled={unblock.isPending}
+      onClick={() => unblock.mutate(user)}
+    >
+      Unblock
+    </Button>
+  ) : acrossBlock ? null : (
+    <>
+      <Button asChild variant="outline" className={action}>
+        <Link to={`/messages/with/${user.username}`}>
+          <MessageCircleIcon /> Message
+        </Link>
+      </Button>
+      <FollowButton user={user} className={action} />
+      <ProfileActions user={user} />
+    </>
+  );
 
   return (
     <section
       aria-labelledby="profile-name"
-      className="bg-card overflow-hidden rounded-xl border shadow-sm"
+      className="bg-card @container overflow-hidden rounded-xl border shadow-sm"
     >
       <div className="bg-muted relative aspect-[3/1] max-h-56 w-full">
         {user.coverUrl ? (
@@ -47,7 +76,7 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
         )}
       </div>
       <div className="px-5 pb-5">
-        <div className="flex items-end justify-between gap-3">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-3">
           {user.avatarUrl ? (
             <button
               type="button"
@@ -61,43 +90,23 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
           ) : (
             <UserAvatar user={user} size="xl" className="ring-card -mt-12 ring-4" />
           )}
-          <div className="flex gap-2 pt-3">
-            {isMe ? (
-              <>
-                <EditProfileDialog />
-                <InviteButton />
-              </>
-            ) : user.blocked ? (
-              <Button
-                variant="outline"
-                disabled={unblock.isPending}
-                onClick={() => unblock.mutate(user)}
-              >
-                Unblock
-              </Button>
-            ) : acrossBlock ? null : (
-              <>
-                <Button asChild variant="outline">
-                  <Link to={`/messages/with/${user.username}`}>
-                    <MessageCircleIcon /> Message
-                  </Link>
-                </Button>
-                <FollowButton user={user} />
-                <ProfileActions user={user} />
-              </>
-            )}
-          </div>
-        </div>
 
-        <div className="mt-3">
-          <h1 id="profile-name" className="text-xl leading-tight font-bold">
-            {user.name}
-          </h1>
-          <p className="text-muted-foreground mt-0.5 flex items-center gap-2 text-sm">
-            @{user.username}
-            {user.followsMe ? <Badge variant="secondary">Follows you</Badge> : null}
-            {user.muted ? <Badge variant="outline">Muted</Badge> : null}
-          </p>
+          <div className="col-span-2 row-start-2 mt-3 min-w-0">
+            <h1 id="profile-name" className="text-xl leading-tight font-bold break-words">
+              {user.name}
+            </h1>
+            <p className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              @{user.username}
+              {user.followsMe ? <Badge variant="secondary">Follows you</Badge> : null}
+              {user.muted ? <Badge variant="outline">Muted</Badge> : null}
+            </p>
+          </div>
+
+          {actions ? (
+            <div className="col-span-2 mt-4 flex flex-wrap gap-2 @md:col-span-1 @md:col-start-2 @md:row-start-1 @md:mt-0 @md:justify-end @md:justify-self-end @md:pt-3">
+              {actions}
+            </div>
+          ) : null}
         </div>
 
         {acrossBlock ? (

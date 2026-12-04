@@ -1,4 +1,4 @@
-import { UserXIcon } from 'lucide-react';
+import { MessageSquareOffIcon, UserXIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmptyState, ErrorState } from '@/components/empty-state';
@@ -34,6 +34,22 @@ export function WithUserPage() {
         icon={UserXIcon}
         title="This person doesn't exist"
         description={`There is nobody called @${username}.`}
+        className="m-4"
+        action={
+          <Button asChild variant="outline">
+            <Link to="/messages">Back to messages</Link>
+          </Button>
+        }
+      />
+    );
+  }
+  if (isApiClientError(ensureDirect.error) && ensureDirect.error.status === 403) {
+    // Their own choice of who may write to them (R23), or a block: nothing to try again.
+    return (
+      <EmptyState
+        icon={MessageSquareOffIcon}
+        title="You cannot message this member"
+        description={ensureDirect.error.message}
         className="m-4"
         action={
           <Button asChild variant="outline">

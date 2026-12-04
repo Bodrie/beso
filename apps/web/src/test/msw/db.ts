@@ -27,6 +27,8 @@ export type MockConversation = {
   pictureUrl: string | null;
   createdById: string | null;
   createdAt: string;
+  /** The message pinned above the thread (R24); absent means none. */
+  pinnedMessageId?: string | null;
   members: {
     userId: string;
     role: ConversationRole;
@@ -50,11 +52,16 @@ export const mockDb = {
   /** Members an admin suspended (ids). */
   suspended: [] as string[],
   posts: [] as Post[],
+  /** Who else liked a post and who else reposted it, newest first (R19): post id → user ids. */
+  postLikers: new Map<string, string[]>(),
+  postReposters: new Map<string, string[]>(),
   comments: [] as Comment[],
   activities: [] as Activity[],
   /** The signed-in user's notifications, newest first (the handlers do not filter by recipient). */
   notifications: [] as Notification[],
   conversations: [] as MockConversation[],
+  /** Chats the signed-in member silenced (R22). */
+  mutedConversations: new Set<string>(),
   messages: [] as Message[],
   reactions: [] as { commentId: string; userId: string; type: ReactionType }[],
   commentRevisions: new Map<string, Revision[]>(),
@@ -114,10 +121,13 @@ export function resetMockDb(): void {
   mockDb.reports = [];
   mockDb.suspended = [];
   mockDb.posts = [];
+  mockDb.postLikers = new Map();
+  mockDb.postReposters = new Map();
   mockDb.comments = [];
   mockDb.activities = [];
   mockDb.notifications = [];
   mockDb.conversations = [];
+  mockDb.mutedConversations = new Set();
   conversationSequence = 0;
   mockDb.messages = [];
   mockDb.reactions = [];
@@ -260,6 +270,7 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
       pinnedPostId: null,
       ring: user.ring,
       featuredBadges: [],
+      canMessage: false,
     };
   }
   return {
@@ -289,6 +300,11 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
     pinnedPostId: user.pinnedPostId,
     ring: user.ring,
     featuredBadges: user.settings.showAchievements ? user.featuredBadges : [],
+    // Their rule as it applies to the viewer (R23): "following" lets in whom they follow.
+    canMessage:
+      user.settings.messagesFrom === 'everyone' ||
+      (user.settings.messagesFrom === 'following' &&
+        follows.some((follow) => follow.followerId === user.id && follow.followingId === viewerId)),
   };
 }
 

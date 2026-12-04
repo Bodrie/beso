@@ -21,6 +21,15 @@ export class ProfileUpdatedEvent {
   ) {}
 }
 
+/** Account preferences changed (`PATCH /users/me/settings`): the keys whose value moved. */
+export class UserSettingsChangedEvent {
+  static readonly EVENT = 'user.settings_changed';
+  constructor(
+    readonly userId: string,
+    readonly keys: string[],
+  ) {}
+}
+
 export class UserFollowedEvent {
   static readonly EVENT = 'user.followed';
   constructor(

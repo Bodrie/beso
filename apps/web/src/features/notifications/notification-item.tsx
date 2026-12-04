@@ -62,9 +62,7 @@ export function NotificationItem({ notification, className }: NotificationItemPr
 function FollowBack({ username }: { username: string }) {
   const profile = useProfile(username);
   if (!profile.data) return null;
-  return (
-    <FollowButton user={profile.data} size="sm" followLabel="Follow back" className="shrink-0" />
-  );
+  return <FollowButton user={profile.data} size="sm" className="shrink-0" />;
 }
 
 /** Where the avatar would be: the badge's medallion, leading to the Badges tab. */

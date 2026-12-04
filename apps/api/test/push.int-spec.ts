@@ -247,6 +247,45 @@ describe('web push', () => {
     expect(sent.some((p) => p.endpoint === endpoint('chat-bob'))).toBe(false);
   });
 
+  it('pushes nothing about a chat to the member who silenced it', async () => {
+    const [alice, bob, carol] = [
+      await createUser(t.prisma),
+      await createUser(t.prisma),
+      await createUser(t.prisma),
+    ];
+    const [aliceSession, bobSession, carolSession] = [
+      await signIn(alice),
+      await signIn(bob),
+      await signIn(carol),
+    ];
+    await subscribe(aliceSession.agent, 'mute-alice');
+    await subscribe(carolSession.agent, 'mute-carol');
+    const group = conversationSchema.parse(
+      (
+        await bobSession.agent
+          .post('/api/v1/conversations')
+          .send({ title: 'Loud room', memberIds: [alice.id, carol.id] })
+          .expect(201)
+      ).body,
+    );
+    const say = (content: string) =>
+      bobSession.agent
+        .post(`/api/v1/conversations/${group.id}/messages`)
+        .send({ content })
+        .expect(201);
+
+    await aliceSession.agent.put(`/api/v1/conversations/${group.id}/mute`).expect(200);
+    await say('Good morning');
+    // Carol hears it; alice, who silenced the chat, does not.
+    expect((await pushesTo('mute-carol'))[0]?.payload.body).toBe('Good morning');
+    await settle();
+    expect(sent.some((p) => p.endpoint === endpoint('mute-alice'))).toBe(false);
+
+    await aliceSession.agent.delete(`/api/v1/conversations/${group.id}/mute`).expect(200);
+    await say('And now?');
+    expect((await pushesTo('mute-alice'))[0]?.payload.body).toBe('And now?');
+  });
+
   it('forgets a device the push service no longer knows', async () => {
     const [alice, bob] = [await createUser(t.prisma), await createUser(t.prisma)];
     const aliceSession = await signIn(alice);

@@ -1,7 +1,7 @@
 import { type CommentSort, POST_MAX_LENGTH, type Post } from '@beso/shared';
 import { cn } from 'cn';
 import { BookmarkIcon, HeartIcon, MessageCircleIcon, PinIcon, Repeat2Icon } from 'lucide-react';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { type ReactNode, Suspense, lazy, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { EditedMarker } from '@/components/edited-marker';
@@ -43,6 +43,8 @@ type PostCardProps = {
   highlightCommentId?: string | null;
   /** First on its author's profile, marked so. */
   pinned?: boolean;
+  /** A line between the post and its buttons (the post page's counts of likes and reposts). */
+  summary?: ReactNode;
 };
 
 export function PostCard({
@@ -52,6 +54,7 @@ export function PostCard({
   onCommentSortChange,
   highlightCommentId,
   pinned = false,
+  summary,
 }: PostCardProps) {
   const me = useCurrentUser();
   const toggleLike = useToggleLike();
@@ -200,6 +203,7 @@ export function PostCard({
           alt={`Posted by ${post.author.name}`}
         />
       </div>
+      {summary}
 
       <footer className="flex items-center gap-1 px-3 pt-2 pb-2">
         <Button

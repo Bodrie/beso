@@ -8,6 +8,7 @@ import {
   type CursorQuery,
   type EditMessageData,
   GROUP_MAX_MEMBERS,
+  MESSAGES_THROUGH_MAX,
   type MarkReadResult,
   type Message,
   type Paginated,
@@ -43,7 +44,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { VisibilityService } from '../moderation/visibility.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { UsersService } from '../users/users.service.js';
+import { UsersService, escapeLike } from '../users/users.service.js';
 import {
   type ConversationRow,
   type MessageRow,
@@ -53,9 +54,15 @@ import {
   isAdminOf,
   memberIdsOf,
   messageSelect,
+  seenAudience,
   toConversation,
   toMessage,
 } from './conversations.mapper.js';
+import type {
+  ConversationListQuery,
+  MessageSearchQuery,
+  ThreadQuery,
+} from './conversations.dto.js';
 import { promoteIfNoAdminSql } from './roles.js';
 
 type UnreadRow = { conversation_id: string; unread: number };
@@ -93,12 +100,13 @@ export class ConversationsService {
       select: conversationSelect,
     });
     if (existing) return this.withUnreadOne(existing, meId);
+    await this.assertOpenTo(meId, userId);
     try {
       const created = await this.prisma.conversation.create({
         data: { kind: 'direct', directKey, members: { create: [{ userId: meId }, { userId }] } },
         select: conversationSelect,
       });
-      return toConversation(created, 0, this.assets.base);
+      return toConversation(created, meId, 0, this.assets.base);
     } catch (error) {
       // Two tabs opened the same thread at once: the other one won, use its row.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -146,17 +154,19 @@ export class ConversationsService {
       new ConversationUpdatedEvent(row.id, memberIdsOf(row)),
     );
     await this.events.emitAsync(GroupCreatedEvent.EVENT, new GroupCreatedEvent(row.id, meId));
-    return toConversation(row, 0, this.assets.base);
+    return toConversation(row, meId, 0, this.assets.base);
   }
 
   /**
    * Most recent activity first: the newest message, or the creation for a group that has none
    * yet. Keyset on that stamp and the id (the stamp is a `COALESCE`, so the page's ids come
-   * from SQL and are hydrated afterwards). Direct threads need a message to show.
+   * from SQL and are hydrated afterwards). Direct threads need a message to show. `q` (R22)
+   * keeps the chats whose title, or one of whose other members' name or username, contains it.
    */
-  async list(meId: string, query: CursorQuery): Promise<Paginated<Conversation>> {
+  async list(meId: string, query: ConversationListQuery): Promise<Paginated<Conversation>> {
     const cursor = decodeCursor(query.cursor);
     const blocked = await this.visibility.blockedIds(meId);
+    const like = query.q ? `%${escapeLike(query.q)}%` : null;
     const page = await this.prisma.$queryRaw<ActivityRow[]>(Prisma.sql`
       SELECT c.id, COALESCE(c.last_message_at, c.created_at) AS activity_at
       FROM conversations c
@@ -165,6 +175,14 @@ export class ConversationsService {
         AND NOT (c.kind = 'direct' AND EXISTS (
           SELECT 1 FROM conversation_members o
           WHERE o.conversation_id = c.id AND o.user_id = ANY(${blocked}::uuid[])))
+        ${
+          like
+            ? Prisma.sql`AND (c.title ILIKE ${like} OR EXISTS (
+                SELECT 1 FROM conversation_members o JOIN users u ON u.id = o.user_id
+                WHERE o.conversation_id = c.id AND o.user_id <> ${meId}::uuid
+                  AND (u.name ILIKE ${like} OR u.username ILIKE ${like})))`
+            : Prisma.empty
+        }
         ${
           cursor
             ? Prisma.sql`AND (COALESCE(c.last_message_at, c.created_at), c.id) < (${cursor.createdAt}, ${cursor.id}::uuid)`
@@ -193,7 +211,7 @@ export class ConversationsService {
       ordered,
       query.limit,
       (entry) => encodeCursor({ createdAt: entry.activity_at, id: entry.id }),
-      (entry) => unreadById.get(entry.id) ?? toConversation(entry.row, 0, this.assets.base),
+      (entry) => unreadById.get(entry.id) ?? toConversation(entry.row, meId, 0, this.assets.base),
     );
   }
 
@@ -201,10 +219,29 @@ export class ConversationsService {
     return this.withUnreadOne(await this.rowForMember(meId, id), meId);
   }
 
+  /**
+   * Silences the chat for the caller, or ends that (R22): their own setting, so no other member
+   * is told; the caller's other tabs are, to take the new answer. Messages still arrive and are
+   * still counted on the chat itself.
+   */
+  async setMuted(meId: string, id: string, muted: boolean): Promise<Conversation> {
+    await this.rowForMember(meId, id);
+    await this.prisma.conversationMember.update({
+      where: { conversationId_userId: { conversationId: id, userId: meId } },
+      data: { muted },
+    });
+    await this.events.emitAsync(
+      ConversationUpdatedEvent.EVENT,
+      new ConversationUpdatedEvent(id, [meId]),
+    );
+    return this.get(meId, id);
+  }
+
   /** Messages in the conversation, newest first (deleted ones and system lines included). */
-  async history(meId: string, id: string, query: CursorQuery): Promise<Paginated<Message>> {
+  async history(meId: string, id: string, query: ThreadQuery): Promise<Paginated<Message>> {
     await this.rowForMember(meId, id);
     const cursor = decodeCursor(query.cursor);
+    if (query.through !== undefined) return this.historyThrough(id, query.cursor, query.through);
     const rows = await this.prisma.message.findMany({
       where: {
         AND: [
@@ -219,8 +256,140 @@ export class ConversationsService {
     return paginate(rows, query.limit, this.toMessage);
   }
 
+  /**
+   * Everything after the cursor back to `messageId`, itself included, in one answer (R24): what
+   * a thread needs to jump to a pinned or found message it has not loaded. The next cursor is
+   * that message, so the thread goes on from there. Refused past `MESSAGES_THROUGH_MAX`.
+   */
+  private async historyThrough(
+    id: string,
+    from: string | undefined,
+    messageId: string,
+  ): Promise<Paginated<Message>> {
+    const cursor = decodeCursor(from);
+    const target = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId: id },
+      select: { id: true, createdAt: true },
+    });
+    if (!target) throw notFound('Message not found');
+    const rows = await this.prisma.message.findMany({
+      where: {
+        AND: [
+          { conversationId: id },
+          cursor ? keysetAfter(cursor, (before) => ({ id: { lt: before } })) : {},
+          {
+            OR: [
+              { createdAt: { gt: target.createdAt } },
+              { createdAt: target.createdAt, id: { gte: target.id } },
+            ],
+          },
+        ],
+      },
+      select: messageSelect,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MESSAGES_THROUGH_MAX + 1,
+    });
+    if (rows.length > MESSAGES_THROUGH_MAX) throw badRequest('That message is too far back');
+    // Nothing between the cursor and it: it is on a page the caller already has, and their
+    // place in the thread stays where it was.
+    if (rows.length === 0) return { items: [], nextCursor: from ?? null };
+    return { items: rows.map(this.toMessage), nextCursor: encodeCursor(target) };
+  }
+
+  /** One message of a conversation the caller is in (R24: the pinned one, when not loaded). */
+  async message(meId: string, id: string, messageId: string): Promise<Message> {
+    await this.rowForMember(meId, id);
+    const row = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId: id },
+      select: messageSelect,
+    });
+    if (!row) throw notFound('Message not found');
+    return this.toMessage(row);
+  }
+
+  /**
+   * The conversation's messages whose text contains the words, newest first (R24). Members'
+   * messages only: system lines have no text and a deleted message has lost its own.
+   */
+  async searchMessages(
+    meId: string,
+    id: string,
+    query: MessageSearchQuery,
+  ): Promise<Paginated<Message>> {
+    await this.rowForMember(meId, id);
+    const cursor = decodeCursor(query.cursor);
+    const rows = await this.prisma.message.findMany({
+      where: {
+        AND: [
+          {
+            conversationId: id,
+            kind: 'user',
+            deletedAt: null,
+            content: { contains: escapeLike(query.q), mode: 'insensitive' },
+          },
+          cursor ? keysetAfter(cursor, (before) => ({ id: { lt: before } })) : {},
+        ],
+      },
+      select: messageSelect,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+    return paginate(rows, query.limit, this.toMessage);
+  }
+
+  /**
+   * Keeps one message in view above the thread (R24): any member of a direct chat, an admin of
+   * a group. A member's message that is still there; another pin takes its place; pinning the
+   * pinned one again changes nothing. A line in the thread says who did it.
+   */
+  async pin(meId: string, id: string, messageId: string): Promise<Conversation> {
+    const row = await this.rowForPinning(meId, id);
+    await this.userMessage(id, messageId);
+    if (row.pinnedMessageId === messageId) return this.withUnreadOne(row, meId);
+    const line = await this.prisma.$transaction(async (tx) => {
+      await tx.conversation.update({ where: { id }, data: { pinnedMessageId: messageId } });
+      return this.writeSystemLine(tx, id, meId, {
+        type: 'pinned',
+        actor: this.personOf(row, meId),
+        users: [],
+        title: null,
+      });
+    });
+    return this.announceChange(meId, id, line);
+  }
+
+  /** Takes the pin off, whichever message it was on; nothing to do when there is none. */
+  async unpin(meId: string, id: string): Promise<Conversation> {
+    const row = await this.rowForPinning(meId, id);
+    if (row.pinnedMessageId === null) return this.withUnreadOne(row, meId);
+    const line = await this.prisma.$transaction(async (tx) => {
+      await tx.conversation.update({ where: { id }, data: { pinnedMessageId: null } });
+      return this.writeSystemLine(tx, id, meId, {
+        type: 'unpinned',
+        actor: this.personOf(row, meId),
+        users: [],
+        title: null,
+      });
+    });
+    return this.announceChange(meId, id, line);
+  }
+
+  private async rowForPinning(meId: string, id: string): Promise<ConversationRow> {
+    const row = await this.rowForMember(meId, id);
+    if (row.kind === 'group' && !isAdminOf(row, meId)) {
+      throw forbidden('Only group admins can pin a message');
+    }
+    return row;
+  }
+
   async send(meId: string, id: string, input: SendMessageData): Promise<Message> {
     const row = await this.rowForMember(meId, id);
+    // The first words of a direct chat are the start of it: an empty thread opened before the
+    // other closed their messages (R23) does not get around that.
+    if (row.kind === 'direct' && row.messages.length === 0) {
+      const other = row.members.find((member) => member.user.id !== meId);
+      if (other) await this.assertOpenTo(meId, other.user.id);
+    }
     const imageKeys = messageImageKeysOf(input);
     await this.uploads.assertAllOwned(imageKeys, {
       ownerId: meId,
@@ -334,6 +503,15 @@ export class ConversationsService {
       MessageDeletedEvent.EVENT,
       new MessageDeletedEvent(message, memberIdsOf(row)),
     );
+    // A message that was taken back is not kept in view (R24): the pin goes with it, quietly,
+    // and the members' threads take the conversation again.
+    if (row.pinnedMessageId === messageId) {
+      await this.prisma.conversation.update({ where: { id }, data: { pinnedMessageId: null } });
+      await this.events.emitAsync(
+        ConversationUpdatedEvent.EVENT,
+        new ConversationUpdatedEvent(id, memberIdsOf(row)),
+      );
+    }
     return message;
   }
 
@@ -419,10 +597,11 @@ export class ConversationsService {
       where: { conversationId_userId: { conversationId: id, userId: meId } },
       data: { lastReadAt: readAt },
     });
-    // Everyone, the reader included: their other tabs lower their badge on it (review L9).
+    // The reader included: their other tabs lower their badge on it (review L9). The others
+    // only as far as "Seen" is shown between them (R23).
     await this.events.emitAsync(
       ConversationReadEvent.EVENT,
-      new ConversationReadEvent(id, meId, readAt, memberIdsOf(row)),
+      new ConversationReadEvent(id, meId, readAt, seenAudience(row, meId)),
     );
     return { readAt: readAt.toISOString() };
   }
@@ -430,7 +609,12 @@ export class ConversationsService {
   /** Any member can bring people into a group. */
   async addMembers(meId: string, id: string, input: AddMembersInput): Promise<Conversation> {
     const row = await this.groupForMember(meId, id);
-    const wanted = await this.resolveMembers(meId, input.userIds, 'userIds');
+    const wanted = await this.resolveMembers(
+      meId,
+      input.userIds,
+      'userIds',
+      new Set(memberIdsOf(row)),
+    );
     // The cap is checked and the rows are written under a lock on the group, so two
     // concurrent additions cannot both pass the count (review L16).
     const { added, line } = await this.prisma.$transaction(async (tx) => {
@@ -681,6 +865,8 @@ export class ConversationsService {
     meId: string,
     ids: readonly string[],
     field: string,
+    /** Already in the chat: naming them again adds nobody, so nothing is asked of them. */
+    present: ReadonlySet<string> = new Set(),
   ): Promise<PersonRef[]> {
     const unique = [...new Set(ids)].filter((userId) => userId !== meId);
     if (unique.length === 0) {
@@ -695,7 +881,30 @@ export class ConversationsService {
     if (found.length !== unique.length) {
       throw badRequest('Unknown member', { [field]: 'Someone on the list does not exist' });
     }
+    // Nobody is pulled into a chat past a block or past their own choice of who may write to
+    // them (R23). The words do not say which of the two it was.
+    const closed = new Set(
+      await this.visibility.closedTo(
+        meId,
+        unique.filter((userId) => !present.has(userId)),
+      ),
+    );
+    if (closed.size > 0) {
+      const names = found.filter((person) => closed.has(person.id)).map((person) => person.name);
+      const message =
+        names.length === 1
+          ? `${names[0]} has limited who can add them to chats`
+          : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} have limited who can add them to chats`;
+      throw badRequest(message, { [field]: message });
+    }
     return found;
+  }
+
+  /** 403 when `userId` does not take a new chat from the caller (R23): their own setting. */
+  private async assertOpenTo(meId: string, userId: string): Promise<void> {
+    if ((await this.visibility.closedTo(meId, [userId])).length > 0) {
+      throw forbidden('This member has limited who can message them');
+    }
   }
 
   /** A message of the conversation that can still be edited or reacted to: a user's, not deleted. */
@@ -783,7 +992,9 @@ export class ConversationsService {
       GROUP BY m.conversation_id
     `);
     const unreadById = new Map(counts.map((row) => [row.conversation_id, row.unread]));
-    return rows.map((row) => toConversation(row, unreadById.get(row.id) ?? 0, this.assets.base));
+    return rows.map((row) =>
+      toConversation(row, meId, unreadById.get(row.id) ?? 0, this.assets.base),
+    );
   }
 
   private readonly toMessage = (row: MessageRow): Message => toMessage(row, this.assets.base);

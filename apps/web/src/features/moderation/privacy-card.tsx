@@ -1,10 +1,11 @@
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
-import type { UserSummary } from '@beso/shared';
+import { MESSAGES_FROM, type UserSummary } from '@beso/shared';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { UserAvatar } from '@/components/user-avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { Preference } from '@/features/settings/preference';
@@ -72,15 +73,25 @@ function MemberList({ label, query, action, onAction, pending, empty }: MemberLi
   );
 }
 
+const WHO_MAY_WRITE = {
+  everyone: 'Everyone',
+  following: 'People you follow',
+  nobody: 'Nobody',
+} as const;
+
 /**
- * Settings → Privacy: whether others see the member's badges (F2), and whom the member blocked
- * and muted, with the way back (ADR 0016).
+ * Settings → Privacy: who may write to the member and what others see of them in chats (R23),
+ * whether others see their badges (F2), and whom they blocked and muted, with the way back
+ * (ADR 0016).
  */
 export function PrivacyCard() {
   const me = useCurrentUser();
   const update = useUpdateSettings();
   const badgesId = useId();
   const ringId = useId();
+  const whoId = useId();
+  const onlineId = useId();
+  const seenId = useId();
   const blocked = useBlockedMembers();
   const muted = useMutedMembers();
   const unblock = useUnblock();
@@ -92,10 +103,49 @@ export function PrivacyCard() {
           <h2>Privacy</h2>
         </CardTitle>
         <CardDescription>
-          Blocked members cannot see you, nor you them. Muted members simply leave your feeds.
+          Who may write to you and what others see of you. Blocked members cannot see you, nor you
+          them; muted members simply leave your feeds.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        <div className="space-y-1.5">
+          <Label htmlFor={whoId}>Who can start a chat with you</Label>
+          <select
+            id={whoId}
+            value={me.settings.messagesFrom}
+            disabled={update.isPending}
+            aria-describedby={`${whoId}-help`}
+            onChange={(event) => {
+              const messagesFrom = MESSAGES_FROM.find((value) => value === event.target.value);
+              if (messagesFrom) update.mutate({ messagesFrom });
+            }}
+            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:text-sm"
+          >
+            {MESSAGES_FROM.map((value) => (
+              <option key={value} value={value}>
+                {WHO_MAY_WRITE[value]}
+              </option>
+            ))}
+          </select>
+          <p id={`${whoId}-help`} className="text-muted-foreground text-sm">
+            It also decides who can add you to a group. Chats you already have go on, and you can
+            always write first.
+          </p>
+        </div>
+        <Preference
+          id={onlineId}
+          label="Show when I am online"
+          description="Off, you are in nobody's list of who is online, and you do not see who else is."
+          checked={me.settings.showOnline}
+          onCheckedChange={(checked) => update.mutate({ showOnline: checked })}
+        />
+        <Preference
+          id={seenId}
+          label="Show when I have read messages"
+          description="Off, nobody sees “Seen” under what they sent you, and you do not see it under yours."
+          checked={me.settings.showSeen}
+          onCheckedChange={(checked) => update.mutate({ showSeen: checked })}
+        />
         <Preference
           id={badgesId}
           label="Show my badges on my profile"

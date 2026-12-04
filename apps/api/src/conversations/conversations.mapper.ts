@@ -7,7 +7,7 @@ import {
 } from '@beso/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { storedImageSelect, toStoredImage } from '../uploads/uploads.mapper.js';
-import { toUserSummary, userSummarySelect } from '../users/users.mapper.js';
+import { switchedOff, toUserSummary, userSummarySelect } from '../users/users.mapper.js';
 
 export const messageSelect = {
   id: true,
@@ -121,8 +121,16 @@ export const conversationSelect = {
   createdById: true,
   createdAt: true,
   lastMessageAt: true,
+  pinnedMessageId: true,
   members: {
-    select: { role: true, joinedAt: true, lastReadAt: true, user: { select: userSummarySelect } },
+    select: {
+      role: true,
+      joinedAt: true,
+      lastReadAt: true,
+      muted: true,
+      // The settings say whether a member shows "Seen" (R23); they never leave the mapper.
+      user: { select: { ...userSummarySelect, settings: true } },
+    },
     orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
   },
   messages: {
@@ -137,15 +145,39 @@ export type ConversationRow = Prisma.ConversationGetPayload<{ select: typeof con
 export const memberIdsOf = (row: ConversationRow): string[] =>
   row.members.map((member) => member.user.id);
 
+type MemberRow = ConversationRow['members'][number];
+const showsSeen = (member: MemberRow): boolean => !switchedOff(member.user.settings, 'showSeen');
+
+/**
+ * Who may be shown `readerId`'s read mark (R23): the reader always (their other tabs), and,
+ * unless the reader hides "Seen", the members who show theirs. It is mutual: whoever hides
+ * their own mark is not shown the others'.
+ */
+export function seenAudience(row: ConversationRow, readerId: string): string[] {
+  const readerShows = row.members.some(
+    (member) => member.user.id === readerId && showsSeen(member),
+  );
+  return row.members
+    .filter((member) => member.user.id === readerId || (readerShows && showsSeen(member)))
+    .map((member) => member.user.id);
+}
+
 export const isAdminOf = (row: ConversationRow, userId: string): boolean =>
   row.members.some((member) => member.user.id === userId && member.role === 'admin');
 
+/** As `viewerId` reads it: the unread count and the mute are theirs, the rest is everyone's. */
 export function toConversation(
   row: ConversationRow,
+  viewerId: string,
   unreadCount: number,
   assetsBase: string,
 ): Conversation {
   const latest = row.messages[0];
+  // Besides their own, the viewer reads a mark only when both they and its owner show "Seen"
+  // (R23): the rule of `seenAudience`, from the other end.
+  const viewerShows = row.members.some(
+    (member) => member.user.id === viewerId && showsSeen(member),
+  );
   return {
     id: row.id,
     kind: row.kind,
@@ -158,10 +190,15 @@ export function toConversation(
       user: toUserSummary(member.user, assetsBase),
       role: member.role,
       joinedAt: member.joinedAt.toISOString(),
-      lastReadAt: member.lastReadAt ? member.lastReadAt.toISOString() : null,
+      lastReadAt:
+        member.lastReadAt && (member.user.id === viewerId || (viewerShows && showsSeen(member)))
+          ? member.lastReadAt.toISOString()
+          : null,
     })),
     lastMessage: latest ? toMessage(latest, assetsBase) : null,
     unreadCount,
+    muted: row.members.some((member) => member.user.id === viewerId && member.muted),
+    pinnedMessageId: row.pinnedMessageId,
   };
 }
 

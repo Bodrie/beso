@@ -988,6 +988,74 @@ backgammon (dice rolled by the server), a daily word puzzle everyone plays and c
 
 ---
 
+## 7a. Everyday features (agreed 2026-12-04)
+
+What a member of any network expects and BeSo lacked (`ROADMAP.md` §5). Order: **R19 → R20 → R21 →
+R22 → R23 → R24 → R25 → R26 → C4 → F8 → R27 → R28**, one commit each. The lines below are where
+each slice starts from; what was built goes into its row of `REBUILD_PLAN.md` §4.12. The rules of
+§7 and §9 hold for all of them. The first paint was at 260.7 of 261 kB after R19 (262 since R23): whatever a slice
+needs on Home goes into a lazy chunk where it can, and the slice that cannot fit either raises the
+budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
+
+- **R19 Who liked, reposted and quoted a post · S · ✅ 2026-12-04.** `GET /posts/:id/likes`,
+  `/reposts` (people) and `/quotes` (posts); pages `/p/:postId/likes|reposts|quotes` with tabs,
+  reached from the counts on the post page and from the card's menu.
+- **R20 Follow back, people you know, remove a follower, a profile link · S–M · ✅ 2026-12-04.**
+  The follow button says "Follow back" to someone who follows the viewer (decided inside
+  `FollowButton` from `followsMe`). `DELETE /users/:userId/follower` takes someone off the
+  viewer's followers without a block and without telling them (through `UserUnfollowedEvent`,
+  so counts and activities stay right); it is in the profile menu only, a row of a people list
+  has no room for a second control on a phone. A profile says "Followed by Bob, Carol and 3
+  others you follow" from `GET /users/:userId/followers/known` (never a field of `UserPublic`:
+  that shape is in every row of every list). The profile's address is copied from an icon beside
+  the handle, which serves one's own profile too.
+- **R21 New posts in the feed · S · ✅ 2026-12-04.** Followers already get `activity:new` for
+  a post, a repost and a quote, filtered by the rule the feed uses (C7), so nothing changed on
+  the server: that push sets a flag, Home offers "New posts", and pressing it reads the top of
+  the feed again and scrolls there. Nothing is inserted under the reader. A tab that comes back
+  after half a minute away compares the top of the feed with what it shows, for the pushes a
+  sleeping phone never got.
+- **R22 Chat: mute a chat, search your chats · M · ✅ 2026-12-04** (ADR 0009 amendment).
+  `conversation_members.muted`, `PUT`/`DELETE /conversations/:id/mute`, `muted` on the
+  conversation as its member reads it; a muted chat makes no push, sound, system notification
+  or bubble and stays out of the unread total (its row keeps its count). On or off, no
+  duration. `GET /conversations?q=` filters by group title and by the other members' names on
+  the server (the list is paginated); a search field over the list.
+- **R23 Chat privacy · M · ✅ 2026-12-04** (ADR 0009 amendment). Account preferences in
+  `users.settings`: who may start a chat with me or add me to a group (everyone, people I
+  follow, nobody; checked in `ensureDirect`, at the first message of an empty direct thread and
+  in `createGroup` and `addMembers`; a running chat goes on), showing when I am online, and
+  showing "Seen". The last two are mutual: who hides theirs does not see the others'. The
+  profile learns whether the viewer may write (`canMessage`). The same rule closed the gap that
+  let a blocked member pull the blocker into a group. Budget 261 → 262 kB.
+- **R24 Chat: pin a message, search inside a chat · M–L · ✅ 2026-12-04** (ADR 0009
+  amendment). One pinned message per chat (`conversations.pinned_message_id`, SET NULL; any
+  member of a direct chat, admins of a group; a system line), shown as a bar under the header
+  that leads to it. `GET /conversations/:id/messages/search?q=` and a search dialog. The hard
+  part, opening the thread at an old message, became `?through=<id>`: one answer with
+  everything from the loaded end back to the message, appended as a page, so the newest-first
+  cache stays one list. Replies' quotes use it too.
+- **R25 Notifications grouped, with a switch per kind · M.** Rows about the same post or comment
+  of the same kind read as one ("Bob, Carol and 3 others liked your post"), grouped where the
+  list is read so the unread count and "mark read" keep working per row. A switch per kind in
+  Settings → Notifications; a kind switched off writes no row and sends no push.
+- **R26 Link previews · M–L · ADR.** The first link of a post gets a card (title, description,
+  picture, site). Fetched by the API after the save, never in the request and never by the
+  reader's browser: public addresses only (the resolved address is checked, redirects too), a
+  size and time limit, HTML only; the picture is re-encoded and stored like an upload, never
+  hot-linked. One cached row per address shared by every post that carries it.
+- **C4 Private accounts and follow requests · L · ADR.** As §4 describes it: a request state on
+  follows, `VisibilityService` learning "may read the posts of", every list that shows posts,
+  and the rules for existing followers. R19's lists and R26's cards follow the same rule.
+- **F8 Stories · L (API, then web).** As §7 describes it, read through C4's rule.
+- **R27 Passkeys · M · ADR.** WebAuthn through `@simplewebauthn`: add one in Settings, sign in
+  with it from the sign-in page (no username needed); the password stays.
+- **R28 Sign in with Google · M · ADR.** The code flow with PKCE on the API, verified Google
+  addresses only, an identity row per account; an existing account is linked only from inside
+  its own session. Off unless the owner's OAuth client is in the environment.
+
+---
+
 ## 8. Dependencies
 
 ```

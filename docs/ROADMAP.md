@@ -59,6 +59,35 @@ and few members online at once. The slices are Track F of `IMPLEMENTATION_PLAN.m
 Not now: a Bulgarian interface, group calls and live audio rooms, video, a React Native rewrite, and
 monitoring (all in `BACKLOG.md`).
 
+## 5. Everyday features (agreed 2026-12-04)
+
+A look at what members of any network expect and BeSo did not have (owner's question, 2026-12-04).
+The owner took all of it except pages for visitors who are not signed in, and added stories, link
+previews, private accounts and pinning and searching inside a chat. The how is §7a of
+`IMPLEMENTATION_PLAN.md`.
+
+| Item | Why |
+|---|---|
+| ~~Who liked, reposted and quoted a post (R19)~~ ✅ 2026-12-04 | a count nobody can open is half an answer |
+| ~~Follow back, people you know, remove a follower, a profile link (R20)~~ ✅ 2026-12-04 | the follow in both directions is the network's basic move; a follower could only be removed by blocking |
+| ~~New posts arriving in the feed (R21)~~ ✅ 2026-12-04 | the feed stood still until the page was left and opened again |
+| ~~Chat: mute a chat, search your chats (R22)~~ ✅ 2026-12-04 | a busy group rings for everyone; the list has no way in but scrolling |
+| ~~Chat privacy: who may message you, online status, "Seen" (R23)~~ ✅ 2026-12-04 | anyone not blocked can write to anyone and sees when they are there |
+| ~~Chat: pin a message, search inside a chat (R24)~~ ✅ 2026-12-04 | the address, the date, the link everybody asks for again |
+| Notifications grouped, with a switch per kind (R25) | twenty likes are twenty rows; the only switches are for push |
+| Link previews (R26) | a pasted link is a bare address |
+| Private accounts and follow requests (C4) | deferred since 2026-10-19; some members want to choose their readers |
+| Stories (F8) | the light "what are my friends up to", planned as step 4 of §4 |
+| Passkeys (R27), sign in with Google (R28) | a password is the only way in |
+
+Not taken: pages a visitor can read without an account (shared links end at the sign-in page).
+
+## Agreed order (2026-12-04)
+
+**R19 → R20 → R21 → R22 → R23 → R24 → R25 → R26 → C4 → F8 → R27 → R28**: the small and visible
+first, chat together, then the three that touch every list (previews, private accounts, stories),
+sign-in last because Google needs the owner's OAuth client. One commit per slice on `dev`.
+
 ## Agreed order (2026-10-22)
 
 **C7 → E2 → F1, F2, F3, F4 → F5, F6 → F7, F8 → F9 → F10**, with D3 between any two steps; one

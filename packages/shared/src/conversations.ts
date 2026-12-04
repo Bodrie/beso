@@ -50,6 +50,9 @@ export const SYSTEM_LINE_TYPES = [
   'admin_removed',
   'picture_changed',
   'picture_removed',
+  // A message was pinned above the thread, or the pin was taken off (R24).
+  'pinned',
+  'unpinned',
 ] as const;
 const personRefSchema = z.object({ id: z.uuid(), name: z.string() });
 export const systemLineSchema = z.object({
@@ -222,6 +225,13 @@ export const messageReactionInputSchema = setReactionSchema;
 export const messagesQuerySchema = cursorQuerySchema;
 /** The list is keyset-paginated by activity (`lastMessageAt`, else `createdAt`), newest first. */
 export const conversationsQuerySchema = cursorQuerySchema;
+/** The longest search of one's chats (`GET /conversations?q=`, R22). */
+export const CONVERSATION_SEARCH_MAX_LENGTH = 50;
+/** The words looked for inside one chat (`GET /conversations/:id/messages/search`, R24). */
+export const MESSAGE_SEARCH_MIN_LENGTH = 2;
+export const MESSAGE_SEARCH_MAX_LENGTH = 100;
+/** How far back one request reaches when a thread jumps to an old message (`?through=`). */
+export const MESSAGES_THROUGH_MAX = 500;
 
 /** Read state lives on the membership: everything up to `lastReadAt` has been seen. */
 export const conversationMemberSchema = z.object({
@@ -248,6 +258,10 @@ export const conversationSchema = z.object({
   members: z.array(conversationMemberSchema),
   lastMessage: messageSchema.nullable(),
   unreadCount: z.int().nonnegative(),
+  /** The viewer silenced this chat (R22); nobody else's answer says so. */
+  muted: z.boolean(),
+  /** The one message kept in view above the thread (R24): any member's in a direct chat, an admin's in a group. */
+  pinnedMessageId: z.uuid().nullable(),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 

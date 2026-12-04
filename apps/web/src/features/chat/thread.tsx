@@ -13,11 +13,16 @@ import dayjs from 'dayjs';
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
+  BellOffIcon,
+  BellRingIcon,
   DownloadIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   ReplyIcon,
+  SearchIcon,
   Trash2Icon,
   UsersIcon,
 } from 'lucide-react';
@@ -54,7 +59,8 @@ import { isApiClientError } from '@/lib/api/client';
 import { fetchMessageRevisions } from '@/lib/api/conversations';
 import { savePictures } from '@/lib/download';
 import { formatDateTime, formatDayLabel, formatTime } from '@/lib/format';
-import { flattenPages } from '@/lib/infinite';
+import { fetchMessagesThrough } from '@/lib/api/chat-extras';
+import { type Pages, flattenPages } from '@/lib/infinite';
 import { firstName } from '@/lib/names';
 import { queryKeys } from '@/lib/query-keys';
 import { useChat } from './chat-context';
@@ -74,6 +80,9 @@ import {
   typingText,
 } from './conversation-display';
 import { GroupMembersDialog } from './group-members-dialog';
+import { PinnedBar } from './pinned-bar';
+import ThreadSearchDialog from './thread-search-dialog';
+import { usePin, useSetMuted } from './use-chat-extras';
 import { GroupTitleEditor } from './group-title-editor';
 import {
   type ThreadMessage,
@@ -109,6 +118,7 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
   const chat = useChat();
   const queryClient = useQueryClient();
   const thread = useMessages(conversation.id);
+  const setMuted = useSetMuted();
   const messages = useMemo(() => flattenPages(thread.data).toReversed(), [thread.data]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -121,11 +131,17 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
   const [renaming, setRenaming] = useState(false);
   // The message the composer answers ("Reply" on a bubble), until it is sent or cancelled.
   const [replyTo, setReplyTo] = useState<ThreadMessage | null>(null);
+  // A message the thread is being taken to while the page that holds it is on its way.
+  const seeking = useRef<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const pin = usePin(conversation.id);
   const { activateConversation, markRead, setTyping } = chat;
 
   const peer = directPeer(conversation, me.id);
   const name = conversationName(conversation, me.id);
   const admin = conversation.kind === 'group' && isAdmin(conversation, me.id);
+  // The pin (R24) is either side's in a direct chat and the admins' in a group.
+  const canPin = conversation.kind === 'direct' || admin;
   const online = peer ? chat.isOnline(peer.id) : false;
   const typingNames = chat
     .typingIn(conversation.id)
@@ -249,6 +265,49 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
     if (element) element.scrollTop = element.scrollHeight;
   };
 
+  /** Scrolls to a loaded message and rings it; false when the thread has not loaded it. */
+  const showMessage = (id: string): boolean => {
+    if (!revealMessage(scrollRef.current, id)) return false;
+    // Going there on purpose: the view is no longer held at the newest message.
+    stickToBottom.current = false;
+    return true;
+  };
+
+  /**
+   * Goes to a message: a quote's original, the pin, a search result. One the thread has not
+   * loaded comes with everything between it and the loaded part in one request (R24), added
+   * as a page of the history, so the thread stays in one piece however far back it is.
+   */
+  const goToMessage = async (id: string) => {
+    if (showMessage(id)) return;
+    const key = queryKeys.conversations.messages(conversation.id);
+    const cursor = queryClient.getQueryData<Pages<ThreadMessage>>(key)?.pages.at(-1)?.nextCursor;
+    if (!cursor) {
+      toast('That message is no longer in this chat');
+      return;
+    }
+    try {
+      const page = await fetchMessagesThrough(conversation.id, id, cursor);
+      queryClient.setQueryData<Pages<ThreadMessage>>(
+        key,
+        (data) =>
+          data && { pages: [...data.pages, page], pageParams: [...data.pageParams, cursor] },
+      );
+      seeking.current = id;
+    } catch (error) {
+      toast.error(isApiClientError(error) ? error.message : 'Could not open that message');
+    }
+  };
+  // The page with the wanted message is in the list: go there.
+  useEffect(() => {
+    const wanted = seeking.current;
+    if (!wanted || !messages.some((message) => message.id === wanted)) return;
+    if (revealMessage(scrollRef.current, wanted)) {
+      seeking.current = null;
+      stickToBottom.current = false;
+    }
+  }, [messages]);
+
   const send = async (outgoing: OutgoingMessage, retryOf?: string) => {
     if (retryOf) removeFromThread(queryClient, conversation.id, retryOf);
     const pictures = outgoing.images ?? [];
@@ -362,6 +421,26 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
               </>
             )}
           </div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Search this chat"
+            aria-haspopup="dialog"
+            onClick={() => setSearching(true)}
+          >
+            <SearchIcon />
+          </Button>
+          {/* The viewer's own (R22): the name stays, `aria-pressed` says whether it is on. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Mute chat"
+            aria-pressed={conversation.muted}
+            disabled={setMuted.isPending}
+            onClick={() => setMuted.mutate({ id: conversation.id, muted: !conversation.muted })}
+          >
+            {conversation.muted ? <BellOffIcon /> : <BellRingIcon />}
+          </Button>
           {admin && !renaming ? (
             <Button
               variant="ghost"
@@ -381,6 +460,22 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
           ) : null}
         </header>
       )}
+      {!embedded && conversation.pinnedMessageId ? (
+        <PinnedBar
+          conversation={conversation}
+          loaded={messages.find((message) => message.id === conversation.pinnedMessageId)}
+          canUnpin={canPin}
+          onOpen={(id) => void goToMessage(id)}
+        />
+      ) : null}
+      {searching ? (
+        <ThreadSearchDialog
+          conversation={conversation}
+          open={searching}
+          onOpenChange={setSearching}
+          onPick={(id) => void goToMessage(id)}
+        />
+      ) : null}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
@@ -418,6 +513,9 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
                     messages={messages}
                     meId={me.id}
                     conversation={conversation}
+                    onJump={(id) => void goToMessage(id)}
+                    pinnedId={conversation.pinnedMessageId}
+                    onPin={canPin ? (messageId) => pin.mutate(messageId) : undefined}
                     onReply={setReplyTo}
                     onRetry={(message) =>
                       void send(
@@ -493,12 +591,35 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
   );
 }
 
+/** How long the ring stays on a message the thread was taken to. */
+const FLASH_MS = 1600;
+
+/**
+ * Brings a loaded message into the middle of the log and rings it for a moment; false when the
+ * log does not hold it. The ring is a mark on the row, not state: it is a passing visual, and
+ * the row may be reached from an effect once its page arrives.
+ */
+function revealMessage(log: HTMLElement | null, id: string): boolean {
+  const row = log?.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+  if (!row) return false;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  row.dataset.flashed = '';
+  window.setTimeout(() => delete row.dataset.flashed, FLASH_MS);
+  return true;
+}
+
 type MessageListProps = {
   messages: ThreadMessage[];
   meId: string;
   conversation: Conversation;
   onRetry: (message: ThreadMessage) => void;
   onReply: (message: ThreadMessage) => void;
+  /** Go to a message, loaded or not (a quote's original). */
+  onJump: (messageId: string) => void;
+  pinnedId: string | null;
+  /** Pin a message, or with `null` take the pin off (R24); absent when the viewer may not. */
+  onPin?: (messageId: string | null) => void;
 };
 
 const isSystem = (message: ThreadMessage | undefined): boolean => message?.kind === 'system';
@@ -508,23 +629,18 @@ const sizeOf = (image: StoredImage) => ({ width: image.width, height: image.heig
 /** Up to this many emoji, a message of emoji only goes without its bubble. */
 const BARE_EMOJI_MAX = 3;
 
-function MessageList({ messages, meId, conversation, onRetry, onReply }: MessageListProps) {
+function MessageList({
+  messages,
+  meId,
+  conversation,
+  onRetry,
+  onReply,
+  onJump,
+  pinnedId,
+  onPin,
+}: MessageListProps) {
   const queryClient = useQueryClient();
-  const listRef = useRef<HTMLOListElement>(null);
-  // The original a quote was pressed on, ringed for a moment once it is scrolled to.
-  const [flashed, setFlashed] = useState<string | null>(null);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  const jumpTo = (id: string) => {
-    const target = listRef.current?.querySelector(`[data-message-id="${id}"]`);
-    if (!target) {
-      toast('That message is further up: scroll to load it');
-      return;
-    }
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
-    setFlashed(id);
-    window.setTimeout(() => setFlashed((current) => (current === id ? null : current)), 1600);
-  };
   const deleteMessage = useDeleteMessage(conversation.id);
   const editMessage = useEditMessage(conversation.id);
   const react = useReactToMessage(conversation.id);
@@ -578,7 +694,7 @@ function MessageList({ messages, meId, conversation, onRetry, onReply }: Message
     );
 
   return (
-    <ol ref={listRef} className="flex flex-col gap-0.5">
+    <ol className="flex flex-col gap-0.5">
       {messages.map((message, index) => {
         const previous = messages[index - 1];
         const next = messages[index + 1];
@@ -648,6 +764,17 @@ function MessageList({ messages, meId, conversation, onRetry, onReply }: Message
                 },
               ]
             : []),
+          ...(settled && onPin
+            ? [
+                message.id === pinnedId
+                  ? { label: 'Unpin message', icon: <PinOffIcon />, onSelect: () => onPin(null) }
+                  : {
+                      label: 'Pin message',
+                      icon: <PinIcon />,
+                      onSelect: () => onPin(message.id),
+                    },
+              ]
+            : []),
           ...(canManage && !message.voice
             ? [
                 {
@@ -711,7 +838,8 @@ function MessageList({ messages, meId, conversation, onRetry, onReply }: Message
                   isEditing && 'w-[78%]',
                   message.status === 'sending' && 'opacity-70',
                   message.status === 'failed' && 'bg-destructive/15 text-foreground',
-                  flashed === message.id && 'ring-primary ring-2 ring-offset-2 ring-offset-card',
+                  // The mark `revealMessage` leaves on the row of a message the thread was taken to.
+                  'group-data-flashed:ring-primary group-data-flashed:ring-offset-card group-data-flashed:ring-2 group-data-flashed:ring-offset-2',
                 )}
               >
                 {deleted ? <span className="block">Message deleted</span> : null}
@@ -722,7 +850,7 @@ function MessageList({ messages, meId, conversation, onRetry, onReply }: Message
                     senderName={(id) => (id === meId ? 'You' : senderName(id))}
                     mine={mine}
                     inset={captioned}
-                    onJump={jumpTo}
+                    onJump={onJump}
                   />
                 ) : null}
                 {message.images.length > 0 ? (
@@ -796,7 +924,7 @@ function MessageList({ messages, meId, conversation, onRetry, onReply }: Message
                       <DownloadIcon />
                     </Button>
                   ) : null}
-                  {canManage ? (
+                  {canManage || onPin ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -809,17 +937,30 @@ function MessageList({ messages, meId, conversation, onRetry, onReply }: Message
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align={mine ? 'end' : 'start'}>
-                        {message.voice ? null : (
+                        {onPin ? (
+                          message.id === pinnedId ? (
+                            <DropdownMenuItem onSelect={() => onPin(null)}>
+                              <PinOffIcon /> Unpin message
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem onSelect={() => onPin(message.id)}>
+                              <PinIcon /> Pin message
+                            </DropdownMenuItem>
+                          )
+                        ) : null}
+                        {canManage && !message.voice ? (
                           <DropdownMenuItem onSelect={() => setEditing(message.id)}>
                             <PencilIcon /> Edit message
                           </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => setDeleting(message.id)}
-                        >
-                          <Trash2Icon /> Delete message
-                        </DropdownMenuItem>
+                        ) : null}
+                        {canManage ? (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setDeleting(message.id)}
+                          >
+                            <Trash2Icon /> Delete message
+                          </DropdownMenuItem>
+                        ) : null}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   ) : null}

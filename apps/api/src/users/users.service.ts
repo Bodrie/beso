@@ -13,7 +13,7 @@ import { type PresetKind, findPreset } from '@beso/shared/pictures';
 import { AssetsService } from '../assets/assets.service.js';
 import { conflict, notFound, validationError } from '../common/errors.js';
 import { decodeCursor, keysetAfter, paginate } from '../common/pagination.js';
-import { ProfileUpdatedEvent } from '../events/user.events.js';
+import { ProfileUpdatedEvent, UserSettingsChangedEvent } from '../events/user.events.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { refreshRing } from './ring.js';
@@ -24,6 +24,7 @@ import {
   toBlockedUserPublic,
   toUserPrivate,
   toUserPublic,
+  switchedOff,
   toUserSettings,
   toUserSummary,
   userPrivateSelect,
@@ -91,6 +92,20 @@ export class UsersService {
     return row ? toUserSummary(row, this.assets.base) : null;
   }
 
+  /** The member for the presence list, and whether they let themselves be shown there (R23). */
+  async presenceProfile(id: string): Promise<{ user: UserSummary; visible: boolean } | null> {
+    const row = await this.prisma.user.findUnique({
+      where: { id },
+      select: { ...userSummarySelect, settings: true },
+    });
+    return row
+      ? {
+          user: toUserSummary(row, this.assets.base),
+          visible: !switchedOff(row.settings, 'showOnline'),
+        }
+      : null;
+  }
+
   async getPublicById(viewerId: string, id: string): Promise<UserPublic> {
     const row = await this.prisma.user.findUnique({
       where: { id },
@@ -132,8 +147,19 @@ export class UsersService {
     const changes = Object.fromEntries(
       Object.entries(patch).filter(([, value]) => value !== undefined),
     );
-    const next = toUserSettings({ ...toUserSettings(current.settings), ...changes });
+    const before = toUserSettings(current.settings);
+    const next = toUserSettings({ ...before, ...changes });
     await this.prisma.user.update({ where: { id }, data: { settings: next } });
+    const moved = Object.keys(changes).filter(
+      (key) => Reflect.get(next, key) !== Reflect.get(before, key),
+    );
+    // What reacts to a preference at once (the presence list, R23) hears which ones moved.
+    if (moved.length > 0) {
+      await this.events.emitAsync(
+        UserSettingsChangedEvent.EVENT,
+        new UserSettingsChangedEvent(id, moved),
+      );
+    }
     // Both settings decide whether the avatar wears its Collector ring.
     if ('showRing' in changes || 'showAchievements' in changes) await refreshRing(this.prisma, id);
     return this.getPrivateById(id);

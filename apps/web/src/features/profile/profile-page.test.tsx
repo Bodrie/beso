@@ -21,7 +21,8 @@ describe('ProfilePage', () => {
     expect(header.getByRole('link', { name: '1 Followers' })).toBeInTheDocument();
     expect(header.getByRole('link', { name: '1 Following' })).toBeInTheDocument();
 
-    await user.click(header.getByRole('button', { name: 'Follow' }));
+    // Bob follows alice, so the button offers to follow back (R20).
+    await user.click(header.getByRole('button', { name: 'Follow back' }));
     expect(header.getByRole('button', { name: 'Following' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -32,7 +33,7 @@ describe('ProfilePage', () => {
     );
 
     await user.click(header.getByRole('button', { name: 'Following' }));
-    expect(header.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    expect(header.getByRole('button', { name: 'Follow back' })).toBeInTheDocument();
     expect(header.getByRole('link', { name: '1 Followers' })).toBeInTheDocument();
   });
 

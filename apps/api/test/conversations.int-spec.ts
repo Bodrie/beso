@@ -449,4 +449,81 @@ describe('conversations', () => {
       expect(deleted.replyTo).toBeNull();
     });
   });
+
+  describe('muting and searching', () => {
+    it('silences a chat for the member who asks, and for nobody else', async () => {
+      const group = await createGroup(aliceAgent, 'Loud room', [bob.id, carol.id]);
+      const muted = conversationSchema.parse(
+        (await bobAgent.put(`/api/v1/conversations/${group.id}/mute`).expect(200)).body,
+      );
+      expect(muted.muted).toBe(true);
+      await bobAgent.put(`/api/v1/conversations/${group.id}/mute`).expect(200);
+
+      // It is on bob's own answers only: the others' say nothing, and no member row carries it.
+      expect((await conversation(bobAgent, group.id))?.muted).toBe(true);
+      expect((await list(bobAgent)).items.find((row) => row.id === group.id)?.muted).toBe(true);
+      expect((await conversation(aliceAgent, group.id))?.muted).toBe(false);
+      expect((await list(carolAgent)).items.find((row) => row.id === group.id)?.muted).toBe(false);
+      const raw = (await aliceAgent.get(`/api/v1/conversations/${group.id}`).expect(200)).body as {
+        members: Record<string, unknown>[];
+      };
+      expect(raw.members.every((member) => !('muted' in member))).toBe(true);
+
+      // Messages still arrive and are still counted on the chat itself.
+      await send(aliceAgent, group.id, 'Anyone there?');
+      expect(await conversation(bobAgent, group.id)).toMatchObject({ muted: true, unreadCount: 1 });
+
+      const unmuted = conversationSchema.parse(
+        (await bobAgent.delete(`/api/v1/conversations/${group.id}/mute`).expect(200)).body,
+      );
+      expect(unmuted.muted).toBe(false);
+      // Not a member, or no such chat: there is nothing to silence.
+      await daveAgent.put(`/api/v1/conversations/${group.id}/mute`).expect(404);
+      await aliceAgent.delete(`/api/v1/conversations/${GHOST}/mute`).expect(404);
+    });
+
+    it('finds chats by their title and by the other members, in pages', async () => {
+      const [owner, zed, yara] = await Promise.all([
+        createUser(t.prisma, { name: 'Olive Owner', username: 'olive_owner' }),
+        createUser(t.prisma, { name: 'Zed Zebra', username: 'zed_zebra' }),
+        createUser(t.prisma, { name: 'Yara Yak', username: 'yy_100%' }),
+      ]);
+      const ownerAgent = await agentFor(owner);
+      const hiking = await createGroup(ownerAgent, 'Hiking club', [zed.id]);
+      const books = await createGroup(ownerAgent, 'Book circle', [yara.id]);
+      const direct = conversationSchema.parse(
+        (await ownerAgent.put(`/api/v1/conversations/direct/${zed.id}`).expect(200)).body,
+      );
+      await send(ownerAgent, direct.id, 'Hello Zed');
+      const found = async (q: string, extra = '') =>
+        conversationListSchema.parse(
+          (
+            await ownerAgent
+              .get(`/api/v1/conversations?q=${encodeURIComponent(q)}${extra}`)
+              .expect(200)
+          ).body,
+        );
+      const ids = async (q: string) => (await found(q)).items.map((row) => row.id);
+
+      expect(await ids('hik')).toEqual([hiking.id]);
+      expect(await ids('  BOOK ')).toEqual([books.id]);
+      // By a member's name or username: the direct chat and the group they are in, newest first.
+      expect(await ids('zebra')).toEqual([direct.id, hiking.id]);
+      expect(await ids('zed_z')).toEqual([direct.id, hiking.id]);
+      // One's own name finds nothing, and the wildcards of LIKE are plain characters.
+      expect(await ids('olive')).toEqual([]);
+      expect(await ids('%')).toEqual([books.id]);
+      expect(await ids('_')).toEqual([direct.id, books.id, hiking.id]);
+      expect(await ids('')).toHaveLength(3);
+
+      const first = await found('zebra', '&limit=1');
+      expect(first.items.map((row) => row.id)).toEqual([direct.id]);
+      const second = await found('zebra', `&limit=1&cursor=${first.nextCursor}`);
+      expect(second.items.map((row) => row.id)).toEqual([hiking.id]);
+      expect(second.nextCursor).toBeNull();
+
+      const tooLong = await ownerAgent.get(`/api/v1/conversations?q=${'x'.repeat(51)}`).expect(400);
+      expect(apiErrorSchema.parse(tooLong.body).fields?.q).toEqual(expect.any(String));
+    });
+  });
 });

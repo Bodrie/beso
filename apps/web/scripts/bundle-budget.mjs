@@ -41,7 +41,23 @@ import path from 'node:path';
 // R16 (the sign-in poster) gave 0.5 kB back: the brand panel's copy, its three feature rows and
 // the wordmark's second variant left the layout, and the poster that replaced them is a static
 // picture placed by the stylesheet; measured 260.46 kB.
-const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 261);
+// R19 to R21 (2026-12-04) left it alone and used up what was left: who liked a post is a lazy
+// page with fetchers of its own (260.7), "Follow back" and the profile's extras are a label and
+// a query key (260.8), and the feed's "New posts" is a lazy chunk whose only part on the first
+// paint is the flag a push sets and a feed read clears; measured 260.91 kB, 96 bytes under.
+// The next slice that puts anything on Home needs E1 first, or a raise with its reason here.
+// R22 (muting a chat) fitted with 32 bytes to spare: `muted` in the conversation's schema, the
+// unread total's exception and the provider's one check are on the first paint (64 bytes), the
+// toggle, the search and their fetchers are lazy chat code; measured 260.97 kB.
+// 261 → 262 (R23, chat privacy: three account preferences in the shared settings schema and
+// its patch, `canMessage` on the public profile and the online card's line for a member who
+// hid their status are on the first paint, about 0.13 kB; the settings controls, the picker's
+// and the profile's handling are lazy; measured 261.09 kB). The budget moved because there was
+// nothing left to move into: every recent slice already keeps its screens lazy, and what
+// remains on the first paint is schema. E1 (`zod/mini`, about 25 kB) is the way back.
+// R24 (pins and search in a chat) is lazy chat code but for `pinnedMessageId`, two system
+// line types and their wording; measured 261.13 kB.
+const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');
 const initial = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map(

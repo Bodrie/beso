@@ -1,14 +1,25 @@
-import type { Conversation } from '@beso/shared';
+import { CONVERSATION_SEARCH_MAX_LENGTH, type Conversation } from '@beso/shared';
 import { cn } from 'cn';
-import { ImageIcon, Loader2Icon, MessageSquarePlusIcon, UsersIcon } from 'lucide-react';
+import {
+  BellOffIcon,
+  ImageIcon,
+  Loader2Icon,
+  MessageSquarePlusIcon,
+  SearchIcon,
+  UsersIcon,
+  XIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 import { NavLink, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { formatRelativeTime } from '@/lib/format';
 import { flattenPages } from '@/lib/infinite';
 import { firstName } from '@/lib/names';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useInfiniteScroll } from '@/lib/use-infinite-scroll';
 import { useChat } from './chat-context';
 import { ConversationAvatar } from './conversation-avatar';
@@ -22,10 +33,17 @@ import {
 import { NewGroupDialog } from './new-group-dialog';
 import { NewMessageDialog } from './new-message-dialog';
 import { PresenceDot } from './presence-dot';
+import { useConversationSearch } from './use-chat-extras';
 import { useConversations } from './use-conversations';
 
 export function ConversationList() {
-  const conversations = useConversations();
+  const live = useConversations();
+  // A search (R22) is asked of the server, since the list is paged: by title and by the others
+  // in the chat. Its answer is a list of its own; the live one comes back when the field empties.
+  const [input, setInput] = useState('');
+  const q = useDebouncedValue(input.trim(), 300);
+  const found = useConversationSearch(q);
+  const conversations = q ? found : live;
   const rows = flattenPages(conversations.data);
   const sentinelRef = useInfiniteScroll({
     enabled: conversations.hasNextPage && !conversations.isFetchingNextPage,
@@ -49,11 +67,39 @@ export function ConversationList() {
           </NewMessageDialog>
         </div>
       </div>
+      <div className="relative border-b px-3 py-2">
+        <SearchIcon
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-5.5 size-4 -translate-y-1/2"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          aria-label="Search chats"
+          placeholder="Search chats"
+          autoComplete="off"
+          maxLength={CONVERSATION_SEARCH_MAX_LENGTH}
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          className="h-8 pr-8 pl-8"
+        />
+        {input ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Clear search"
+            className="absolute top-1/2 right-4.5 -translate-y-1/2"
+            onClick={() => setInput('')}
+          >
+            <XIcon />
+          </Button>
+        ) : null}
+      </div>
       {conversations.isPending ? (
         <ConversationListSkeleton />
       ) : conversations.isError ? (
         <p className="text-destructive px-4 py-6 text-sm">
-          Could not load your conversations.{' '}
+          {q ? 'Could not search your chats.' : 'Could not load your conversations.'}{' '}
           <Button
             variant="link"
             size="sm"
@@ -64,13 +110,19 @@ export function ConversationList() {
           </Button>
         </p>
       ) : rows.length === 0 ? (
-        <div className="text-muted-foreground px-4 py-10 text-center text-sm">
-          <p>No conversations yet.</p>
-          <p className="mt-1">Pick someone from the people page or the online list and say hi.</p>
-        </div>
+        q ? (
+          <p className="text-muted-foreground px-4 py-10 text-center text-sm">
+            No chat matches “{q}”.
+          </p>
+        ) : (
+          <div className="text-muted-foreground px-4 py-10 text-center text-sm">
+            <p>No conversations yet.</p>
+            <p className="mt-1">Pick someone from the people page or the online list and say hi.</p>
+          </div>
+        )
       ) : (
         <ul
-          aria-label="Conversations"
+          aria-label={q ? `Chats matching ${q}` : 'Conversations'}
           tabIndex={0}
           className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
         >
@@ -138,14 +190,19 @@ function ConversationItem({ conversation }: { conversation: Conversation }) {
             >
               {name}
             </span>
-            {lastMessage ? (
-              <time
-                dateTime={lastMessage.createdAt}
-                className="text-muted-foreground shrink-0 text-xs"
-              >
-                {formatRelativeTime(lastMessage.createdAt)}
-              </time>
-            ) : null}
+            <span className="text-muted-foreground flex shrink-0 items-center gap-1 self-center text-xs">
+              {conversation.muted ? (
+                <>
+                  <BellOffIcon className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only">Muted</span>
+                </>
+              ) : null}
+              {lastMessage ? (
+                <time dateTime={lastMessage.createdAt}>
+                  {formatRelativeTime(lastMessage.createdAt)}
+                </time>
+              ) : null}
+            </span>
           </span>
           <span className="flex items-center justify-between gap-2">
             {typing ? (
@@ -173,7 +230,11 @@ function ConversationItem({ conversation }: { conversation: Conversation }) {
               </span>
             )}
             {unreadCount > 0 ? (
-              <Badge className="h-5 min-w-5 shrink-0 rounded-full px-1.5 tabular-nums">
+              <Badge
+                // Counted on the chat itself, quietly: a silenced chat is out of the total.
+                variant={conversation.muted ? 'secondary' : 'default'}
+                className="h-5 min-w-5 shrink-0 rounded-full px-1.5 tabular-nums"
+              >
                 <span className="sr-only">Unread: </span>
                 {unreadCount}
               </Badge>

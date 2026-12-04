@@ -39,7 +39,7 @@ import {
   MessageUpdatedEvent,
 } from '../events/conversation.events.js';
 import { NotificationCreatedEvent } from '../events/notification.events.js';
-import { ProfileUpdatedEvent } from '../events/user.events.js';
+import { ProfileUpdatedEvent, UserSettingsChangedEvent } from '../events/user.events.js';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
 import { UsersService } from '../users/users.service.js';
 import { authenticateSocket } from './handshake.js';
@@ -154,12 +154,19 @@ export class ChatGateway
     // Nest drops the promise this hook returns, so nothing may escape it: an unhandled
     // rejection (a database hiccup during a reconnect wave) would end the process.
     try {
-      const user = await this.users.summary(userId);
-      if (!user || socket.disconnected) {
+      const profile = await this.users.presenceProfile(userId);
+      if (!profile || socket.disconnected) {
         socket.disconnect(true);
         return;
       }
       await socket.join(userRoom(userId));
+      // Hidden by their own choice (R23): in nobody's list, and given nobody's. Everything else
+      // about the socket is as for anyone.
+      if (!profile.visible) {
+        socket.emit(SOCKET_EVENTS.presenceUpdate, []);
+        return;
+      }
+      const { user } = profile;
 
       const cameOnline = this.presence.add(user, socket.id);
       if (socket.disconnected) {
@@ -192,12 +199,14 @@ export class ChatGateway
     const open = (this.socketsByUser.get(userId) ?? 1) - 1;
     if (open > 0) this.socketsByUser.set(userId, open);
     else this.socketsByUser.delete(userId);
-    if (this.presence.remove(userId, socket.id)) {
+    const wentOffline = this.presence.remove(userId, socket.id);
+    // The member's last socket, shown in the list or not (R23): their limiters go with it.
+    if (wentOffline || open <= 0) {
       this.sendLimiter.forget(userId);
       this.readLimiter.forget(userId);
       this.typingLimiter.forget(userId);
-      this.broadcastPresence();
     }
+    if (wentOffline) this.broadcastPresence();
   }
 
   @SubscribeMessage(SOCKET_EVENTS.messageSend)
@@ -353,6 +362,33 @@ export class ChatGateway
       return;
     const user = await this.users.summary(event.userId);
     if (user && this.presence.refresh(user)) this.broadcastPresence();
+  }
+
+  /**
+   * "Show when I'm online" switched (R23): the member's open sockets leave the list and stop
+   * getting it, or join it, without a reconnect.
+   */
+  @OnEvent(UserSettingsChangedEvent.EVENT)
+  async onSettingsChanged(event: UserSettingsChangedEvent): Promise<void> {
+    if (!event.keys.includes('showOnline')) return;
+    try {
+      const profile = await this.users.presenceProfile(event.userId);
+      if (!profile) return;
+      const sockets = await this.server.in(userRoom(event.userId)).fetchSockets();
+      for (const socket of sockets) {
+        if (profile.visible) {
+          this.presence.add(profile.user, socket.id);
+          socket.join(PRESENCE_ROOM);
+        } else {
+          this.presence.remove(event.userId, socket.id);
+          socket.leave(PRESENCE_ROOM);
+          socket.emit(SOCKET_EVENTS.presenceUpdate, []);
+        }
+      }
+      this.broadcastPresence();
+    } catch (error) {
+      this.logger.error({ err: error, userId: event.userId }, 'Could not apply a presence setting');
+    }
   }
 
   /** A socket never outlives the access token it was opened with. */

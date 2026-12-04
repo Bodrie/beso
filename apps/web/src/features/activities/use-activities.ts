@@ -34,9 +34,14 @@ function happenedAgain(older: Activity, newer: Activity): boolean {
 
 /**
  * An `activity:new` push (C7): the item goes on top of the loaded list, which the sidebar card
- * and the Activity page share; nothing happens when the list was never loaded.
+ * and the Activity page share; nothing happens when the list was never loaded. The push reaches
+ * exactly the followers whose feed the post enters, so it also raises the feed's "New posts".
  */
 export function receiveActivity(queryClient: QueryClient, activity: Activity): void {
+  // A post, a repost or a quote of someone followed is also a new item of the feed (R21).
+  if (/^POST_(CREATED|REPOSTED|QUOTED)$/.test(activity.type)) {
+    queryClient.setQueryData(queryKeys.posts.fresh, true);
+  }
   queryClient.setQueryData<Pages<Activity>>(
     queryKeys.activities.list,
     (pages) =>

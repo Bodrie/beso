@@ -226,6 +226,79 @@ reader's other tabs lower their badge (review L9).
   the size of one picture however many it carries and says "there is more" at a glance, which
   suits the narrow chat windows.
 
+## Amendment 2026-12-04: muting a chat, searching the chats (R22)
+
+- **Mute** is a member's own setting on their membership (`conversation_members.muted`), not a
+  property of the conversation: the answer a member reads carries `muted` for them alone (a
+  field of the conversation next to `unreadCount`, never of a member row), nobody else is
+  told, and `PUT`/`DELETE /conversations/:id/mute` answer the conversation. On or off, without
+  a duration: "for eight hours" needs a clock nobody asked for yet, and the column can become a
+  timestamp later without changing the routes.
+- **What it silences.** The server sends no web push about that chat to that member
+  (`PushService.message`). In the app the message still arrives and the thread and the list
+  show it, but the chat provider tells no listener (so no sound, system notification or
+  bubble), and the unread total behind the navigation badge and the tab title leaves the chat
+  out. The chat's own row keeps its count, in a quieter badge, with a "muted" mark. System
+  lines and read marks are untouched.
+- **Search** is `GET /conversations?q=`: the caller's chats whose title, or one of whose other
+  members' name or username, contains the words, newest activity first, paged like the list.
+  It is asked of the server because the list is paged; `LIKE` over one member's chats needs no
+  index. The web keeps the answer in a list of its own, read when asked: the live list is the
+  one the pushes maintain.
+
+## Amendment 2026-12-04: who may write, online status and "Seen" (R23)
+
+Three account preferences (`users.settings`, Settings → Privacy), all the member's own:
+
+- **`messagesFrom`**: `everyone` (default), `following` (the people the member follows) or
+  `nobody`. It decides who may *start* a chat with the member or add them to a group, not who
+  may talk in one: `VisibilityService.closedTo(sender, recipients)` is asked when a direct chat
+  is created, at the first message of a direct chat that has none yet (a thread opened before
+  the door closed is no way round it), and for everyone named in `createGroup` and
+  `addMembers` (not for those already in the group). A chat under way goes on, and the member
+  can always write first, after which the other side answers. The refusal is a 403 for a
+  direct chat and a field error naming the person for a group; neither says whether it was a
+  setting or a block. The same rule also keeps both sides of a block out of each other's
+  groups, which until now only checked that a member exists. `UserPublic.canMessage` is the
+  rule as it applies to the viewer, read from the columns every profile row already selects.
+- **`showOnline`**: off, the member's sockets are not in the presence list and are not in the
+  room that gets it (they are handed an empty list). Everything else about the socket is as
+  for anyone. A change of the preference is applied to the open sockets at once
+  (`UserSettingsChangedEvent`), without a reconnect. The list stays global otherwise: it still
+  ignores blocks.
+- **`showSeen`**: off, the member's read mark is shown to nobody else, and nobody else's is
+  shown to them: `toConversation` blanks `lastReadAt` of the others for a viewer unless both
+  show it, and `conversation:read` goes only to `seenAudience` (the reader's own tabs always,
+  so their badge goes down). The member's own mark and unread counts work as before.
+
+Both of the last two are mutual on purpose: hiding one's own while reading everyone else's is
+the asymmetry that makes such a switch feel unfair in a small community.
+
+## Amendment 2026-12-04: a pinned message, search inside a chat (R24)
+
+- **One pin per chat.** `conversations.pinned_message_id` (SET NULL) names the message kept in
+  view above the thread; the conversation answers `pinnedMessageId`, nothing more, and the
+  thread shows the message from its own loaded copy or fetches it alone
+  (`GET /conversations/:id/messages/:messageId`). Either side of a direct chat pins and unpins;
+  in a group the admins do. `PUT /conversations/:id/messages/:messageId/pin` and
+  `DELETE /conversations/:id/pin` answer the conversation and write a system line (`pinned`,
+  `unpinned`); a member's message that is still there, another pin replaces it, the same pin
+  again is a no-op. A message taken back loses its pin without a line. Several pins and a list
+  of them were the alternative: one is what a small chat needs (the address, the date), and
+  the column can become a table without changing what a thread reads.
+- **Search** is `GET /conversations/:id/messages/search?q=`: members' messages that are still
+  there and whose text contains the words (escaped `ILIKE`, from two letters), newest first,
+  paged. No index: it runs inside one conversation's messages, which the thread's own index
+  already narrows down.
+- **Going to a message that is not loaded.** A thread is one list from the newest message
+  back, and a jump must not tear a hole into it. `GET /conversations/:id/messages?through=<id>`
+  answers everything from the cursor back to that message, itself included, in one response
+  (at most `MESSAGES_THROUGH_MAX`, refused beyond that rather than cut short), with that
+  message as the next cursor; the web appends it as one more page. The pin, a search result
+  and a reply's quote all go through it, so "that message is further up: scroll to load it" is
+  gone. A window around the message (the other design) would have needed a second kind of
+  cache for a thread and a way to stitch the two together.
+
 ## Consequences
 
 - The web client addresses threads by conversation id (`/messages/:conversationId`); `/messages/with/:username` resolves a person to their direct thread and redirects. Member lists, per-member read receipts and multi-person typing all derive from the conversation's `members`; a group's avatar is its own picture when an admin set one (amendment 2026-10-31), a tile otherwise.

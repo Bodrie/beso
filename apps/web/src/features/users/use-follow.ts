@@ -65,6 +65,7 @@ export function useToggleFollow() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.followers(userId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.following(me.id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.activities.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.known });
     },
     onSettled: (_result, _error, _input, context) =>
       resumeQueries(queryClient, context?.interrupted ?? []),

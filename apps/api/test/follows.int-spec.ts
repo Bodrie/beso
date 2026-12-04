@@ -1,4 +1,10 @@
-import { apiErrorSchema, userListSchema, userPublicSchema } from '@beso/shared';
+import {
+  apiErrorSchema,
+  knownFollowersSchema,
+  notificationListSchema,
+  userListSchema,
+  userPublicSchema,
+} from '@beso/shared';
 import request from 'supertest';
 import { type TestApp, createTestApp } from './setup/app.js';
 import { type CreatedUser, type TestAgent, createUser, login } from './setup/factories.js';
@@ -132,5 +138,91 @@ describe('follows', () => {
       (await myAgent.get('/api/v1/users/suggestions?limit=20').expect(200)).body,
     );
     expect(suggestions.items.map((u) => u.id)).not.toContain(followed.id);
+  });
+
+  it('removes a follower without a block: the follow and its notification go, and they may follow again', async () => {
+    const me = await createUser(t.prisma);
+    const them = await createUser(t.prisma);
+    const myAgent = await agentFor(t, me);
+    const theirAgent = await agentFor(t, them);
+    const followNotices = async () =>
+      notificationListSchema
+        .parse((await myAgent.get('/api/v1/notifications').expect(200)).body)
+        .items.filter((item) => item.type === 'USER_FOLLOWED' && item.actor?.id === them.id);
+    const asISeeThem = async () =>
+      userPublicSchema.parse((await myAgent.get(`/api/v1/users/${them.id}`).expect(200)).body);
+
+    await theirAgent.put(`/api/v1/users/${me.id}/follow`).expect(204);
+    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(204);
+    expect(await followNotices()).toHaveLength(1);
+
+    await myAgent.delete(`/api/v1/users/${them.id}/follower`).expect(204);
+    await myAgent.delete(`/api/v1/users/${them.id}/follower`).expect(204);
+    // Their follow is gone, mine stays; the counts on both sides follow.
+    expect(await asISeeThem()).toMatchObject({
+      followsMe: false,
+      followedByMe: true,
+      counts: { followers: 1, following: 0 },
+    });
+    const mine = userPublicSchema.parse(
+      (await theirAgent.get(`/api/v1/users/${me.id}`).expect(200)).body,
+    );
+    expect(mine).toMatchObject({ followedByMe: false, counts: { followers: 0, following: 1 } });
+    expect(await followNotices()).toHaveLength(0);
+
+    // Nothing stops them from following again, and an unknown member is a 404.
+    await theirAgent.put(`/api/v1/users/${me.id}/follow`).expect(204);
+    expect(await asISeeThem()).toMatchObject({ followsMe: true });
+    const missing = await myAgent.delete(`/api/v1/users/${MISSING}/follower`).expect(404);
+    expect(apiErrorSchema.parse(missing.body).code).toBe('NOT_FOUND');
+  });
+
+  it('tells which of a member’s followers the viewer follows: a count and the newest three', async () => {
+    const viewer = await createUser(t.prisma);
+    const star = await createUser(t.prisma);
+    const stranger = await createUser(t.prisma);
+    const friends = await Promise.all(
+      [1, 2, 3, 4].map((n) => createUser(t.prisma, { name: `Friend ${n}` })),
+    );
+    const viewerAgent = await agentFor(t, viewer);
+    const known = async (agent: TestAgent, userId: string) =>
+      knownFollowersSchema.parse(
+        (await agent.get(`/api/v1/users/${userId}/followers/known`).expect(200)).body,
+      );
+    // The star is followed by the four friends (the first the longest ago), a stranger and the viewer.
+    await t.prisma.follow.createMany({
+      data: [
+        ...friends.map((friend, index) => ({
+          followerId: friend.id,
+          followeeId: star.id,
+          createdAt: new Date(Date.UTC(2026, 10, 1, 12, index)),
+        })),
+        { followerId: stranger.id, followeeId: star.id },
+        { followerId: viewer.id, followeeId: star.id },
+        // The viewer follows the four friends, not the stranger.
+        ...friends.map((friend) => ({ followerId: viewer.id, followeeId: friend.id })),
+      ],
+    });
+
+    const all = await known(viewerAgent, star.id);
+    expect(all.total).toBe(4);
+    expect(all.items.map((user) => user.name)).toEqual(['Friend 4', 'Friend 3', 'Friend 2']);
+
+    // A suspended friend and one the viewer no longer follows are not counted.
+    await t.prisma.user.update({
+      where: { id: friends[3]!.id },
+      data: { suspendedAt: new Date() },
+    });
+    await viewerAgent.delete(`/api/v1/users/${friends[2]!.id}/follow`).expect(204);
+    const fewer = await known(viewerAgent, star.id);
+    expect(fewer.total).toBe(2);
+    expect(fewer.items.map((user) => user.name)).toEqual(['Friend 2', 'Friend 1']);
+
+    // Nothing about oneself, nothing across a block, and nobody for a viewer who follows none of them.
+    expect(await known(viewerAgent, viewer.id)).toEqual({ items: [], total: 0 });
+    expect(await known(await agentFor(t, stranger), star.id)).toEqual({ items: [], total: 0 });
+    await viewerAgent.put(`/api/v1/users/${star.id}/block`).expect(204);
+    expect(await known(viewerAgent, star.id)).toEqual({ items: [], total: 0 });
+    await viewerAgent.get(`/api/v1/users/${MISSING}/followers/known`).expect(404);
   });
 });

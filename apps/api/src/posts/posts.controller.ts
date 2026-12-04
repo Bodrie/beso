@@ -12,12 +12,12 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Paginated, Post as PostItem, Revision } from '@beso/shared';
+import type { Paginated, Post as PostItem, Revision, UserPublic } from '@beso/shared';
 import { ZodResponse } from 'nestjs-zod';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { CursorQueryDto, IdParamDto, UserIdParamDto } from '../common/params.dto.js';
-import { PostDto, PostListDto, RevisionListDto } from '../common/responses.dto.js';
+import { PostDto, PostListDto, RevisionListDto, UserListDto } from '../common/responses.dto.js';
 import {
   CreatePostDto,
   FeedQueryDto,
@@ -90,6 +90,38 @@ export class PostsController {
   @HttpCode(204)
   unlike(@CurrentUser() user: AuthUser, @Param() params: IdParamDto): Promise<void> {
     return this.posts.unlike(user.id, params.id);
+  }
+
+  /** Who liked the post, newest first (R19): anyone who can open the post may read it. */
+  @Get(':id/likes')
+  @ZodResponse({ status: 200, type: UserListDto })
+  likes(
+    @CurrentUser() user: AuthUser,
+    @Param() params: IdParamDto,
+    @Query() query: CursorQueryDto,
+  ): Promise<Paginated<UserPublic>> {
+    return this.posts.likedBy(user.id, params.id, query);
+  }
+
+  /** Who reposted it plainly; the quotes are posts and have a list of their own. */
+  @Get(':id/reposts')
+  @ZodResponse({ status: 200, type: UserListDto })
+  reposts(
+    @CurrentUser() user: AuthUser,
+    @Param() params: IdParamDto,
+    @Query() query: CursorQueryDto,
+  ): Promise<Paginated<UserPublic>> {
+    return this.posts.repostedBy(user.id, params.id, query);
+  }
+
+  @Get(':id/quotes')
+  @ZodResponse({ status: 200, type: PostListDto })
+  quotes(
+    @CurrentUser() user: AuthUser,
+    @Param() params: IdParamDto,
+    @Query() query: CursorQueryDto,
+  ): Promise<Paginated<PostItem>> {
+    return this.posts.quotes(user.id, params.id, query);
   }
 
   @Put(':id/bookmark')

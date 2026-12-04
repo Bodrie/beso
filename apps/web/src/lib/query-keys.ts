@@ -19,6 +19,12 @@ export const queryKeys = {
     followers: (userId: string) => ['users', 'list', 'followers', userId] as const,
     following: (userId: string) => ['users', 'list', 'following', userId] as const,
     search: (q: string) => ['users', 'list', 'search', q] as const,
+    /** Who liked a post and who reposted it (R19): lists of people, so follows reach them. */
+    postLikes: (postId: string) => ['users', 'list', 'post-likes', postId] as const,
+    postReposts: (postId: string) => ['users', 'list', 'post-reposts', postId] as const,
+    /** Which of a member's followers the viewer follows (R20); prefix `known`. */
+    known: ['users', 'known'] as const,
+    knownFollowers: (userId: string) => ['users', 'known', userId] as const,
     /** A flat `{ items }` list, deliberately outside `lists` (which hold infinite pages). */
     suggestions: ['users', 'suggestions'] as const,
     /** Flat search results behind the @mention autocomplete (also outside `lists`). */
@@ -27,6 +33,8 @@ export const queryKeys = {
   posts: {
     lists: ['posts', 'list'] as const,
     feed: ['posts', 'list', 'feed'] as const,
+    /** `true` while the feed on screen is known to be behind (R21); not a list. */
+    fresh: ['posts', 'fresh'] as const,
     byUser: (userId: string) => ['posts', 'list', 'user', userId] as const,
     byTag: (tag: string) => ['posts', 'list', 'tag', tag] as const,
     search: (q: string) => ['posts', 'list', 'search', q] as const,
@@ -34,6 +42,8 @@ export const queryKeys = {
     explore: (sort: ExploreSort) => ['posts', 'list', 'explore', sort] as const,
     /** The viewer's saved posts, newest save first; under the lists prefix like every post list. */
     bookmarks: ['posts', 'list', 'bookmarks'] as const,
+    /** The posts that quote one post (R19). */
+    quotes: (postId: string) => ['posts', 'list', 'quotes', postId] as const,
     /** One post as a one-item list, so every cache helper (likes, edits, deletes) reaches it. */
     detail: (postId: string) => ['posts', 'list', 'detail', postId] as const,
   },
@@ -100,10 +110,18 @@ export const queryKeys = {
   conversations: {
     all: ['conversations'] as const,
     list: ['conversations', 'list'] as const,
+    /** What a search of the chats found (R22): read when asked, not kept by pushes. */
+    searches: ['conversations', 'search'] as const,
+    search: (q: string) => ['conversations', 'search', q] as const,
     details: ['conversations', 'detail'] as const,
     detail: (id: string) => ['conversations', 'detail', id] as const,
     /** Prefix of every loaded thread. */
     threads: ['conversations', 'messages'] as const,
     messages: (id: string) => ['conversations', 'messages', id] as const,
+    /** One message fetched alone (R24: a pinned message the thread has not loaded). */
+    message: (id: string, messageId: string) =>
+      ['conversations', 'message', id, messageId] as const,
+    /** What a search inside one chat found (R24). */
+    messageSearch: (id: string, q: string) => ['conversations', 'message-search', id, q] as const,
   },
 };

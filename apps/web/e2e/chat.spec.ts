@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { animationsDone, contextAs, openHome } from './helpers.js';
+import { ANONYMOUS, animationsDone, contextAs, openHome, registerAndConfirm } from './helpers.js';
 
 // Both tests talk between alice and bob, so they must not interleave (fullyParallel is on).
 test.describe.configure({ mode: 'default' });
@@ -330,6 +330,182 @@ test.describe('chat', () => {
     await expect(members).toContainText('Alice Anderson (you)');
     await expect(members).toContainText('Bob Brown');
     await page.keyboard.press('Escape');
+    await bob.context().close();
+  });
+
+  test('a muted group stays quiet for the member who muted it, and the list finds a chat by name', async ({
+    page,
+    browser,
+  }) => {
+    const bob = await (await contextAs(browser, 'bob')).newPage();
+    await openHome(bob);
+    await openHome(page);
+    await page.goto('/messages');
+    const list = page.getByRole('complementary', { name: 'Conversations' });
+
+    const title = `Quiet room ${Date.now()}`;
+    await list.getByRole('button', { name: 'New group' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New group' });
+    await dialog.getByLabel('Group name').fill(title);
+    await dialog.getByRole('searchbox').fill('bob');
+    await dialog.getByRole('button', { name: /Bob Brown/ }).click();
+    await dialog.getByRole('button', { name: 'Create group' }).click();
+    const log = page.getByRole('log', { name: `Group ${title}` });
+    await expect(log).toBeVisible();
+    const say = async (text: string) => {
+      await page.getByRole('textbox', { name: `Message ${title}` }).fill(text);
+      await page.keyboard.press('Enter');
+      await expect(log.getByText(text)).toBeVisible();
+    };
+
+    // Bob is on his feed: the first message pops up as a bubble. He opens the group and mutes it.
+    await say(`Loud ${Date.now()}`);
+    const bubble = bob.getByRole('button', { name: new RegExp(`^Open chat with ${title}`) });
+    await expect(bubble).toBeVisible();
+    await bob.goto(page.url());
+    await expect(bob.getByRole('log', { name: `Group ${title}` })).toBeVisible();
+    const mute = bob.getByRole('button', { name: 'Mute chat' });
+    await mute.click();
+    await expect(mute).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      bob
+        .getByRole('list', { name: 'Conversations' })
+        .getByRole('link', { name: new RegExp(title) }),
+    ).toContainText('Muted');
+
+    // Back on the feed the next message arrives in silence: no bubble, nothing on the badge.
+    const socket = bob.waitForEvent('websocket');
+    await bob.goto('/');
+    await socket;
+    await expect(bob.getByLabel('New post')).toBeVisible();
+    const quiet = `Quiet ${Date.now()}`;
+    await say(quiet);
+    // It did arrive: the list has it, counted on the chat itself.
+    await bob.goto('/messages/with/alice');
+    const row = bob
+      .getByRole('list', { name: 'Conversations' })
+      .getByRole('link', { name: new RegExp(title) });
+    await expect(row).toContainText(quiet);
+    await expect(row).toContainText('Unread: 1');
+    await expect(bob.getByRole('list', { name: 'Chat bubbles' })).toHaveCount(0);
+    // Alice was never told: her header still offers to mute.
+    await expect(page.getByRole('button', { name: 'Mute chat' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    // The list finds the group by its name and by its other member.
+    await list.getByRole('searchbox', { name: 'Search chats' }).fill(title.slice(0, 16));
+    const found = list.getByRole('list', { name: /^Chats matching/ });
+    await expect(found.getByRole('link', { name: new RegExp(title) })).toBeVisible();
+    await list.getByRole('searchbox', { name: 'Search chats' }).fill('no such chat anywhere');
+    await expect(list.getByText('No chat matches “no such chat anywhere”.')).toBeVisible();
+    await list.getByRole('button', { name: 'Clear search' }).click();
+    await expect(list.getByRole('list', { name: 'Conversations' })).toBeVisible();
+    await bob.context().close();
+  });
+
+  test('a member decides who may start a chat with them', async ({ page, browser }) => {
+    const context = await browser.newContext({ storageState: ANONYMOUS });
+    const theirs = await context.newPage();
+    const member = await registerAndConfirm(theirs);
+
+    // Open to everyone by default: alice is offered "Message" on the profile.
+    await page.goto(`/u/${member.username}`);
+    const header = page.getByRole('region', { name: member.name });
+    await expect(header.getByRole('link', { name: 'Message' })).toBeVisible();
+
+    // The member closes their messages in Settings → Privacy.
+    await theirs.goto('/settings');
+    const who = theirs.getByRole('combobox', { name: 'Who can start a chat with you' });
+    await who.selectOption('nobody');
+    await expect(who).toHaveValue('nobody');
+    await expect(who).toBeEnabled();
+
+    // No "Message" on the profile, the address says why, and the picker does not offer them.
+    await page.reload();
+    await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Message' })).toHaveCount(0);
+    await page.goto(`/messages/with/${member.username}`);
+    await expect(
+      page.getByRole('heading', { name: 'You cannot message this member' }),
+    ).toBeVisible();
+    await page
+      .getByRole('complementary', { name: 'Conversations' })
+      .getByRole('button', { name: 'New message' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'New message' });
+    await dialog.getByRole('searchbox').fill(member.username);
+    const row = dialog.getByRole('button', { name: new RegExp(member.name) });
+    await expect(row).toBeDisabled();
+    await expect(row).toContainText('not taking messages');
+    await page.keyboard.press('Escape');
+
+    // The member may still write first, and then the chat is under way for both.
+    await theirs.goto('/messages/with/alice');
+    const hello = `Me first ${Date.now()}`;
+    await theirs.getByRole('textbox', { name: 'Message Alice Anderson' }).fill(hello);
+    await theirs.keyboard.press('Enter');
+    await page.goto('/messages');
+    await page
+      .getByRole('list', { name: 'Conversations' })
+      .getByRole('link', { name: new RegExp(member.name) })
+      .click();
+    const reply = `And I answer ${Date.now()}`;
+    await page.getByRole('textbox', { name: `Message ${member.name}` }).fill(reply);
+    await page.keyboard.press('Enter');
+    await expect(
+      theirs.getByRole('log', { name: 'Conversation with Alice Anderson' }).getByText(reply),
+    ).toBeVisible();
+    await context.close();
+  });
+
+  test('a pinned message stays in view for both sides, and the chat can be searched', async ({
+    page,
+    browser,
+  }) => {
+    const bob = await (await contextAs(browser, 'bob')).newPage();
+    await openHome(page);
+    await page.goto('/messages/with/bob');
+    await bob.goto('/messages/with/alice');
+    const aliceLog = page.getByRole('log', { name: 'Conversation with Bob Brown' });
+    const bobLog = bob.getByRole('log', { name: 'Conversation with Alice Anderson' });
+    await expect(aliceLog).toBeVisible();
+    await expect(bobLog).toBeVisible();
+
+    const word = `quince${Date.now()}`;
+    const text = `The code for the door is ${word}`;
+    await bob.getByRole('textbox', { name: 'Message Alice Anderson' }).fill(text);
+    await bob.keyboard.press('Enter');
+    const hers = aliceLog.getByRole('listitem').filter({ hasText: text });
+    await expect(hers).toBeVisible();
+
+    // Alice pins bob's message: the bar is there for both, and the thread says who did it.
+    await hers.hover();
+    await hers.getByRole('button', { name: 'Message options' }).click();
+    await page.getByRole('menuitem', { name: 'Pin message' }).click();
+    const alicesBar = page.getByRole('button', { name: /^Pinned message\./ });
+    await expect(alicesBar).toContainText(text);
+    const bobsBar = bob.getByRole('button', { name: /^Pinned message\./ });
+    await expect(bobsBar).toContainText(text);
+    await expect(bobLog.getByText('Alice Anderson pinned a message')).toBeVisible();
+
+    // The search finds it by a word and takes the thread there.
+    await page.getByRole('button', { name: 'Search this chat' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search this chat' });
+    await dialog.getByRole('searchbox', { name: 'Search this chat' }).fill(word.toUpperCase());
+    const hit = dialog.getByRole('list', { name: 'Messages found' }).getByRole('button');
+    await expect(hit).toHaveCount(1);
+    await expect(hit).toContainText(text);
+    await hit.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(hers).toBeInViewport();
+
+    // Bob takes the pin off from the bar: gone for both.
+    await bob.getByRole('button', { name: 'Unpin message' }).click();
+    await expect(bobsBar).toHaveCount(0);
+    await expect(alicesBar).toHaveCount(0);
+    await expect(aliceLog.getByText('Bob Brown unpinned a message')).toBeVisible();
     await bob.context().close();
   });
 

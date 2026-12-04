@@ -10,6 +10,9 @@ async function audit(page: Page, label: string): Promise<void> {
   await animationsDone(page);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    // Every worker is alice: a badge she earns in another spec is pushed to this tab too, and
+    // its toast, caught mid-fade or over a dialog, fails contrast on a page that is not about it.
+    .exclude('[data-sonner-toaster]')
     .analyze();
   const violations = results.violations.map(
     (violation) =>
@@ -248,6 +251,24 @@ test.describe('accessibility (signed in)', () => {
       .click();
     await expect(page.getByRole('region', { name: 'Comments' })).toBeVisible();
     await audit(page, '/p/:id');
+    // The lists under the post (R19): people who liked it, and the posts that quote it.
+    const postUrl = page.url().replace(/[?#].*$/, '');
+    await page.goto(`${postUrl}/likes`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Likes' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('list', { name: 'People who liked this post' })
+        .or(page.getByRole('heading', { name: 'No likes yet' })),
+    ).toBeVisible();
+    await audit(page, '/p/:id/likes');
+    await page.getByRole('navigation', { name: 'Lists of this post' }).getByText('Quotes').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Quotes' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('feed', { name: 'Posts that quote this post' })
+        .or(page.getByRole('heading', { name: 'No quotes yet' })),
+    ).toBeVisible();
+    await audit(page, '/p/:id/quotes');
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     await audit(page, '/settings');

@@ -47,11 +47,15 @@ export function useConversations() {
   return useInfiniteQuery(conversationsQueryOptions);
 }
 
-/** Unread messages across the loaded conversations, for the navigation badge and the tab title. */
+/**
+ * Unread messages across the loaded conversations, for the navigation badge and the tab title.
+ * A chat the viewer silenced (R22) keeps its own count and stays out of this one.
+ */
 export function useUnreadCount(): number {
   const { data } = useInfiniteQuery({
     ...conversationsQueryOptions,
-    select: (pages) => flattenPages(pages).reduce((sum, row) => sum + row.unreadCount, 0),
+    select: (pages) =>
+      flattenPages(pages).reduce((sum, row) => sum + (row.muted ? 0 : row.unreadCount), 0),
   });
   return data ?? 0;
 }

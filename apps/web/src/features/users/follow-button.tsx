@@ -5,20 +5,16 @@ import { useCurrentUser } from '@/features/auth/current-user';
 import { useToggleFollow } from './use-follow';
 
 type FollowButtonProps = {
-  user: Pick<UserPublic, 'id' | 'followedByMe'>;
+  user: Pick<UserPublic, 'id' | 'followedByMe' | 'followsMe'>;
   size?: 'sm' | 'default';
   className?: string;
-  /** The word while not following, e.g. "Follow back" on an invite's notification (F1). */
-  followLabel?: string;
 };
 
-/** Follow / Following toggle; renders nothing for the viewer's own profile. */
-export function FollowButton({
-  user,
-  size = 'default',
-  className,
-  followLabel = 'Follow',
-}: FollowButtonProps) {
+/**
+ * Follow / Following toggle, "Follow back" to someone who follows the viewer (R20); renders
+ * nothing for the viewer's own profile.
+ */
+export function FollowButton({ user, size = 'default', className }: FollowButtonProps) {
   const me = useCurrentUser();
   const toggle = useToggleFollow();
   if (user.id === me.id) return null;
@@ -32,7 +28,7 @@ export function FollowButton({
       onClick={() => toggle.mutate({ userId: user.id, following })}
     >
       {following ? <UserCheckIcon /> : <UserPlusIcon />}
-      {following ? 'Following' : followLabel}
+      {following ? 'Following' : user.followsMe ? 'Follow back' : 'Follow'}
     </Button>
   );
 }

@@ -124,7 +124,10 @@ describe('voice messages', () => {
     // A voice message has no text, so its menu offers no edit.
     await user.click(play);
     expect(await within(log).findByRole('button', { name: 'Pause voice message' })).toBeVisible();
-    await user.click(within(log).getByRole('button', { name: 'Message options' }));
+    // (Every message has the menu now, for the pin: this is the one of the clip just sent.)
+    const clip = play.closest('li');
+    if (!clip) throw new Error('The clip is not in the list');
+    await user.click(within(clip).getByRole('button', { name: 'Message options' }));
     const menu = await screen.findByRole('menu');
     expect(within(menu).queryByRole('menuitem', { name: 'Edit message' })).toBeNull();
     expect(within(menu).getByRole('menuitem', { name: 'Delete message' })).toBeInTheDocument();

@@ -99,8 +99,10 @@ export function PeoplePicker({
                 <button
                   type="button"
                   aria-pressed={multiple ? selected : undefined}
+                  // Their own choice of who may write to them or add them to a chat (R23).
+                  disabled={!user.canMessage}
                   className={cn(
-                    'hover:bg-muted flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left',
+                    'hover:bg-muted flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left disabled:pointer-events-none disabled:opacity-60',
                     selected && 'bg-accent/60',
                   )}
                   onClick={() => onPick(user)}
@@ -110,6 +112,7 @@ export function PeoplePicker({
                     <span className="block truncate text-sm font-semibold">{user.name}</span>
                     <span className="text-muted-foreground block truncate text-xs">
                       @{user.username}
+                      {user.canMessage ? null : ' · not taking messages'}
                     </span>
                   </span>
                   {selected ? (

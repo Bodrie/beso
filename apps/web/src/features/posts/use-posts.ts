@@ -13,7 +13,11 @@ import { queryKeys } from '@/lib/query-keys';
 
 export const feedQueryOptions = infiniteQueryOptions({
   queryKey: queryKeys.posts.feed,
-  queryFn: ({ pageParam, signal }) => fetchFeed({ cursor: pageParam, signal }),
+  queryFn: ({ pageParam, signal, client }) => {
+    // Reading the top of the feed answers whatever "New posts" was offering (R21).
+    if (!pageParam) client.setQueryData(queryKeys.posts.fresh, false);
+    return fetchFeed({ cursor: pageParam, signal });
+  },
   initialPageParam: NO_CURSOR,
   getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 });

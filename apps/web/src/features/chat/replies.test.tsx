@@ -89,8 +89,8 @@ describe('replies in chat', () => {
     await user.click(
       within(log).getByRole('button', { name: 'Reply to Bob Brown Pizza tonight?' }),
     );
-    const original = log.querySelector(`[data-message-id="${his.id}"] .ring-2`);
-    expect(original).not.toBeNull();
+    // The row of the original carries the mark that rings it for a moment.
+    expect(log.querySelector(`[data-message-id="${his.id}"][data-flashed]`)).not.toBeNull();
 
     act(() =>
       fakeSocket.serverEmit(SOCKET_EVENTS.messageUpdated, {

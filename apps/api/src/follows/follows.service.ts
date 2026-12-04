@@ -1,13 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { CursorQuery, Paginated, UserPublic } from '@beso/shared';
+import {
+  type CursorQuery,
+  KNOWN_FOLLOWERS_SHOWN,
+  type KnownFollowers,
+  type Paginated,
+  type UserPublic,
+} from '@beso/shared';
 import { AssetsService } from '../assets/assets.service.js';
 import { badRequest } from '../common/errors.js';
 import { decodeCursor, keysetAfter, paginateBy } from '../common/pagination.js';
 import { UserFollowedEvent, UserUnfollowedEvent } from '../events/user.events.js';
 import { VisibilityService } from '../moderation/visibility.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { toUserPublic, userPublicSelect } from '../users/users.mapper.js';
+import {
+  toUserPublic,
+  toUserSummary,
+  userPublicSelect,
+  userSummarySelect,
+} from '../users/users.mapper.js';
 import { UsersService } from '../users/users.service.js';
 
 @Injectable()
@@ -52,6 +63,49 @@ export class FollowsService {
         new UserUnfollowedEvent(viewerId, targetId),
       );
     }
+  }
+
+  /**
+   * Takes `followerId` off the viewer's followers (R20), without a block and without a word to
+   * them: to everything else it is an unfollow (the activity and the notification of the follow
+   * go, counts follow). Idempotent; they may follow again.
+   */
+  async removeFollower(viewerId: string, followerId: string): Promise<void> {
+    await this.users.assertExists(followerId);
+    const result = await this.prisma.follow.deleteMany({
+      where: { followerId, followeeId: viewerId },
+    });
+    if (result.count === 1) {
+      await this.events.emitAsync(
+        UserUnfollowedEvent.EVENT,
+        new UserUnfollowedEvent(followerId, viewerId),
+      );
+    }
+  }
+
+  /**
+   * The followers of `userId` whom the viewer follows (R20, "Followed by Bob, Carol and 3 others
+   * you follow"): how many, and the newest few. Nothing for one's own profile or across a block.
+   */
+  async knownFollowers(viewerId: string, userId: string): Promise<KnownFollowers> {
+    await this.users.assertExists(userId);
+    const blocked = await this.visibility.blockedIds(viewerId);
+    if (userId === viewerId || blocked.includes(userId)) return { items: [], total: 0 };
+    const where = {
+      followeeId: userId,
+      followerId: { notIn: [...blocked, viewerId] },
+      follower: { followers: { some: { followerId: viewerId } } },
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.follow.count({ where }),
+      this.prisma.follow.findMany({
+        where,
+        select: { follower: { select: userSummarySelect } },
+        orderBy: [{ createdAt: 'desc' }, { followerId: 'desc' }],
+        take: KNOWN_FOLLOWERS_SHOWN,
+      }),
+    ]);
+    return { items: rows.map((row) => toUserSummary(row.follower, this.assets.base)), total };
   }
 
   /** Users following `userId`, most recent follow first. */

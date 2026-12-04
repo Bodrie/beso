@@ -398,7 +398,8 @@ model PostLike {
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@id([userId, postId])
-  @@index([postId])
+  // Who liked a post, newest first (R19): the keyset of that list.
+  @@index([postId, createdAt(sort: Desc), userId(sort: Desc)])
   @@map("post_likes")
 }
 
@@ -415,7 +416,8 @@ model Repost {
 
   @@unique([userId, postId])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
-  @@index([postId])
+  // Who reposted a post, newest first (R19).
+  @@index([postId, createdAt(sort: Desc), userId(sort: Desc)])
   @@map("reposts")
 }
 
@@ -728,26 +730,30 @@ enum MessageKind {
 
 /// A direct conversation is the single thread between two people; a group has a title and members.
 model Conversation {
-  id            String           @id @default(uuid(7)) @db.Uuid
-  kind          ConversationKind
-  title         String?
-  createdById   String?          @map("created_by_id") @db.Uuid
+  id              String           @id @default(uuid(7)) @db.Uuid
+  kind            ConversationKind
+  title           String?
+  createdById     String?          @map("created_by_id") @db.Uuid
   /// `<smaller user id>:<larger user id>` for direct conversations, so a pair has exactly one.
-  directKey     String?          @unique @map("direct_key")
+  directKey       String?          @unique @map("direct_key")
   /// A group's picture (an upload of kind `group`, ADR 0009 amendment "group pictures"); null
   /// again when the upload leaves with its owner's account.
-  pictureKey    String?          @map("picture_key")
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  pictureKey      String?          @map("picture_key")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Denormalised from the newest message so the list can be ordered without a join.
-  lastMessageAt DateTime?        @map("last_message_at") @db.Timestamptz(3)
+  lastMessageAt   DateTime?        @map("last_message_at") @db.Timestamptz(3)
+  /// The one message kept in view above the thread (R24); null again when it is erased.
+  pinnedMessageId String?          @map("pinned_message_id") @db.Uuid
 
-  createdBy User?                @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  picture   Upload?              @relation(fields: [pictureKey], references: [key], onDelete: SetNull)
-  members   ConversationMember[]
-  messages  Message[]
+  createdBy     User?                @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  picture       Upload?              @relation(fields: [pictureKey], references: [key], onDelete: SetNull)
+  pinnedMessage Message?             @relation("ConversationPin", fields: [pinnedMessageId], references: [id], onDelete: SetNull)
+  members       ConversationMember[]
+  messages      Message[]            @relation("ConversationMessages")
 
   @@index([lastMessageAt, createdAt])
   @@index([pictureKey])
+  @@index([pinnedMessageId])
   @@map("conversations")
 }
 
@@ -759,6 +765,9 @@ model ConversationMember {
   role           ConversationRole @default(member)
   joinedAt       DateTime         @default(now()) @map("joined_at") @db.Timestamptz(3)
   lastReadAt     DateTime?        @map("last_read_at") @db.Timestamptz(3)
+  /// The member silenced this chat (R22): no push, sound or bubble, out of the unread total.
+  /// Theirs alone: no other member is told.
+  muted          Boolean          @default(false)
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -797,7 +806,8 @@ model Message {
   isReply        Boolean     @default(false) @map("is_reply")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation Conversation      @relation("ConversationMessages", fields: [conversationId], references: [id], onDelete: Cascade)
+  pinnedIn     Conversation[]    @relation("ConversationPin")
   sender       User              @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   revisions    MessageRevision[]
   reactions    MessageReaction[]

@@ -9,11 +9,11 @@ async function setFollowing(page: Page, username: string, name: string, followin
   const followingButton = header.getByRole('button', { name: 'Following' });
   const isFollowing = await followingButton.isVisible();
   if (following && !isFollowing) {
-    await header.getByRole('button', { name: 'Follow', exact: true }).click();
+    await header.getByRole('button', { name: /^Follow( back)?$/ }).click();
     await expect(followingButton).toBeVisible();
   } else if (!following && isFollowing) {
     await followingButton.click();
-    await expect(header.getByRole('button', { name: 'Follow', exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: /^Follow( back)?$/ })).toBeVisible();
   }
 }
 
@@ -77,4 +77,82 @@ test('a repost reaches the reposter’s followers and a quote embeds the origina
   await page.getByRole('menuitem', { name: 'Delete post' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('article').filter({ hasText: text })).toHaveCount(0);
+});
+
+test('the counts on a post lead to who liked, reposted and quoted it', async ({
+  page,
+  browser,
+}) => {
+  await openHome(page);
+  const text = `Count me in ${Date.now()}`;
+  await page.getByLabel('New post').fill(text);
+  await page.getByRole('button', { name: 'Post', exact: true }).click();
+  const mine = page.getByRole('article').filter({ hasText: text }).first();
+  await expect(mine).toBeVisible();
+
+  // bob likes it, reposts it and quotes it from alice's profile.
+  const bob = await (await contextAs(browser, 'bob')).newPage();
+  await bob.goto(`/u/${USERS.alice.username}`);
+  const onBobsScreen = bob.getByRole('article').filter({ hasText: text }).first();
+  await onBobsScreen.getByRole('button', { name: 'Like 0' }).click();
+  await expect(onBobsScreen.getByRole('button', { name: 'Like 1' })).toBeVisible();
+  await onBobsScreen.getByRole('button', { name: 'Repost 0' }).click();
+  await bob.getByRole('button', { name: 'Repost', exact: true }).click();
+  await expect(onBobsScreen.getByRole('button', { name: 'Repost 1' })).toBeVisible();
+  const take = `Seconded ${Date.now()}`;
+  await onBobsScreen.getByRole('button', { name: 'Repost 1' }).click();
+  await bob.getByLabel('Add your thoughts (optional)').fill(take);
+  await bob.getByRole('button', { name: 'Quote' }).click();
+  await expect(bob.getByText('Quote posted')).toBeVisible();
+
+  // alice opens her post: the counts say how many and lead to who.
+  await mine.locator('a[href^="/p/"]').first().click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/);
+  const card = page.getByRole('article').filter({ hasText: text }).first();
+  await expect(card.getByRole('link', { name: '2 reposts' })).toBeVisible();
+  await card.getByRole('link', { name: '1 like' }).click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}\/likes$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Likes' })).toBeVisible();
+  const likes = page.getByRole('list', { name: 'People who liked this post' });
+  await expect(likes.getByRole('listitem')).toHaveCount(1);
+  await expect(likes.getByRole('link', { name: USERS.bob.name })).toBeVisible();
+
+  const tabs = page.getByRole('navigation', { name: 'Lists of this post' });
+  await tabs.getByRole('link', { name: 'Reposts' }).click();
+  const reposts = page.getByRole('list', { name: 'People who reposted this post' });
+  await expect(reposts.getByRole('listitem')).toHaveCount(1);
+  await expect(reposts.getByRole('link', { name: USERS.bob.name })).toBeVisible();
+  await tabs.getByRole('link', { name: 'Quotes' }).click();
+  const quotes = page.getByRole('feed', { name: 'Posts that quote this post' });
+  await expect(quotes.getByRole('article')).toHaveCount(1);
+  await expect(quotes.getByRole('article').first()).toContainText(take);
+
+  // The same lists from a card's menu, and the way back to the post.
+  // (bob's quote carries the text too, inside its embed: the card wanted is the one without his.)
+  await page.goto('/');
+  const again = page
+    .getByRole('article')
+    .filter({ hasText: text })
+    .filter({ hasNotText: take })
+    .first();
+  await again.getByRole('button', { name: 'Post options' }).click();
+  await page.getByRole('menuitem', { name: 'Likes and reposts' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Likes' })).toBeVisible();
+  await page.getByRole('link', { name: 'your post' }).click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/);
+
+  // Clean up: bob's quote, then the post with its like and repost.
+  await bob.goto(`/u/${USERS.bob.username}`);
+  const quote = bob.getByRole('article').filter({ hasText: take }).first();
+  await quote.getByRole('button', { name: 'Post options' }).click();
+  await bob.getByRole('menuitem', { name: 'Delete post' }).click();
+  await bob.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(bob.getByRole('article').filter({ hasText: take })).toHaveCount(0);
+  await page.goto('/');
+  const last = page.getByRole('article').filter({ hasText: text }).first();
+  await last.getByRole('button', { name: 'Post options' }).click();
+  await page.getByRole('menuitem', { name: 'Delete post' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('article').filter({ hasText: text })).toHaveCount(0);
+  await bob.context().close();
 });

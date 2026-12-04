@@ -9,6 +9,9 @@ const GettingStartedCard = lazy(async () => ({
   default: (await import('@/features/achievements/getting-started-card')).GettingStartedCard,
 }));
 
+// "New posts" (R21) has nothing to show on the first paint: it loads behind it.
+const FreshPosts = lazy(async () => ({ default: (await import('./fresh-posts')).FreshPosts }));
+
 export function HomePage() {
   usePageTitle('Home');
   const me = useCurrentUser();
@@ -21,6 +24,9 @@ export function HomePage() {
         </Suspense>
       )}
       <PostComposer />
+      <Suspense fallback={null}>
+        <FreshPosts />
+      </Suspense>
       <Feed />
     </div>
   );

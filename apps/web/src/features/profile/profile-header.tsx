@@ -1,8 +1,9 @@
 import type { UserPublic } from '@beso/shared';
 import dayjs from 'dayjs';
-import { CalendarIcon, LinkIcon, MapPinIcon, MessageCircleIcon } from 'lucide-react';
+import { CalendarIcon, Link2Icon, LinkIcon, MapPinIcon, MessageCircleIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { toast } from 'sonner';
 import { Lightbox } from '@/components/lightbox';
 import { UserAvatar } from '@/components/user-avatar';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +16,7 @@ import { displayUrl } from '@/lib/format';
 import { EditProfileDialog } from './edit-profile-dialog';
 import { InviteButton } from '@/features/invites/invite-button';
 import { BadgeStrip } from '@/features/achievements/badge-strip';
+import { KnownFollowers } from './known-followers';
 
 export function ProfileHeader({ user }: { user: UserPublic }) {
   const me = useCurrentUser();
@@ -25,6 +27,14 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
   const [viewing, setViewing] = useState<'avatar' | 'cover' | null>(null);
   const viewed = viewing === 'avatar' ? user.avatarUrl : viewing === 'cover' ? user.coverUrl : null;
   const zoomable = 'cursor-zoom-in focus-visible:outline-ring focus-visible:outline-3';
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/u/${user.username}`);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy the link');
+    }
+  };
   // Beside the avatar there is room for the buttons only on a wide card (`@md`, the card's own
   // width): on a phone they are a row of their own under the name and share its width, and the
   // row wraps before anything is cut off.
@@ -45,11 +55,14 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
     </Button>
   ) : acrossBlock ? null : (
     <>
-      <Button asChild variant="outline" className={action}>
-        <Link to={`/messages/with/${user.username}`}>
-          <MessageCircleIcon /> Message
-        </Link>
-      </Button>
+      {/* Their own choice of who may write to them (R23); a chat already under way is in Messages. */}
+      {user.canMessage ? (
+        <Button asChild variant="outline" className={action}>
+          <Link to={`/messages/with/${user.username}`}>
+            <MessageCircleIcon /> Message
+          </Link>
+        </Button>
+      ) : null}
       <FollowButton user={user} className={action} />
       <ProfileActions user={user} />
     </>
@@ -97,6 +110,16 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
             </h1>
             <p className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               @{user.username}
+              {/* The profile's address (R20), one's own included: by the handle it costs the
+                  row of buttons nothing on a phone. 24 px to press, none of it in the layout. */}
+              <button
+                type="button"
+                aria-label="Copy link to profile"
+                className="hover:text-foreground focus-visible:outline-ring -m-1 rounded-sm p-1 focus-visible:outline-2"
+                onClick={() => void copyLink()}
+              >
+                <Link2Icon className="size-4" aria-hidden="true" />
+              </button>
               {user.followsMe ? <Badge variant="secondary">Follows you</Badge> : null}
               {user.muted ? <Badge variant="outline">Muted</Badge> : null}
             </p>
@@ -176,6 +199,7 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
                 </dd>
               </div>
             </dl>
+            {isMe ? null : <KnownFollowers userId={user.id} />}
             <BadgeStrip userId={user.id} featured={user.featuredBadges} />
           </>
         )}

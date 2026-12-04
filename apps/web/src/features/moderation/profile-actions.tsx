@@ -1,5 +1,12 @@
 import type { UserPublic } from '@beso/shared';
-import { BanIcon, FlagIcon, MoreHorizontalIcon, VolumeOffIcon, VolumeXIcon } from 'lucide-react';
+import {
+  BanIcon,
+  FlagIcon,
+  MoreHorizontalIcon,
+  UserMinusIcon,
+  VolumeOffIcon,
+  VolumeXIcon,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -19,17 +26,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useRemoveFollower } from '@/features/users/use-remove-follower';
 import { ReportDialog } from './report-dialog';
 import { useBlock, useMute, useUnmute } from './use-moderation';
 
-/** Mute, block and report, on someone else's profile (ADR 0016). */
+/**
+ * Mute, block and report, on someone else's profile (ADR 0016), and taking them off one's own
+ * followers without a block (R20).
+ */
 export function ProfileActions({ user }: { user: UserPublic }) {
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [reporting, setReporting] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const block = useBlock();
   const mute = useMute();
   const unmute = useUnmute();
+  const removeFollower = useRemoveFollower();
   const focusTrigger = () => triggerRef.current?.focus();
 
   return (
@@ -41,6 +54,11 @@ export function ProfileActions({ user }: { user: UserPublic }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {user.followsMe ? (
+            <DropdownMenuItem onSelect={() => setConfirmRemove(true)}>
+              <UserMinusIcon /> Remove this follower
+            </DropdownMenuItem>
+          ) : null}
           {user.muted ? (
             <DropdownMenuItem onSelect={() => unmute.mutate(user)}>
               <VolumeXIcon /> Unmute @{user.username}
@@ -82,6 +100,28 @@ export function ProfileActions({ user }: { user: UserPublic }) {
               onClick={() => block.mutate(user)}
             >
               Block
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusTrigger();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove @{user.username} from your followers?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your posts leave their feed. They are not told, and they can follow you again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => removeFollower.mutate(user)}>
+              Remove
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

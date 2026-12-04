@@ -93,6 +93,13 @@ export const routes: RouteObject[] = [
                 }),
               },
               {
+                // `:list` is likes, reposts or quotes (R19); anything else is the not-found page.
+                path: 'p/:postId/:list',
+                lazy: async () => ({
+                  Component: (await import('@/features/posts/post-people-page')).PostPeoplePage,
+                }),
+              },
+              {
                 path: 'explore',
                 lazy: async () => ({
                   Component: (await import('@/features/explore/explore-page')).ExplorePage,

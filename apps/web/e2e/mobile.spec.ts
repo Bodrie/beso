@@ -85,7 +85,7 @@ test.describe('on a phone', () => {
 
     await page.goto(`/u/${USERS.bob.username}`);
     await expect(card.getByRole('button', { name: 'Profile options' })).toBeVisible();
-    await expectInside(['Message', /^Follow(ing)?$/, 'Profile options']);
+    await expectInside(['Message', /^Follow(ing| back)?$/, 'Profile options']);
 
     await page.goto(`/u/${USERS.alice.username}`);
     await expect(card.getByRole('button', { name: 'Invite friends' })).toBeVisible();
@@ -95,15 +95,22 @@ test.describe('on a phone', () => {
   test('"Follows you" sits under the follow button and its row is as tall as the others', async ({
     page,
   }) => {
-    // Beside the name the note left a phone three letters of the name.
+    // Beside the name the note left a phone three letters of the name. The note is for a mutual
+    // follow (until then the button says "Follow back", R20), so alice follows a follower back.
     await page.goto('/users');
     const rows = page.getByRole('list', { name: 'People' }).getByRole('listitem');
-    const follower = rows.filter({ hasText: 'Follows you' }).first();
-    await expect(follower).toBeVisible();
+    const offer = rows.filter({ has: page.getByRole('button', { name: 'Follow back' }) }).first();
+    await expect(offer).toBeVisible();
+    const name = (await offer.getByRole('link').first().textContent()) ?? '';
+    const follower = rows.filter({ has: page.getByRole('link', { name, exact: true }) });
+    await expect(follower.getByText('Follows you')).toHaveCount(0);
+    await follower.getByRole('button', { name: 'Follow back' }).click();
+    await expect(follower.getByText('Follows you')).toBeVisible();
+
     const [row, other, button, note] = await Promise.all([
       follower.boundingBox(),
       rows.filter({ hasNotText: 'Follows you' }).first().boundingBox(),
-      follower.getByRole('button', { name: /^Follow(ing)?$/ }).boundingBox(),
+      follower.getByRole('button', { name: 'Following' }).boundingBox(),
       follower.getByText('Follows you').boundingBox(),
     ]);
     if (!row || !other || !button || !note) throw new Error('A row of the list has no box');
@@ -111,6 +118,10 @@ test.describe('on a phone', () => {
     expect(note.y).toBeGreaterThanOrEqual(button.y + button.height);
     expect(note.x).toBeGreaterThanOrEqual(button.x);
     expect(note.x + note.width).toBeLessThanOrEqual(button.x + button.width);
+
+    // As it was: the follow taken back, the offer in its place.
+    await follower.getByRole('button', { name: 'Following' }).click();
+    await expect(follower.getByRole('button', { name: 'Follow back' })).toBeVisible();
   });
 
   test('a new message shows a bubble row at the top and opens as a full-width panel', async ({

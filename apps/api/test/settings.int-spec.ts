@@ -30,6 +30,9 @@ describe('PATCH /users/me/settings', () => {
       showAchievements: true,
       showRing: true,
       hideGettingStarted: false,
+      messagesFrom: 'everyone',
+      showOnline: true,
+      showSeen: true,
       timeZone: null,
     });
 
@@ -47,6 +50,9 @@ describe('PATCH /users/me/settings', () => {
       showAchievements: true,
       showRing: true,
       hideGettingStarted: false,
+      messagesFrom: 'everyone',
+      showOnline: true,
+      showSeen: true,
       timeZone: null,
     });
 
@@ -66,6 +72,9 @@ describe('PATCH /users/me/settings', () => {
       showAchievements: true,
       showRing: true,
       hideGettingStarted: false,
+      messagesFrom: 'everyone',
+      showOnline: true,
+      showSeen: true,
       timeZone: null,
     });
   });
@@ -76,6 +85,11 @@ describe('PATCH /users/me/settings', () => {
       .send({ chatBubbles: 'no' })
       .expect(400);
     expect(apiErrorSchema.parse(wrong.body).fields).toHaveProperty('chatBubbles');
+    const who = await agent
+      .patch('/api/v1/users/me/settings')
+      .send({ messagesFrom: 'friends' })
+      .expect(400);
+    expect(apiErrorSchema.parse(who.body).fields).toHaveProperty('messagesFrom');
     const unknown = authResponseSchema.parse(
       (await agent.patch('/api/v1/users/me/settings').send({ theme: 'dark' }).expect(200)).body,
     );

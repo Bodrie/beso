@@ -130,7 +130,7 @@ describe('chat pictures', () => {
     expect(screen.queryByRole('button', { name: 'Love' })).toBeNull();
   });
 
-  it('a held picture of my own offers the download next to edit and delete', async () => {
+  it('a held picture of my own offers the download next to pin, edit and delete', async () => {
     signedInAs(alice);
     const withBob = seedPictures();
     renderApp(`/messages/${withBob.id}`);
@@ -142,9 +142,9 @@ describe('chat pictures', () => {
     expect(
       within(picker)
         .getAllByRole('button')
-        .slice(-3)
+        .slice(-4)
         .map((button) => button.textContent),
-    ).toEqual(['Download picture', 'Edit message', 'Delete message']);
+    ).toEqual(['Download picture', 'Pin message', 'Edit message', 'Delete message']);
     fireEvent.pointerUp(open);
   });
 

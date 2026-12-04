@@ -45,6 +45,7 @@ function conversation(
     lastMessage: null,
     unreadCount: 0,
     muted: false,
+    pinnedMessageId: null,
   };
 }
 
@@ -122,6 +123,8 @@ describe('systemLineText / messagePreview', () => {
     expect(systemLineText(line('group_created', [], 'Trip'), group, bob.id)).toBe(
       'Alice Anderson created the group',
     );
+    expect(systemLineText(line('pinned'), group, bob.id)).toBe('Alice Anderson pinned a message');
+    expect(systemLineText(line('unpinned'), group, alice.id)).toBe('You unpinned a message');
     expect(systemLineText(line('admin_added', [{ id: bob.id, name: 'B' }]), group, bob.id)).toBe(
       'Alice Anderson made you an admin',
     );

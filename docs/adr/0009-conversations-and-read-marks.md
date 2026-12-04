@@ -274,6 +274,31 @@ Three account preferences (`users.settings`, Settings → Privacy), all the memb
 Both of the last two are mutual on purpose: hiding one's own while reading everyone else's is
 the asymmetry that makes such a switch feel unfair in a small community.
 
+## Amendment 2026-12-04: a pinned message, search inside a chat (R24)
+
+- **One pin per chat.** `conversations.pinned_message_id` (SET NULL) names the message kept in
+  view above the thread; the conversation answers `pinnedMessageId`, nothing more, and the
+  thread shows the message from its own loaded copy or fetches it alone
+  (`GET /conversations/:id/messages/:messageId`). Either side of a direct chat pins and unpins;
+  in a group the admins do. `PUT /conversations/:id/messages/:messageId/pin` and
+  `DELETE /conversations/:id/pin` answer the conversation and write a system line (`pinned`,
+  `unpinned`); a member's message that is still there, another pin replaces it, the same pin
+  again is a no-op. A message taken back loses its pin without a line. Several pins and a list
+  of them were the alternative: one is what a small chat needs (the address, the date), and
+  the column can become a table without changing what a thread reads.
+- **Search** is `GET /conversations/:id/messages/search?q=`: members' messages that are still
+  there and whose text contains the words (escaped `ILIKE`, from two letters), newest first,
+  paged. No index: it runs inside one conversation's messages, which the thread's own index
+  already narrows down.
+- **Going to a message that is not loaded.** A thread is one list from the newest message
+  back, and a jump must not tear a hole into it. `GET /conversations/:id/messages?through=<id>`
+  answers everything from the cursor back to that message, itself included, in one response
+  (at most `MESSAGES_THROUGH_MAX`, refused beyond that rather than cut short), with that
+  message as the next cursor; the web appends it as one more page. The pin, a search result
+  and a reply's quote all go through it, so "that message is further up: scroll to load it" is
+  gone. A window around the message (the other design) would have needed a second kind of
+  cache for a thread and a way to stitch the two together.
+
 ## Consequences
 
 - The web client addresses threads by conversation id (`/messages/:conversationId`); `/messages/with/:username` resolves a person to their direct thread and redirects. Member lists, per-member read receipts and multi-person typing all derive from the conversation's `members`; a group's avatar is its own picture when an admin set one (amendment 2026-10-31), a tile otherwise.

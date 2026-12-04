@@ -1,8 +1,12 @@
 import {
   type Conversation,
   type ConversationList,
+  type Message,
+  type MessageList,
   conversationListSchema,
   conversationSchema,
+  messageListSchema,
+  messageSchema,
 } from '@beso/shared';
 import { api } from './client';
 import { type PageOptions, queryString } from './query';
@@ -24,3 +28,44 @@ export const setConversationMuted = (id: string, muted: boolean): Promise<Conver
   muted
     ? api.put(`/conversations/${id}/mute`, undefined, { schema: conversationSchema })
     : api.delete(`/conversations/${id}/mute`, { schema: conversationSchema });
+
+/** Keeps a message in view above the thread, or takes the pin off (R24); the answer is the chat. */
+export const pinMessage = (id: string, messageId: string): Promise<Conversation> =>
+  api.put(`/conversations/${id}/messages/${messageId}/pin`, undefined, {
+    schema: conversationSchema,
+  });
+
+export const unpinMessage = (id: string): Promise<Conversation> =>
+  api.delete(`/conversations/${id}/pin`, { schema: conversationSchema });
+
+/** One message by its id: the pinned one, when the thread has not loaded that far. */
+export const fetchMessage = (
+  id: string,
+  messageId: string,
+  signal?: AbortSignal,
+): Promise<Message> =>
+  api.get(`/conversations/${id}/messages/${messageId}`, messageSchema, { signal });
+
+/** The messages of one chat whose text contains the words, newest first. */
+export const searchMessages = (
+  id: string,
+  q: string,
+  { cursor, signal }: PageOptions = {},
+): Promise<MessageList> =>
+  api.get(`/conversations/${id}/messages/search${queryString({ q, cursor })}`, messageListSchema, {
+    signal,
+  });
+
+/**
+ * Everything from `cursor` (where the loaded thread ends) back to that message, itself
+ * included, in one answer: the page a thread appends to jump to a message it has not loaded.
+ */
+export const fetchMessagesThrough = (
+  id: string,
+  messageId: string,
+  cursor: string | undefined,
+): Promise<MessageList> =>
+  api.get(
+    `/conversations/${id}/messages${queryString({ cursor, through: messageId })}`,
+    messageListSchema,
+  );

@@ -8,6 +8,7 @@ import {
   type CursorQuery,
   type EditMessageData,
   GROUP_MAX_MEMBERS,
+  MESSAGES_THROUGH_MAX,
   type MarkReadResult,
   type Message,
   type Paginated,
@@ -57,7 +58,11 @@ import {
   toConversation,
   toMessage,
 } from './conversations.mapper.js';
-import type { ConversationListQuery } from './conversations.dto.js';
+import type {
+  ConversationListQuery,
+  MessageSearchQuery,
+  ThreadQuery,
+} from './conversations.dto.js';
 import { promoteIfNoAdminSql } from './roles.js';
 
 type UnreadRow = { conversation_id: string; unread: number };
@@ -233,9 +238,10 @@ export class ConversationsService {
   }
 
   /** Messages in the conversation, newest first (deleted ones and system lines included). */
-  async history(meId: string, id: string, query: CursorQuery): Promise<Paginated<Message>> {
+  async history(meId: string, id: string, query: ThreadQuery): Promise<Paginated<Message>> {
     await this.rowForMember(meId, id);
     const cursor = decodeCursor(query.cursor);
+    if (query.through !== undefined) return this.historyThrough(id, query.cursor, query.through);
     const rows = await this.prisma.message.findMany({
       where: {
         AND: [
@@ -248,6 +254,132 @@ export class ConversationsService {
       take: query.limit + 1,
     });
     return paginate(rows, query.limit, this.toMessage);
+  }
+
+  /**
+   * Everything after the cursor back to `messageId`, itself included, in one answer (R24): what
+   * a thread needs to jump to a pinned or found message it has not loaded. The next cursor is
+   * that message, so the thread goes on from there. Refused past `MESSAGES_THROUGH_MAX`.
+   */
+  private async historyThrough(
+    id: string,
+    from: string | undefined,
+    messageId: string,
+  ): Promise<Paginated<Message>> {
+    const cursor = decodeCursor(from);
+    const target = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId: id },
+      select: { id: true, createdAt: true },
+    });
+    if (!target) throw notFound('Message not found');
+    const rows = await this.prisma.message.findMany({
+      where: {
+        AND: [
+          { conversationId: id },
+          cursor ? keysetAfter(cursor, (before) => ({ id: { lt: before } })) : {},
+          {
+            OR: [
+              { createdAt: { gt: target.createdAt } },
+              { createdAt: target.createdAt, id: { gte: target.id } },
+            ],
+          },
+        ],
+      },
+      select: messageSelect,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MESSAGES_THROUGH_MAX + 1,
+    });
+    if (rows.length > MESSAGES_THROUGH_MAX) throw badRequest('That message is too far back');
+    // Nothing between the cursor and it: it is on a page the caller already has, and their
+    // place in the thread stays where it was.
+    if (rows.length === 0) return { items: [], nextCursor: from ?? null };
+    return { items: rows.map(this.toMessage), nextCursor: encodeCursor(target) };
+  }
+
+  /** One message of a conversation the caller is in (R24: the pinned one, when not loaded). */
+  async message(meId: string, id: string, messageId: string): Promise<Message> {
+    await this.rowForMember(meId, id);
+    const row = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId: id },
+      select: messageSelect,
+    });
+    if (!row) throw notFound('Message not found');
+    return this.toMessage(row);
+  }
+
+  /**
+   * The conversation's messages whose text contains the words, newest first (R24). Members'
+   * messages only: system lines have no text and a deleted message has lost its own.
+   */
+  async searchMessages(
+    meId: string,
+    id: string,
+    query: MessageSearchQuery,
+  ): Promise<Paginated<Message>> {
+    await this.rowForMember(meId, id);
+    const cursor = decodeCursor(query.cursor);
+    const rows = await this.prisma.message.findMany({
+      where: {
+        AND: [
+          {
+            conversationId: id,
+            kind: 'user',
+            deletedAt: null,
+            content: { contains: escapeLike(query.q), mode: 'insensitive' },
+          },
+          cursor ? keysetAfter(cursor, (before) => ({ id: { lt: before } })) : {},
+        ],
+      },
+      select: messageSelect,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+    return paginate(rows, query.limit, this.toMessage);
+  }
+
+  /**
+   * Keeps one message in view above the thread (R24): any member of a direct chat, an admin of
+   * a group. A member's message that is still there; another pin takes its place; pinning the
+   * pinned one again changes nothing. A line in the thread says who did it.
+   */
+  async pin(meId: string, id: string, messageId: string): Promise<Conversation> {
+    const row = await this.rowForPinning(meId, id);
+    await this.userMessage(id, messageId);
+    if (row.pinnedMessageId === messageId) return this.withUnreadOne(row, meId);
+    const line = await this.prisma.$transaction(async (tx) => {
+      await tx.conversation.update({ where: { id }, data: { pinnedMessageId: messageId } });
+      return this.writeSystemLine(tx, id, meId, {
+        type: 'pinned',
+        actor: this.personOf(row, meId),
+        users: [],
+        title: null,
+      });
+    });
+    return this.announceChange(meId, id, line);
+  }
+
+  /** Takes the pin off, whichever message it was on; nothing to do when there is none. */
+  async unpin(meId: string, id: string): Promise<Conversation> {
+    const row = await this.rowForPinning(meId, id);
+    if (row.pinnedMessageId === null) return this.withUnreadOne(row, meId);
+    const line = await this.prisma.$transaction(async (tx) => {
+      await tx.conversation.update({ where: { id }, data: { pinnedMessageId: null } });
+      return this.writeSystemLine(tx, id, meId, {
+        type: 'unpinned',
+        actor: this.personOf(row, meId),
+        users: [],
+        title: null,
+      });
+    });
+    return this.announceChange(meId, id, line);
+  }
+
+  private async rowForPinning(meId: string, id: string): Promise<ConversationRow> {
+    const row = await this.rowForMember(meId, id);
+    if (row.kind === 'group' && !isAdminOf(row, meId)) {
+      throw forbidden('Only group admins can pin a message');
+    }
+    return row;
   }
 
   async send(meId: string, id: string, input: SendMessageData): Promise<Message> {
@@ -371,6 +503,15 @@ export class ConversationsService {
       MessageDeletedEvent.EVENT,
       new MessageDeletedEvent(message, memberIdsOf(row)),
     );
+    // A message that was taken back is not kept in view (R24): the pin goes with it, quietly,
+    // and the members' threads take the conversation again.
+    if (row.pinnedMessageId === messageId) {
+      await this.prisma.conversation.update({ where: { id }, data: { pinnedMessageId: null } });
+      await this.events.emitAsync(
+        ConversationUpdatedEvent.EVENT,
+        new ConversationUpdatedEvent(id, memberIdsOf(row)),
+      );
+    }
     return message;
   }
 

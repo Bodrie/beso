@@ -460,6 +460,55 @@ test.describe('chat', () => {
     await context.close();
   });
 
+  test('a pinned message stays in view for both sides, and the chat can be searched', async ({
+    page,
+    browser,
+  }) => {
+    const bob = await (await contextAs(browser, 'bob')).newPage();
+    await openHome(page);
+    await page.goto('/messages/with/bob');
+    await bob.goto('/messages/with/alice');
+    const aliceLog = page.getByRole('log', { name: 'Conversation with Bob Brown' });
+    const bobLog = bob.getByRole('log', { name: 'Conversation with Alice Anderson' });
+    await expect(aliceLog).toBeVisible();
+    await expect(bobLog).toBeVisible();
+
+    const word = `quince${Date.now()}`;
+    const text = `The code for the door is ${word}`;
+    await bob.getByRole('textbox', { name: 'Message Alice Anderson' }).fill(text);
+    await bob.keyboard.press('Enter');
+    const hers = aliceLog.getByRole('listitem').filter({ hasText: text });
+    await expect(hers).toBeVisible();
+
+    // Alice pins bob's message: the bar is there for both, and the thread says who did it.
+    await hers.hover();
+    await hers.getByRole('button', { name: 'Message options' }).click();
+    await page.getByRole('menuitem', { name: 'Pin message' }).click();
+    const alicesBar = page.getByRole('button', { name: /^Pinned message\./ });
+    await expect(alicesBar).toContainText(text);
+    const bobsBar = bob.getByRole('button', { name: /^Pinned message\./ });
+    await expect(bobsBar).toContainText(text);
+    await expect(bobLog.getByText('Alice Anderson pinned a message')).toBeVisible();
+
+    // The search finds it by a word and takes the thread there.
+    await page.getByRole('button', { name: 'Search this chat' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search this chat' });
+    await dialog.getByRole('searchbox', { name: 'Search this chat' }).fill(word.toUpperCase());
+    const hit = dialog.getByRole('list', { name: 'Messages found' }).getByRole('button');
+    await expect(hit).toHaveCount(1);
+    await expect(hit).toContainText(text);
+    await hit.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(hers).toBeInViewport();
+
+    // Bob takes the pin off from the bar: gone for both.
+    await bob.getByRole('button', { name: 'Unpin message' }).click();
+    await expect(bobsBar).toHaveCount(0);
+    await expect(alicesBar).toHaveCount(0);
+    await expect(aliceLog.getByText('Bob Brown unpinned a message')).toBeVisible();
+    await bob.context().close();
+  });
+
   test('a post sent from the feed reaches the chat as a card, and leaves a frame once deleted', async ({
     page,
     browser,

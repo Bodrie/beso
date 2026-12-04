@@ -76,6 +76,7 @@ export function conversationFor(viewerId: string, row: MockConversation): Conver
     lastMessage: messages[0] ?? null,
     unreadCount,
     muted: viewerId === mockDb.user?.id && mockDb.mutedConversations.has(row.id),
+    pinnedMessageId: row.pinnedMessageId ?? null,
   };
 }
 
@@ -363,11 +364,82 @@ export const conversationHandlers = [
     return HttpResponse.json(message);
   }),
 
+  /** `through` answers everything after the cursor back to that message, as the API does (R24). */
   http.get(`${API}/conversations/:id/messages`, ({ request, params }) => {
     if (!mockDb.user) return unauthorized();
     const row = memberRow(mockDb.user.id, param(params.id));
     if (!row) return notFound();
-    return HttpResponse.json(paginate(messagesOf(row.id), new URL(request.url)));
+    const url = new URL(request.url);
+    const through = url.searchParams.get('through');
+    if (!through) return HttpResponse.json(paginate(messagesOf(row.id), url));
+    const all = messagesOf(row.id);
+    const target = all.findIndex((message) => message.id === through);
+    if (target === -1) return apiError(404, 'NOT_FOUND', 'Message not found');
+    const cursor = url.searchParams.get('cursor');
+    const start = cursor ? all.findIndex((message) => message.id === cursor) + 1 : 0;
+    return HttpResponse.json({ items: all.slice(start, target + 1), nextCursor: through });
+  }),
+
+  /** Members' messages whose text contains the words, newest first (R24). */
+  http.get(`${API}/conversations/:id/messages/search`, ({ request, params }) => {
+    if (!mockDb.user) return unauthorized();
+    const row = memberRow(mockDb.user.id, param(params.id));
+    if (!row) return notFound();
+    const url = new URL(request.url);
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+    const found = messagesOf(row.id).filter(
+      (message) =>
+        message.kind === 'user' &&
+        message.deletedAt === null &&
+        message.content.toLowerCase().includes(q),
+    );
+    return HttpResponse.json(paginate(found, url));
+  }),
+
+  http.get(`${API}/conversations/:id/messages/:messageId`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const row = memberRow(mockDb.user.id, param(params.id));
+    const message = row && messagesOf(row.id).find((item) => item.id === param(params.messageId));
+    return message ? HttpResponse.json(message) : notFound();
+  }),
+
+  /** A group's admins, either side of a direct chat; a line in the thread says who (R24). */
+  http.put(`${API}/conversations/:id/messages/:messageId/pin`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const me = mockDb.user.id;
+    const row = memberRow(me, param(params.id));
+    if (!row) return notFound();
+    if (row.kind === 'group' && !isAdmin(row, me)) {
+      return apiError(403, 'FORBIDDEN', 'Only group admins can pin a message');
+    }
+    if (!messagesOf(row.id).some((message) => message.id === param(params.messageId))) {
+      return apiError(404, 'NOT_FOUND', 'Message not found');
+    }
+    if (row.pinnedMessageId !== param(params.messageId)) {
+      row.pinnedMessageId = param(params.messageId);
+      storeSystemLine(row.id, me, { type: 'pinned', actor: personOf(me), users: [], title: null });
+    }
+    return HttpResponse.json(conversationFor(me, row));
+  }),
+
+  http.delete(`${API}/conversations/:id/pin`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const me = mockDb.user.id;
+    const row = memberRow(me, param(params.id));
+    if (!row) return notFound();
+    if (row.kind === 'group' && !isAdmin(row, me)) {
+      return apiError(403, 'FORBIDDEN', 'Only group admins can pin a message');
+    }
+    if (row.pinnedMessageId) {
+      row.pinnedMessageId = null;
+      storeSystemLine(row.id, me, {
+        type: 'unpinned',
+        actor: personOf(me),
+        users: [],
+        title: null,
+      });
+    }
+    return HttpResponse.json(conversationFor(me, row));
   }),
 
   http.post(`${API}/conversations/:id/messages`, async ({ request, params }) => {

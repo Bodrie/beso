@@ -121,6 +121,7 @@ export const conversationSelect = {
   createdById: true,
   createdAt: true,
   lastMessageAt: true,
+  pinnedMessageId: true,
   members: {
     select: {
       role: true,
@@ -197,6 +198,7 @@ export function toConversation(
     lastMessage: latest ? toMessage(latest, assetsBase) : null,
     unreadCount,
     muted: row.members.some((member) => member.user.id === viewerId && member.muted),
+    pinnedMessageId: row.pinnedMessageId,
   };
 }
 

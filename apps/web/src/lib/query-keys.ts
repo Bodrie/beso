@@ -118,5 +118,10 @@ export const queryKeys = {
     /** Prefix of every loaded thread. */
     threads: ['conversations', 'messages'] as const,
     messages: (id: string) => ['conversations', 'messages', id] as const,
+    /** One message fetched alone (R24: a pinned message the thread has not loaded). */
+    message: (id: string, messageId: string) =>
+      ['conversations', 'message', id, messageId] as const,
+    /** What a search inside one chat found (R24). */
+    messageSearch: (id: string, q: string) => ['conversations', 'message-search', id, q] as const,
   },
 };

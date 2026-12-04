@@ -1028,11 +1028,13 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   showing "Seen". The last two are mutual: who hides theirs does not see the others'. The
   profile learns whether the viewer may write (`canMessage`). The same rule closed the gap that
   let a blocked member pull the blocker into a group. Budget 261 → 262 kB.
-- **R24 Chat: pin a message, search inside a chat · M–L.** One pinned message per chat
-  (`conversations.pinned_message_id`, SET NULL; any member of a direct chat, admins of a group; a
-  system line), shown as a bar under the header that leads to it. `GET
-  /conversations/:id/messages/search?q=` and a results panel; the hard part is opening the thread
-  around an old message, which the newest-first cache does not do today.
+- **R24 Chat: pin a message, search inside a chat · M–L · ✅ 2026-12-04** (ADR 0009
+  amendment). One pinned message per chat (`conversations.pinned_message_id`, SET NULL; any
+  member of a direct chat, admins of a group; a system line), shown as a bar under the header
+  that leads to it. `GET /conversations/:id/messages/search?q=` and a search dialog. The hard
+  part, opening the thread at an old message, became `?through=<id>`: one answer with
+  everything from the loaded end back to the message, appended as a page, so the newest-first
+  cache stays one list. Replies' quotes use it too.
 - **R25 Notifications grouped, with a switch per kind · M.** Rows about the same post or comment
   of the same kind read as one ("Bob, Carol and 3 others liked your post"), grouped where the
   list is read so the unread count and "mark read" keep working per row. A switch per kind in

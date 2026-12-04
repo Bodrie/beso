@@ -119,6 +119,10 @@ export function systemLineText(line: SystemLine, conversation: Conversation, meI
       return `${actor} changed the group picture`;
     case 'picture_removed':
       return `${actor} removed the group picture`;
+    case 'pinned':
+      return `${actor} pinned a message`;
+    case 'unpinned':
+      return `${actor} unpinned a message`;
     default:
       return '';
   }

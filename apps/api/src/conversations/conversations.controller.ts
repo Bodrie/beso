@@ -33,6 +33,7 @@ import {
   MemberParamsDto,
   MessageParamsDto,
   MessageReactionDto,
+  MessageSearchQueryDto,
   MessagesQueryDto,
   RenameGroupDto,
   SendMessageDto,
@@ -128,6 +129,37 @@ export class ConversationsController {
     @Query() query: MessagesQueryDto,
   ): Promise<Paginated<Message>> {
     return this.conversations.history(user.id, params.id, query);
+  }
+
+  /** The messages whose text contains the words, newest first (R24). Before `:messageId`. */
+  @Get(':id/messages/search')
+  @ZodResponse({ status: 200, type: MessageListDto })
+  searchMessages(
+    @CurrentUser() user: AuthUser,
+    @Param() params: IdParamDto,
+    @Query() query: MessageSearchQueryDto,
+  ): Promise<Paginated<Message>> {
+    return this.conversations.searchMessages(user.id, params.id, query);
+  }
+
+  /** One message, for a thread that shows it without having loaded that far (the pinned one). */
+  @Get(':id/messages/:messageId')
+  @ZodResponse({ status: 200, type: MessageDto })
+  message(@CurrentUser() user: AuthUser, @Param() params: MessageParamsDto): Promise<Message> {
+    return this.conversations.message(user.id, params.id, params.messageId);
+  }
+
+  /** Keeps the message in view above the thread (R24); a group's admins, either side of a direct chat. */
+  @Put(':id/messages/:messageId/pin')
+  @ZodResponse({ status: 200, type: ConversationDto })
+  pin(@CurrentUser() user: AuthUser, @Param() params: MessageParamsDto): Promise<Conversation> {
+    return this.conversations.pin(user.id, params.id, params.messageId);
+  }
+
+  @Delete(':id/pin')
+  @ZodResponse({ status: 200, type: ConversationDto })
+  unpin(@CurrentUser() user: AuthUser, @Param() params: IdParamDto): Promise<Conversation> {
+    return this.conversations.unpin(user.id, params.id);
   }
 
   /** HTTP fallback for sending; delivery to open sockets happens through the gateway either way. */

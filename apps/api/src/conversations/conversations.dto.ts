@@ -1,5 +1,7 @@
 import {
   CONVERSATION_SEARCH_MAX_LENGTH,
+  MESSAGE_SEARCH_MAX_LENGTH,
+  MESSAGE_SEARCH_MIN_LENGTH,
   addMembersSchema,
   conversationsQuerySchema,
   createGroupSchema,
@@ -18,7 +20,19 @@ import { z } from 'zod';
 export class SendMessageDto extends createZodDto(sendMessageSchema) {}
 export class EditMessageDto extends createZodDto(editMessageSchema) {}
 export class MessageReactionDto extends createZodDto(messageReactionInputSchema) {}
-export class MessagesQueryDto extends createZodDto(messagesQuerySchema) {}
+/**
+ * `through` (R24) asks for everything from the cursor back to that message in one answer, for a
+ * thread that jumps to a pinned or found message it has not loaded; `limit` does not apply.
+ */
+const threadQuerySchema = messagesQuerySchema.extend({ through: uuidSchema.optional() });
+export type ThreadQuery = z.infer<typeof threadQuerySchema>;
+export class MessagesQueryDto extends createZodDto(threadQuerySchema) {}
+
+const messageSearchQuerySchema = messagesQuerySchema.extend({
+  q: z.string().trim().min(MESSAGE_SEARCH_MIN_LENGTH).max(MESSAGE_SEARCH_MAX_LENGTH),
+});
+export type MessageSearchQuery = z.infer<typeof messageSearchQuerySchema>;
+export class MessageSearchQueryDto extends createZodDto(messageSearchQuerySchema) {}
 /** `q` narrows the list to chats whose title or other members match (R22). */
 const conversationListQuerySchema = conversationsQuerySchema.extend({
   q: z.string().trim().max(CONVERSATION_SEARCH_MAX_LENGTH).optional(),

@@ -27,6 +27,8 @@ export type MockConversation = {
   pictureUrl: string | null;
   createdById: string | null;
   createdAt: string;
+  /** The message pinned above the thread (R24); absent means none. */
+  pinnedMessageId?: string | null;
   members: {
     userId: string;
     role: ConversationRole;

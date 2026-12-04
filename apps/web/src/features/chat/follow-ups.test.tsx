@@ -21,6 +21,13 @@ const push = (message: ReturnType<typeof makeMessage>) => {
   return message;
 };
 
+/** The options button of the message that reads `text` (every settled message has one). */
+const optionsOf = (log: HTMLElement, text: string): HTMLElement => {
+  const item = within(log).getByText(text).closest('li');
+  if (!item) throw new Error(`No message reads ${text}`);
+  return within(item).getByRole('button', { name: 'Message options' });
+};
+
 describe('chat follow-ups', () => {
   it('lets me take a message back and shows the other side doing the same', async () => {
     signedInAs(alice);
@@ -35,16 +42,21 @@ describe('chat follow-ups', () => {
     const log = await screen.findByRole('log', { name: 'Conversation with Bob Brown' });
     await within(log).findByText('Oops, wrong chat');
 
-    // Only my own messages offer the menu.
-    expect(within(log).getAllByRole('button', { name: 'Message options' })).toHaveLength(1);
-    await user.click(within(log).getByRole('button', { name: 'Message options' }));
+    // Every message has the menu (either side of a direct chat may pin, R24); taking a message
+    // back is only in my own.
+    await user.click(optionsOf(log, 'Haha'));
+    expect(await screen.findByRole('menuitem', { name: 'Pin message' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete message' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(optionsOf(log, 'Oops, wrong chat'));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete message' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Delete this message?' });
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
     expect(await within(log).findByText('Message deleted')).toBeInTheDocument();
     expect(within(log).queryByText('Oops, wrong chat')).toBeNull();
     expect(mockDb.messages.find((m) => m.id === mine.id)?.deletedAt).not.toBeNull();
-    expect(within(log).queryByRole('button', { name: 'Message options' })).toBeNull();
+    // A deleted message has no menu left; bob's is the only one now.
+    expect(within(log).getAllByRole('button', { name: 'Message options' })).toHaveLength(1);
 
     // Bob takes his back: the push replaces his bubble and the list snippet.
     act(() =>
@@ -258,7 +270,7 @@ describe('chat follow-ups', () => {
     const log = await screen.findByRole('log', { name: 'Conversation with Bob Brown' });
     await within(log).findByText('Teh plan');
 
-    await user.click(within(log).getByRole('button', { name: 'Message options' }));
+    await user.click(optionsOf(log, 'Teh plan'));
     await user.click(await screen.findByRole('menuitem', { name: 'Edit message' }));
     const editor = within(log).getByLabelText('Edit message');
     await user.clear(editor);

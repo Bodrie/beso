@@ -55,6 +55,8 @@ import path from 'node:path';
 // and the profile's handling are lazy; measured 261.09 kB). The budget moved because there was
 // nothing left to move into: every recent slice already keeps its screens lazy, and what
 // remains on the first paint is schema. E1 (`zod/mini`, about 25 kB) is the way back.
+// R24 (pins and search in a chat) is lazy chat code but for `pinnedMessageId`, two system
+// line types and their wording; measured 261.13 kB.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

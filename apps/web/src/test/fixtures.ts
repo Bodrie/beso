@@ -87,6 +87,7 @@ export function makeUser(overrides: Partial<UserPrivate> = {}): UserPrivate {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: 'Europe/Sofia',
     },
     ...overrides,
@@ -244,6 +245,8 @@ export function makeNotification(
     comment: null,
     readAt: null,
     createdAt: new Date(BASE_TIME - sequence * 60_000).toISOString(),
+    others: 0,
+    otherActors: [],
     ...overrides,
   };
 }

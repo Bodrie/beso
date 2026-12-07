@@ -20,6 +20,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { announceSessionChange, endSession } from '@/features/auth/use-me';
 import { PrivacyCard } from '@/features/moderation/privacy-card';
+import { NotificationKinds } from '@/features/notifications/notification-kinds';
 import { PushSettings } from '@/features/push/push-settings';
 import { logoutEverywhere } from '@/lib/api/auth';
 import { REPOSITORY_URL } from '@/lib/env';
@@ -97,12 +98,22 @@ export function SettingsPage() {
             <h2>Notifications</h2>
           </CardTitle>
           <CardDescription>
-            What reaches your devices while BeSo is closed: switched on per device, chosen for your
-            account.
+            What you are told about, and what reaches your devices while BeSo is closed.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <PushSettings />
+        <CardContent className="space-y-6">
+          <NotificationKinds />
+          <section aria-labelledby="push-title" className="space-y-5">
+            <div className="space-y-1">
+              <h3 id="push-title" className="text-sm font-semibold">
+                On your devices
+              </h3>
+              <p className="text-muted-foreground text-sm">
+                Push notifications: switched on per device, chosen for your account.
+              </p>
+            </div>
+            <PushSettings />
+          </section>
         </CardContent>
       </Card>
 

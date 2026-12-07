@@ -1035,10 +1035,12 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   part, opening the thread at an old message, became `?through=<id>`: one answer with
   everything from the loaded end back to the message, appended as a page, so the newest-first
   cache stays one list. Replies' quotes use it too.
-- **R25 Notifications grouped, with a switch per kind · M.** Rows about the same post or comment
-  of the same kind read as one ("Bob, Carol and 3 others liked your post"), grouped where the
-  list is read so the unread count and "mark read" keep working per row. A switch per kind in
-  Settings → Notifications; a kind switched off writes no row and sends no push.
+- **R25 Notifications grouped, with a switch per kind · M · ✅ 2026-12-07** (ADR 0015
+  amendment). Rows about the same post or comment of the same kind read as one ("Bob, Carol
+  and 3 others liked your post"), grouped where the list is read (two window queries), so a
+  row is still one person and an undo removes exactly it; the bell counts items and reading
+  one reads its whole group. A switch per kind in Settings → Notifications; a kind switched
+  off writes no row and sends no push.
 - **R26 Link previews · M–L · ADR.** The first link of a post gets a card (title, description,
   picture, site). Fetched by the API after the save, never in the request and never by the
   reader's browser: public addresses only (the resolved address is checked, redirects too), a

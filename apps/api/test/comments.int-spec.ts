@@ -377,11 +377,17 @@ describe('comments', () => {
           .items.filter((n) => n.post?.id === postId)
           .map((n) => [n.type, n.comment?.id]);
       expect(await notesOn(commenterAgent)).toEqual([['COMMENT_REPLIED', first.id]]);
+      // (The list reads the comments on one post as one item, the newest in front: R25. Behind
+      // it there is still a row for each.)
       expect(await notesOn(posterAgent)).toEqual([
         ['COMMENT_REPLIED', toOwn.id],
         ['POST_COMMENTED', second.id],
-        ['POST_COMMENTED', parentId],
       ]);
+      const told = await t.prisma.notification.findMany({
+        where: { userId: poster.id, type: 'POST_COMMENTED', postId },
+        select: { commentId: true },
+      });
+      expect(new Set(told.map((row) => row.commentId))).toEqual(new Set([second.id, parentId]));
 
       // Deleting the parent takes its replies with it; the post count follows.
       await commenterAgent.delete(`/api/v1/comments/${parentId}`).expect(204);

@@ -44,6 +44,29 @@ was how to add the second kind of "something for you" without a second delivery 
   visible until the next visit. Sentences live in `notification-text.tsx` next to
   `activity-text.tsx`; the excerpt leads to the post or the comment (`?comment=`, ADR 0014).
 
+## Amendment 2026-12-07: grouped in the list, a switch per kind (R25)
+
+- **Grouping is a way of reading, not of writing.** A row stays one person doing one thing, so
+  an undone like still removes exactly its row and the unique key is untouched. The list
+  (`GET /notifications`) folds rows into items: likes, reposts and comments by the post,
+  reactions by the comment, new followers by the day (UTC); every other type stands alone. An
+  item stands where its newest row is and answers that row with `others` (how many more people)
+  and `otherActors` (the newest two of them); it is unread while any of its rows is. The keyset
+  runs on the newest row, so the cursor did not change. Two window queries over one member's
+  rows of at most 90 days do it; the rule is one SQL `CASE` (`GROUP_KEY`) with a twin in shared
+  (`notificationGroupKey`) that the web uses to fold a pushed notification into its item.
+  Grouping at write time (one row per post with a list of actors) was the alternative: it makes
+  the undo, the refresh of a repeated event and the retention job each a special case.
+- **The bell counts items.** `GET /notifications/unread-count` counts groups with an unread
+  row, and `POST /notifications/:id/read` reads the whole group of that row, so twenty likes of
+  one post are one item to read and one on the bell.
+- **A switch per kind.** `users.settings.notificationsOff` lists the kinds the member switched
+  off (`NOTIFICATION_KINDS`: likes, comments, follows, mentions, reposts, badges, polls; each
+  type's kind is in `NOTIFICATION_PHRASES`). `NotificationsService.notify` writes nothing of
+  such a kind, and so nothing is pushed either: the switch is about being told at all, the
+  existing `pushSocial` only about the device. A badge is still earned with "Badges" off; it is
+  just not announced.
+
 ## Consequences
 
 - Every new event that concerns a person is one `@OnEvent` method in the listener and one

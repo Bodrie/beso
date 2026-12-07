@@ -23,6 +23,8 @@ const notification = (overrides: Partial<Notification>): Notification => ({
   comment: null,
   readAt: null,
   createdAt: '2026-10-22T10:00:00.000Z',
+  others: 0,
+  otherActors: [],
   ...overrides,
 });
 

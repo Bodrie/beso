@@ -33,6 +33,7 @@ describe('PATCH /users/me/settings', () => {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: null,
     });
 
@@ -53,6 +54,7 @@ describe('PATCH /users/me/settings', () => {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: null,
     });
 
@@ -75,6 +77,7 @@ describe('PATCH /users/me/settings', () => {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: null,
     });
   });

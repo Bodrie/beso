@@ -16,7 +16,15 @@ export const notificationSelect = {
 
 export type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof notificationSelect }>;
 
-export function toNotification(row: NotificationRow, assetsBase: string): Notification {
+/** The rest of a group the list folded into this row (R25); a row read alone has none. */
+export type NotificationGroup = { others: number; otherActors: Notification['otherActors'] };
+const ALONE: NotificationGroup = { others: 0, otherActors: [] };
+
+export function toNotification(
+  row: NotificationRow,
+  assetsBase: string,
+  group: NotificationGroup = ALONE,
+): Notification {
   return {
     id: row.id,
     type: row.type,
@@ -26,5 +34,6 @@ export function toNotification(row: NotificationRow, assetsBase: string): Notifi
     comment: row.comment ? { id: row.comment.id, excerpt: excerpt(row.comment.content) } : null,
     readAt: row.readAt === null ? null : row.readAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
+    ...group,
   };
 }

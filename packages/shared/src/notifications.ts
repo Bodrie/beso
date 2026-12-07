@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { excerptSchema } from './activities.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
-import { userSummarySchema } from './users.js';
+import { type NotificationKind, userSummarySchema } from './users.js';
 
 /** Mirrors the database enum. Chat has its own unread counts and stays out (ADR 0015). */
 export const NOTIFICATION_TYPES = [
@@ -45,8 +45,34 @@ export const notificationSchema = z.object({
   comment: excerptSchema.nullable(),
   readAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
+  /**
+   * The list reads several people doing the same thing to the same thing as one item (R25):
+   * `actor` did it last, `others` more people did too, and `otherActors` names up to
+   * `NOTIFICATION_OTHERS_NAMED` of them. A pushed notification is always one person's.
+   */
+  others: z.number().int().nonnegative().default(0),
+  otherActors: z.array(userSummarySchema).default([]),
 });
 export type Notification = z.infer<typeof notificationSchema>;
+
+export const NOTIFICATION_OTHERS_NAMED = 2;
+
+/**
+ * What the list folds into one item (R25), as a key two notifications share: likes, reposts
+ * and comments by the post, reactions by the comment, new followers by the day (UTC); every
+ * other notification stands alone. The API's list groups by the same rule in SQL
+ * (`NotificationsService`), and the web uses this to fold a pushed notification into the item
+ * it belongs to.
+ */
+export function notificationGroupKey(notification: Notification): string {
+  const { type, post, comment, createdAt, id } = notification;
+  if (type === 'POST_LIKED' || type === 'POST_REPOSTED' || type === 'POST_COMMENTED') {
+    return `${type}:${post?.id ?? id}`;
+  }
+  if (type === 'COMMENT_REACTED') return `${type}:${comment?.id ?? id}`;
+  if (type === 'USER_FOLLOWED') return `${type}:${createdAt.slice(0, 10)}`;
+  return id;
+}
 
 /**
  * How each notification reads after the actor's name, and which excerpt it quotes; `own` is
@@ -56,23 +82,28 @@ export type Notification = z.infer<typeof notificationSchema>;
  */
 export const NOTIFICATION_PHRASES: Record<
   NotificationType,
-  { phrase: string; quotes: 'post' | 'comment' | null; own?: string }
+  { phrase: string; quotes: 'post' | 'comment' | null; kind: NotificationKind; own?: string }
 > = {
-  POST_LIKED: { phrase: 'liked your post', quotes: 'post' },
-  POST_COMMENTED: { phrase: 'commented on your post', quotes: 'comment' },
-  COMMENT_REPLIED: { phrase: 'replied to your comment', quotes: 'comment' },
-  COMMENT_REACTED: { phrase: 'reacted to your comment', quotes: 'comment' },
-  USER_FOLLOWED: { phrase: 'started following you', quotes: null },
-  MENTIONED_IN_POST: { phrase: 'mentioned you in a post', quotes: 'post' },
-  MENTIONED_IN_COMMENT: { phrase: 'mentioned you in a comment', quotes: 'comment' },
-  POST_REPOSTED: { phrase: 'reposted your post', quotes: 'post' },
-  POST_QUOTED: { phrase: 'quoted your post', quotes: 'post' },
-  INVITE_JOINED: { phrase: 'accepted your invite and follows you', quotes: null },
+  POST_LIKED: { phrase: 'liked your post', quotes: 'post', kind: 'likes' },
+  POST_COMMENTED: { phrase: 'commented on your post', quotes: 'comment', kind: 'comments' },
+  COMMENT_REPLIED: { phrase: 'replied to your comment', quotes: 'comment', kind: 'comments' },
+  COMMENT_REACTED: { phrase: 'reacted to your comment', quotes: 'comment', kind: 'likes' },
+  USER_FOLLOWED: { phrase: 'started following you', quotes: null, kind: 'follows' },
+  MENTIONED_IN_POST: { phrase: 'mentioned you in a post', quotes: 'post', kind: 'mentions' },
+  MENTIONED_IN_COMMENT: {
+    phrase: 'mentioned you in a comment',
+    quotes: 'comment',
+    kind: 'mentions',
+  },
+  POST_REPOSTED: { phrase: 'reposted your post', quotes: 'post', kind: 'reposts' },
+  POST_QUOTED: { phrase: 'quoted your post', quotes: 'post', kind: 'reposts' },
+  INVITE_JOINED: { phrase: 'accepted your invite and follows you', quotes: null, kind: 'follows' },
   /** Has no actor: the web names the badge (`achievementSentence`, `@beso/shared/achievements`). */
-  ACHIEVEMENT_EARNED: { phrase: 'You earned a badge', quotes: null },
+  ACHIEVEMENT_EARNED: { phrase: 'You earned a badge', quotes: null, kind: 'badges' },
   POLL_ENDED: {
     phrase: 'asked, and the results are in',
     quotes: 'post',
+    kind: 'polls',
     own: 'The results of your poll are in',
   },
 };

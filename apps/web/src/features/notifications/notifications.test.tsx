@@ -9,6 +9,10 @@ import { fakeSocket } from '@/test/socket-mock';
 const post = { id: testId('post', 1), excerpt: 'Hello world' };
 const READ_AT = '2026-10-15T09:00:00.000Z';
 
+/** The header's bell, whatever it counts. */
+const theBell = () =>
+  within(screen.getByRole('banner')).getByRole('link', { name: /^Notifications/ });
+
 describe('notifications', () => {
   it('counts the unread ones on the bell, the navigation and the tab, lists them newest first and reads them on opening', async () => {
     signedInAs(alice);
@@ -77,6 +81,94 @@ describe('notifications', () => {
     expect(
       within(screen.getByRole('banner')).getByRole('link', { name: 'Notifications, 1 unread' }),
     ).toBeInTheDocument();
+  });
+
+  it('reads several people doing the same thing as one line (R25)', async () => {
+    signedInAs(alice);
+    const dan = { ...summaryOf(carol), id: testId('user', 31), username: 'dan', name: 'Dan Dunn' };
+    mockDb.notifications.push(
+      // Past the names it carries: one name and the rest as a number.
+      makeNotification('POST_LIKED', {
+        post,
+        others: 4,
+        otherActors: [summaryOf(carol), dan],
+      }),
+      makeNotification('POST_REPOSTED', { post, others: 2, otherActors: [summaryOf(carol), dan] }),
+      makeNotification('USER_FOLLOWED', { others: 1, otherActors: [summaryOf(carol)] }),
+    );
+    renderApp('/notifications');
+
+    const list = await screen.findByRole('list', { name: 'Notifications' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      expect.stringContaining('Bob Brown, Carol Clark and 3 others liked your post: “Hello world”'),
+      expect.stringContaining('Bob Brown, Carol Clark and Dan Dunn reposted your post'),
+      expect.stringContaining('Bob Brown and Carol Clark started following you'),
+    ]);
+    // Every name leads to its profile.
+    expect(within(list).getAllByRole('link', { name: 'Carol Clark' })).toHaveLength(3);
+  });
+
+  it('folds a pushed notification into the item about the same thing (R25)', async () => {
+    signedInAs(alice);
+    mockDb.notifications.push(makeNotification('POST_LIKED', { post, readAt: READ_AT }));
+    renderApp('/notifications');
+    const list = await screen.findByRole('list', { name: 'Notifications' });
+    await waitFor(() => expect(fakeSocket.connected).toBe(true));
+    // Carol likes the post bob already liked: one line, carol in front, and the bell goes up.
+    const fromCarol = makeNotification('POST_LIKED', { actor: summaryOf(carol), post });
+    act(() => fakeSocket.serverEmit(SOCKET_EVENTS.notificationNew, fromCarol));
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(
+        'Unread: Carol Clark and Bob Brown liked your post: “Hello world”',
+      ),
+    );
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(theBell()).toHaveAccessibleName('Notifications, 1 unread');
+
+    // The same like again (taken back and given again) changes neither the line nor the bell.
+    act(() => fakeSocket.serverEmit(SOCKET_EVENTS.notificationNew, fromCarol));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(1));
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(
+      'Carol Clark and Bob Brown liked your post',
+    );
+    expect(theBell()).toHaveAccessibleName('Notifications, 1 unread');
+
+    // A like of another post is an item of its own.
+    act(() =>
+      fakeSocket.serverEmit(
+        SOCKET_EVENTS.notificationNew,
+        makeNotification('POST_LIKED', {
+          actor: summaryOf(carol),
+          post: { id: testId('post', 2), excerpt: 'Another one' },
+        }),
+      ),
+    );
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2));
+    expect(theBell()).toHaveAccessibleName('Notifications, 2 unread');
+  });
+
+  it('switches a kind of notification off and on in Settings (R25)', async () => {
+    signedInAs(alice);
+    renderApp('/settings');
+    const user = userEvent.setup();
+
+    const likes = await screen.findByRole('switch', { name: 'Likes and reactions' });
+    expect(likes).toBeChecked();
+    await user.click(likes);
+    await waitFor(() => expect(mockDb.user?.settings.notificationsOff).toEqual(['likes']));
+    await user.click(screen.getByRole('switch', { name: 'Badges' }));
+    await waitFor(() =>
+      expect(mockDb.user?.settings.notificationsOff).toEqual(['likes', 'badges']),
+    );
+    expect(screen.getByRole('switch', { name: 'Likes and reactions' })).not.toBeChecked();
+
+    await user.click(screen.getByRole('switch', { name: 'Likes and reactions' }));
+    await waitFor(() => expect(mockDb.user?.settings.notificationsOff).toEqual(['badges']));
+    expect(screen.getByRole('switch', { name: 'Mentions' })).toBeChecked();
   });
 
   it('explains an empty list', async () => {

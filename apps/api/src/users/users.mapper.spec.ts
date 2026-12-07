@@ -66,6 +66,7 @@ describe('toUserSettings', () => {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: null,
     });
     expect(toUserSettings(null)).toEqual({
@@ -81,6 +82,7 @@ describe('toUserSettings', () => {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: null,
     });
     expect(toUserSettings('garbage').chatBubbles).toBe(true);

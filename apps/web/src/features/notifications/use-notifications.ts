@@ -7,7 +7,12 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { Notification, UnreadCount } from '@beso/shared';
+import {
+  NOTIFICATION_OTHERS_NAMED,
+  type Notification,
+  type UnreadCount,
+  notificationGroupKey,
+} from '@beso/shared';
 import {
   fetchNotifications,
   fetchUnreadNotifications,
@@ -42,9 +47,10 @@ export function useUnreadNotifications(): number {
 }
 
 /**
- * A push from the server: the item tops the loaded list (replacing an older copy of itself,
- * since a repeated event refreshes the row and keeps its id) and the bell goes up by one,
- * unless that older copy was still unread.
+ * A push from the server: the item tops the loaded list and the bell goes up by one. It takes
+ * the place of the item it folds into (R25): an older copy of itself (a repeated event
+ * refreshes the row and keeps its id), or the item about the same thing by other people, whose
+ * names move one place back. The bell stays as it is when that item was still unread.
  */
 export function receiveNotification(queryClient: QueryClient, notification: Notification): void {
   // A new badge changes the member's badges, the checklist and the profile strip.
@@ -52,13 +58,32 @@ export function receiveNotification(queryClient: QueryClient, notification: Noti
     void queryClient.invalidateQueries({ queryKey: queryKeys.achievements.all });
   }
   const pages = queryClient.getQueryData<Pages<Notification>>(queryKeys.notifications.list);
-  const previous = pages && flattenPages(pages).find((item) => item.id === notification.id);
+  const key = notificationGroupKey(notification);
+  const previous =
+    pages &&
+    flattenPages(pages).find(
+      (item) => item.id === notification.id || notificationGroupKey(item) === key,
+    );
   if (pages) {
+    const actorId = notification.actor?.id;
+    const before = previous?.actor && previous.actor.id !== actorId ? [previous.actor] : [];
+    const named = [...before, ...(previous?.otherActors ?? [])].filter(
+      (person) => person.id !== actorId,
+    );
     queryClient.setQueryData<Pages<Notification>>(
       queryKeys.notifications.list,
       prependItem(
-        filterItems(pages, (item) => item.id !== notification.id),
-        notification,
+        filterItems(pages, (item) => item !== previous),
+        {
+          ...notification,
+          // One more person, unless they were in it already (named, or the one in front).
+          others:
+            (previous?.others ?? 0) +
+            (before.length > 0 && !previous?.otherActors.some((person) => person.id === actorId)
+              ? 1
+              : 0),
+          otherActors: named.slice(0, NOTIFICATION_OTHERS_NAMED),
+        },
       ),
     );
   }

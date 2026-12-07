@@ -57,6 +57,9 @@ import path from 'node:path';
 // remains on the first paint is schema. E1 (`zod/mini`, about 25 kB) is the way back.
 // R24 (pins and search in a chat) is lazy chat code but for `pinnedMessageId`, two system
 // line types and their wording; measured 261.13 kB.
+// R25 (grouped notifications, a switch per kind): the kind of every notification type, the
+// group key and the folding of a pushed notification into its item are on the first paint
+// with the bell, about 0.33 kB; the sentence and the switches are lazy; measured 261.46 kB.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

@@ -94,6 +94,22 @@ export const userPublicSchema = userSummarySchema.extend({
 });
 export type UserPublic = z.infer<typeof userPublicSchema>;
 
+/**
+ * What a member can be told about, as Settings offers it (R25): each notification type belongs
+ * to one (`NOTIFICATION_PHRASES[type].kind`), and a kind switched off writes no row and sends
+ * no push.
+ */
+export const NOTIFICATION_KINDS = [
+  'likes',
+  'comments',
+  'follows',
+  'mentions',
+  'reposts',
+  'badges',
+  'polls',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
 /** Who may start a chat with a member or add them to a group (R23). */
 export const MESSAGES_FROM = ['everyone', 'following', 'nobody'] as const;
 export type MessagesFrom = (typeof MESSAGES_FROM)[number];
@@ -127,6 +143,8 @@ export const userSettingsSchema = z.object({
    */
   showOnline: z.boolean().default(true),
   showSeen: z.boolean().default(true),
+  /** The kinds of notification the member switched off (R25); a list that does not read is none. */
+  notificationsOff: z.array(z.enum(NOTIFICATION_KINDS)).catch([]).default([]),
   /**
    * The member's IANA time zone (F2b), set by the web from the device when missing: the
    * time-of-day badges and the weekly digest use it, nothing does without it. A name `Intl` no
@@ -150,6 +168,7 @@ export const updateSettingsSchema = z.object({
   messagesFrom: z.enum(MESSAGES_FROM).optional(),
   showOnline: z.boolean().optional(),
   showSeen: z.boolean().optional(),
+  notificationsOff: z.array(z.enum(NOTIFICATION_KINDS)).optional(),
   timeZone: timeZoneSchema.nullable().optional(),
 });
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

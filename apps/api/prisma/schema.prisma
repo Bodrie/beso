@@ -18,7 +18,8 @@ model User {
   id                    String    @id @default(uuid(7)) @db.Uuid
   email                 String    @unique
   username              String    @unique
-  passwordHash          String    @map("password_hash")
+  /// Null for an account made by signing in with Google (ADR 0028) that has set none yet.
+  passwordHash          String?   @map("password_hash")
   /// Set once the address was confirmed through a mailed link; the app is closed until then.
   emailVerifiedAt       DateTime? @map("email_verified_at") @db.Timestamptz(3)
   /// When the "confirm or the account is removed" mail went out (JobsService); unverified accounts only.
@@ -98,6 +99,7 @@ model User {
   stories           Story[]
   storyViews        StoryView[]
   passkeys          Passkey[]
+  identities        Identity[]
   challenges        WebauthnChallenge[]
   /// The one post the member shows first on their profile; null again once that post is deleted.
   pinnedPostId      String?              @unique @map("pinned_post_id") @db.Uuid
@@ -608,6 +610,31 @@ model Upload {
   @@index([ownerId])
   @@index([createdAt])
   @@map("uploads")
+}
+
+enum IdentityProvider {
+  google
+
+  @@map("identity_provider")
+}
+
+/// A sign-in somewhere else that leads to this account (ADR 0028): the provider's own id for
+/// the person (`subject`, Google's `sub`), never their address, is what a sign-in is found by.
+/// `email` is the address the provider vouched for when the two were connected, for Settings
+/// to show which account it is.
+model Identity {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  provider  IdentityProvider
+  subject   String
+  email     String
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+  @@map("identities")
 }
 
 /// A passkey (ADR 0027): a WebAuthn credential the member added as a second way in beside the

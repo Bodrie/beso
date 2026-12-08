@@ -92,6 +92,8 @@ export const mockDb = {
    * (the viewer-specific `seen` and `views` are derived per request).
    */
   stories: [] as MockStory[],
+  /** Whether the fake API has Google sign-in switched on (ADR 0028); off, as without a client. */
+  googleSignIn: false,
   /** Passkeys (ADR 0027), whoever they belong to; `credentialId` is what a sign-in presents. */
   passkeys: [] as (Passkey & { userId: string; credentialId: string })[],
   /** Requests to follow a private account that still wait (ADR 0025). */
@@ -156,6 +158,7 @@ export const mockDb = {
     deletions: 0,
     notificationsRead: 0,
     achievementLists: 0,
+    providers: 0,
   },
 };
 
@@ -168,6 +171,7 @@ export function resetMockDb(): void {
   mockDb.follows = [];
   mockDb.stories = [];
   mockDb.passkeys = [];
+  mockDb.googleSignIn = false;
   mockDb.followRequests = [];
   mockDb.blocks = [];
   mockDb.mutes = [];
@@ -212,6 +216,7 @@ export function resetMockDb(): void {
     deletions: 0,
     notificationsRead: 0,
     achievementLists: 0,
+    providers: 0,
   };
   resetFixtureSequence();
 }

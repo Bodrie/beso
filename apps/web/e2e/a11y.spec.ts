@@ -150,6 +150,9 @@ test.describe('accessibility (signed in)', () => {
       .getByRole('article')
       .filter({ has: page.getByRole('button', { name: /^Repost \d/ }) })
       .first();
+    // In the middle of the screen: the menu locks scrolling, so a post at the edge that
+    // pictures loading above push further down would take the menu off the screen with it.
+    await other.evaluate((node) => node.scrollIntoView({ block: 'center' }));
     await other.getByRole('button', { name: 'Post options' }).click();
     await page.getByRole('menuitem', { name: 'Report post' }).click();
     await expect(page.getByRole('dialog', { name: 'Report this post' })).toBeVisible();

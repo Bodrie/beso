@@ -31,11 +31,20 @@ export function UserAvatar({ user, size = 'md', className }: UserAvatarProps) {
   return (
     <Avatar data-ring={user.ring ?? undefined} className={cn(AVATAR_SIZE[size], ring, className)}>
       {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt="" /> : null}
+      {/* The initials are drawn, not written (generated content, hidden from assistive tech):
+          they stand in for a picture whose `alt` is empty, and the name is beside the avatar or
+          in the label of the control it is in. As a text node they would count as that
+          control's visible words, which its name then does not contain (WCAG 2.5.3; axe's
+          label-content-name-mismatch on the account menu and the story buttons of a member
+          without a picture). */}
       <AvatarFallback
-        className={cn('bg-accent text-accent-foreground font-semibold', FALLBACK_TEXT[size])}
-      >
-        {initials(user.name)}
-      </AvatarFallback>
+        aria-hidden="true"
+        data-initials={initials(user.name)}
+        className={cn(
+          'bg-accent text-accent-foreground font-semibold before:content-[attr(data-initials)]',
+          FALLBACK_TEXT[size],
+        )}
+      />
     </Avatar>
   );
 }

@@ -80,6 +80,8 @@ export function makeUser(overrides: Partial<UserPrivate> = {}): UserPrivate {
     emailVerifiedAt: '2026-10-15T10:05:00.000Z',
     avatarPreset: null,
     coverPreset: null,
+    hasPassword: true,
+    google: null,
     settings: {
       chatBubbles: true,
       messageSound: false,

@@ -79,6 +79,12 @@ import path from 'node:path';
 // cut TanStack Query's core into one more initial file (+0.4 kB of glue, 262.97 kB). Query is
 // now a chunk of its own in `vite.config.ts`, like the React runtime: 22 initial files instead
 // of 26 and 261.31 kB, so the budget comes back down.
+// R28 (sign in with Google) left it alone: `hasPassword` and `google` on every "me" and the
+// shared schemas of the round trip are on the first paint, about 0.2 kB; the sign-in page's
+// button, its question to the server and the sentence for a failed round trip are one lazy
+// chunk (the button waits for the server's answer anyway), and the Settings card with its
+// fetchers (`lib/api/google.ts`) is lazy too; measured 261.56 kB. With the button on the page
+// itself it was 262.08 kB.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

@@ -20,6 +20,7 @@ import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { HttpThrottlerGuard } from './common/guards/http-throttler.guard.js';
 import { type Env, validateEnv } from './config/env.js';
 import { FollowsModule } from './follows/follows.module.js';
+import { GoogleModule } from './google/google.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitesModule } from './invites/invites.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
@@ -67,6 +68,7 @@ import { UsersModule } from './users/users.module.js';
     TokensModule,
     AuthModule,
     PasskeysModule,
+    GoogleModule,
     UsersModule,
     ModerationModule,
     AccountModule,

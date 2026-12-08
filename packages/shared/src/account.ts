@@ -105,6 +105,11 @@ export const accountExportSchema = z.object({
       lastUsedAt: z.iso.datetime().nullable(),
     }),
   ),
+  /**
+   * The Google account connected for signing in (ADR 0028): the address Google gave when it
+   * was connected, and when that was. Null without one.
+   */
+  google: z.object({ email: z.string(), connectedAt: z.iso.datetime() }).nullable(),
   /** The member's invite link code (if one was ever made) and whose invite they joined with. */
   invite: z.object({
     code: z.string().nullable(),

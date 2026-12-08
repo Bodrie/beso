@@ -69,6 +69,7 @@ export const userHandlers = [
       stories: [],
       storyViews: [],
       passkeys: [],
+      google: null,
       invite: { code: null, invitedBy: null },
       messages: [],
       uploads: [],

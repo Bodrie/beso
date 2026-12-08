@@ -16,7 +16,10 @@ const push = (conversationId: string, senderId: string, text: string) => {
 };
 const readEvents = () => fakeSocket.emitted.filter((e) => e.event === SOCKET_EVENTS.messageRead);
 const bubbles = () => screen.getByRole('list', { name: 'Chat bubbles' });
-const bubble = (name: string | RegExp) => screen.findByRole('button', { name });
+// The dock is a lazy chunk: the first bubble of a run waits for its import, which takes
+// seconds while every worker of a full run is busy (the default wait is three).
+const bubble = (name: string | RegExp) =>
+  screen.findByRole('button', { name }, { timeout: 10_000 });
 
 async function onHome() {
   renderApp('/');

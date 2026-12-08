@@ -166,6 +166,45 @@ export function passkeyChangedEmail(
   };
 }
 
+/**
+ * Google sign-in was connected to the account or taken off it (ADR 0028): a notice, since
+ * either changes who can get in.
+ */
+export function googleChangedEmail(
+  input: { name: string; googleEmail: string; connected: boolean; link: string },
+  logo: MailLogo,
+): EmailContent {
+  const name = escapeHtml(input.name);
+  const google = escapeHtml(input.googleEmail);
+  const what = input.connected ? 'connected to' : 'disconnected from';
+  const then = input.connected
+    ? 'If it was not you, choose a new password right away: that disconnects Google and signs out every device.'
+    : 'If it was not you, choose a new password right away: that signs out every device.';
+  return {
+    subject: input.connected
+      ? `Google sign-in was connected to your ${BRAND} account`
+      : `Google sign-in was disconnected from your ${BRAND} account`,
+    text: [
+      `Hi ${input.name},`,
+      '',
+      `The Google account ${input.googleEmail} was just ${what} your ${BRAND} account. If that was you, there is nothing to do.`,
+      '',
+      then,
+      input.link,
+    ].join('\n'),
+    html: layout(
+      logo,
+      input.connected ? 'Google sign-in was connected' : 'Google sign-in was disconnected',
+      [
+        `Hi ${name},`,
+        `The Google account ${google} was just ${what} your ${BRAND} account. If that was you, there is nothing to do.`,
+        then,
+      ],
+      { label: 'Choose a new password', href: input.link },
+    ),
+  };
+}
+
 /** To the new address: the link that makes it the account's (ADR 0010 amendment). */
 export function emailChangeConfirmEmail(
   input: {

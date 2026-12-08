@@ -18,17 +18,19 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useCurrentUser } from '@/features/auth/current-user';
 import { announceSessionChange, endSession } from '@/features/auth/use-me';
 import { PrivacyCard } from '@/features/moderation/privacy-card';
 import { NotificationKinds } from '@/features/notifications/notification-kinds';
 import { PushSettings } from '@/features/push/push-settings';
-import { logoutEverywhere } from '@/lib/api/auth';
+import { forgotPassword, logoutEverywhere } from '@/lib/api/auth';
 import { REPOSITORY_URL } from '@/lib/env';
 import { usePageTitle } from '@/lib/use-page-title';
 import { cn } from 'cn';
 import { AccountCard } from './account-card';
 import { ChatSettings } from './chat-settings';
 import { EmailCard } from './email-card';
+import { GoogleCard } from './google-card';
 import { PasskeysCard } from './passkeys-card';
 import { PasswordForm } from './password-form';
 import { SessionsList } from './sessions-list';
@@ -39,6 +41,36 @@ const THEMES = [
   { value: 'light', label: 'Light', icon: SunIcon },
   { value: 'dark', label: 'Dark', icon: MoonIcon },
 ] as const;
+
+/**
+ * The change form, or, for an account made through Google that has no password yet
+ * (ADR 0028), the way to a first one: the same mailed link a forgotten password takes.
+ */
+function PasswordCardBody() {
+  const me = useCurrentUser();
+  const send = useMutation({
+    mutationFn: () => forgotPassword({ email: me.email }),
+    onSuccess: () => toast.success(`We sent a link to ${me.email}`),
+    onError: () => toast.error('Could not send the link. Try again in a moment.'),
+  });
+  if (me.hasPassword) return <PasswordForm />;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">
+        You sign in with Google and have no password yet. A password lets you sign in without
+        Google, and confirms changes such as a new email address, a passkey or deleting your
+        account.
+      </p>
+      <Button
+        type="button"
+        disabled={send.isPending || send.isSuccess}
+        onClick={() => send.mutate()}
+      >
+        {send.isSuccess ? 'Link sent' : 'Email me a link to set a password'}
+      </Button>
+    </div>
+  );
+}
 
 export function SettingsPage() {
   usePageTitle('Settings');
@@ -73,11 +105,13 @@ export function SettingsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <PasswordForm />
+          <PasswordCardBody />
         </CardContent>
       </Card>
 
       <PasskeysCard />
+
+      <GoogleCard />
 
       <EmailCard />
 

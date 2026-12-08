@@ -7,6 +7,7 @@ export const TABLES = [
   'conversation_members',
   'conversations',
   'refresh_tokens',
+  'identities',
   'webauthn_challenges',
   'passkeys',
   'email_tokens',

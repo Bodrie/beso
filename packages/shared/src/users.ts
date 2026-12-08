@@ -198,6 +198,13 @@ export const userPrivateSchema = userPublicSchema.extend({
   /** The ready-made pictures in use, if any (their URLs are `avatarUrl` and `coverUrl`). */
   avatarPreset: z.string().nullable(),
   coverPreset: z.string().nullable(),
+  /**
+   * False for an account made by signing in with Google that has set no password yet
+   * (ADR 0028): whatever asks for the password asks such a member to set one first.
+   */
+  hasPassword: z.boolean().default(true),
+  /** The Google account connected to this one, by the address Google vouched for; or none. */
+  google: z.object({ email: z.string() }).nullable().default(null),
   updatedAt: z.iso.datetime(),
 });
 export type UserPrivate = z.infer<typeof userPrivateSchema>;

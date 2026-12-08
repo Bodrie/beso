@@ -1,5 +1,8 @@
 import {
+  GOOGLE_OUTCOMES,
+  authProvidersSchema,
   changePasswordSchema,
+  googleLinkRequestSchema,
   loginSchema,
   passwordSchema,
   registerSchema,
@@ -101,5 +104,23 @@ describe('changePasswordSchema', () => {
       newPassword: 'Password123!',
     });
     expect(messageOf(result)).toBe('Your new password must be different from your current one');
+  });
+});
+
+describe('sign in with Google (ADR 0028)', () => {
+  it('asks for the password to connect, without the rules for a new one', () => {
+    expect(messageOf(googleLinkRequestSchema.safeParse({}))).toBeDefined();
+    expect(messageOf(googleLinkRequestSchema.safeParse({ password: '' }))).toBe(
+      'Enter your password',
+    );
+    expect(googleLinkRequestSchema.safeParse({ password: 'old' }).success).toBe(true);
+  });
+
+  it('says which ways in are on, and names every way a round trip can end', () => {
+    expect(authProvidersSchema.parse({ google: true, later: 'ignored' })).toEqual({ google: true });
+    expect(authProvidersSchema.safeParse({}).success).toBe(false);
+    // One word each: they travel in an address (`?google=<word>`).
+    for (const outcome of GOOGLE_OUTCOMES) expect(outcome).toMatch(/^[a-z]+$/);
+    expect(new Set(GOOGLE_OUTCOMES).size).toBe(GOOGLE_OUTCOMES.length);
   });
 });

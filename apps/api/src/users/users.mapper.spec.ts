@@ -28,6 +28,8 @@ const row: UserPrivateRow = {
   followers: [{ followerId: 'viewer' }],
   following: [],
   followRequestedBy: [],
+  passwordHash: 'argon2-hash',
+  identities: [],
 };
 const VIEWER = '01a13ed6-d3ec-71cb-b39f-fbc256a293b6';
 const PINNED = '01a13ed6-d3ec-71cb-b39f-fbc256a293c1';
@@ -82,6 +84,21 @@ describe('users mapper', () => {
     expect(userPrivateSchema.parse(me)).toEqual(me);
     expect(me.email).toBe('alice@example.com');
     expect(me.updatedAt).toBe('2026-10-15T11:00:00.000Z');
+    // The hash stays behind: only whether there is one is said (ADR 0028).
+    expect(me).toMatchObject({ hasPassword: true, google: null });
+    expect(JSON.stringify(me)).not.toContain('argon2-hash');
+  });
+
+  it('says when an account has no password yet and which Google account it is connected to', () => {
+    const me = toUserPrivate(
+      {
+        ...row,
+        passwordHash: null,
+        identities: [{ provider: 'google', email: 'alice@gmail.example' }],
+      },
+      'http://assets.local',
+    );
+    expect(me).toMatchObject({ hasPassword: false, google: { email: 'alice@gmail.example' } });
   });
 });
 

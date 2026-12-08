@@ -5,6 +5,7 @@ import { MAIL_LOGO } from './mail-logo.js';
 import {
   accountDeletedEmail,
   escapeHtml,
+  googleChangedEmail,
   passkeyChangedEmail,
   verificationEmail,
 } from './templates.js';
@@ -50,6 +51,26 @@ describe('email templates', () => {
     const removed = passkeyChangedEmail({ ...input, added: false }, logo);
     expect(removed.subject).toBe('A passkey was removed from your BeSo account');
     expect(removed.text).toContain('was just removed from your BeSo account');
+  });
+
+  it('says whether Google was connected or disconnected, and how to undo either', () => {
+    const input = {
+      name: 'A <b>bold</b> name',
+      googleEmail: 'alice@gmail.test',
+      link: 'https://x.test/forgot-password',
+    };
+    const connected = googleChangedEmail({ ...input, connected: true }, logo);
+    expect(connected.subject).toBe('Google sign-in was connected to your BeSo account');
+    expect(connected.text).toContain(
+      'The Google account alice@gmail.test was just connected to your BeSo account',
+    );
+    // A new password is the way back (ADR 0028): the reset takes Google off again.
+    expect(connected.text).toContain('that disconnects Google and signs out every device');
+    expect(connected.html).toContain('href="https://x.test/forgot-password"');
+    expect(connected.html).not.toContain('<b>bold</b>');
+    const disconnected = googleChangedEmail({ ...input, connected: false }, logo);
+    expect(disconnected.subject).toBe('Google sign-in was disconnected from your BeSo account');
+    expect(disconnected.text).toContain('was just disconnected from your BeSo account');
   });
 
   it('links to a picture the web app ships, drawn at 4× the size the layout shows', async () => {

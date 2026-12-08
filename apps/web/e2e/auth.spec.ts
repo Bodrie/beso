@@ -74,6 +74,17 @@ test.describe('registration', () => {
     await expect(page.getByLabel('New post')).toBeVisible();
   });
 
+  test('offers no Google sign-in where the server has no OAuth client', async ({ page }) => {
+    // The page asks the server which other ways in it has (ADR 0028); this one has none.
+    const asked = page.waitForResponse((response) =>
+      response.url().endsWith('/api/v1/auth/providers'),
+    );
+    await page.goto('/login');
+    expect(await (await asked).json()).toEqual({ google: false });
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue with Google' })).toHaveCount(0);
+  });
+
   test('taken usernames and emails are reported on the field', async ({ page }) => {
     await page.goto('/register');
     await page.getByLabel('Username').fill(USERS.alice.username);

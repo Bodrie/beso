@@ -4,8 +4,7 @@ import { type AccountExport, type DeleteAccountData } from '@beso/shared';
 import { ACHIEVEMENT_BY_KEY, achievementName } from '@beso/shared/achievements';
 import { AssetsService } from '../assets/assets.service.js';
 import { EmailTokensService } from '../auth/email-tokens.service.js';
-import { verifyPassword } from '../auth/password.js';
-import { validationError } from '../common/errors.js';
+import { assertPassword } from '../auth/password.js';
 import { EmailService } from '../email/email.service.js';
 import { SessionsRevokedEvent } from '../events/auth.events.js';
 import { promoteIfNoAdminSql } from '../conversations/roles.js';
@@ -126,6 +125,10 @@ export class AccountService {
           select: { name: true, createdAt: true, lastUsedAt: true },
           orderBy: { createdAt: 'asc' },
         },
+        identities: {
+          where: { provider: 'google' },
+          select: { email: true, createdAt: true },
+        },
         inviteCode: true,
         invitedBy: { select: { id: true, username: true } },
         achievements: {
@@ -155,6 +158,7 @@ export class AccountService {
       },
     });
     const url = (key: string | null) => (key === null ? null : this.assets.url(key));
+    const [google] = user.identities;
     return {
       exportedAt: iso(new Date()),
       user: toUserPrivate(profile, this.assets.base),
@@ -249,6 +253,7 @@ export class AccountService {
         createdAt: iso(passkey.createdAt),
         lastUsedAt: passkey.lastUsedAt ? iso(passkey.lastUsedAt) : null,
       })),
+      google: google ? { email: google.email, connectedAt: iso(google.createdAt) } : null,
       invite: {
         code: user.inviteCode,
         invitedBy: user.invitedBy
@@ -306,9 +311,7 @@ export class AccountService {
       where: { id: userId },
       select: { passwordHash: true, email: true, name: true },
     });
-    if (!(await verifyPassword(user.passwordHash, input.password))) {
-      throw validationError({ password: 'Wrong password' });
-    }
+    await assertPassword(user.passwordHash, input.password, 'password');
     await this.erase(userId);
     void this.email
       .sendAccountDeleted({ email: user.email, name: user.name })

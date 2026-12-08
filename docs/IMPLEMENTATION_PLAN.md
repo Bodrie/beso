@@ -1070,9 +1070,12 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   needed); the password stays. The device must verify its user; a challenge is a single-use
   row; the sign-in goes through the same door as the password's; a reset by mail removes every
   passkey; adding and removing mail a notice.
-- **R28 Sign in with Google · M · ADR.** The code flow with PKCE on the API, verified Google
-  addresses only, an identity row per account; an existing account is linked only from inside
-  its own session. Off unless the owner's OAuth client is in the environment.
+- **R28 Sign in with Google · M · ✅ 2026-12-08** (ADR 0028). The code flow with PKCE on the
+  API, verified Google addresses only, an identity row per account found by Google's id; an
+  existing account is connected only from inside its own session, with the password; a new
+  person gets an account without a password (`hasPassword`) that sets its first one through
+  the reset link; a reset by mail disconnects Google. Off unless the owner's OAuth client is
+  in the environment (RUNBOOK §2.11). With it the agreed list of 2026-12-04 is built.
 
 ---
 

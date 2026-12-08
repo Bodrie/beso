@@ -19,8 +19,8 @@ import {
 } from '@simplewebauthn/server';
 import { type AuthResult, AuthService } from '../auth/auth.service.js';
 import type { RequestMeta } from '../auth/auth.types.js';
-import { verifyPassword } from '../auth/password.js';
-import { badRequest, conflict, notFound, unauthorized, validationError } from '../common/errors.js';
+import { assertPassword } from '../auth/password.js';
+import { badRequest, conflict, notFound, unauthorized } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { EmailService } from '../email/email.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -100,9 +100,7 @@ export class PasskeysService {
       },
     });
     if (!user) throw notFound('User not found');
-    if (!(await verifyPassword(user.passwordHash, password))) {
-      throw validationError({ password: 'Wrong password' });
-    }
+    await assertPassword(user.passwordHash, password, 'password');
     if (user.passkeys.length >= PASSKEY_MAX_PER_ACCOUNT) {
       throw badRequest(
         `An account can have ${PASSKEY_MAX_PER_ACCOUNT} passkeys. Remove one you no longer use first.`,

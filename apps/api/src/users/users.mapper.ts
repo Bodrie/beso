@@ -79,6 +79,9 @@ export function userPrivateSelect(viewerId: string) {
     role: true,
     settings: true,
     updatedAt: true,
+    // Only whether there is one leaves the mapper (ADR 0028).
+    passwordHash: true,
+    identities: { select: { provider: true, email: true } },
   } satisfies Prisma.UserSelect;
 }
 
@@ -174,6 +177,12 @@ export function toUserSettings(stored: unknown): UserSettings {
   return parsed.success ? parsed.data : userSettingsSchema.parse({});
 }
 
+/** The connected Google account, by the address Google vouched for when it was connected. */
+function googleOf(row: UserPrivateRow): UserPrivate['google'] {
+  const identity = row.identities.find((item) => item.provider === 'google');
+  return identity ? { email: identity.email } : null;
+}
+
 export function toUserPrivate(row: UserPrivateRow, assetsBase: string): UserPrivate {
   return {
     ...toUserPublic(row, assetsBase, row.id),
@@ -182,6 +191,8 @@ export function toUserPrivate(row: UserPrivateRow, assetsBase: string): UserPriv
     emailVerifiedAt: row.emailVerifiedAt ? row.emailVerifiedAt.toISOString() : null,
     avatarPreset: row.avatarPreset,
     coverPreset: row.coverPreset,
+    hasPassword: row.passwordHash !== null,
+    google: googleOf(row),
     role: row.role,
     settings: toUserSettings(row.settings),
     updatedAt: row.updatedAt.toISOString(),

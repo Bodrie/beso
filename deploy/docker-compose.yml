@@ -84,6 +84,9 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Link cards (RUNBOOK §2.9): `on` lets the API read the pages members link to.
       LINK_PREVIEWS: ${LINK_PREVIEWS:-}
+      # Sign in with Google (RUNBOOK §2.11); both or neither, off without them.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - uploads:/data/uploads
     stop_grace_period: 20s

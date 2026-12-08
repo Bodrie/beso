@@ -336,6 +336,42 @@ the host of `WEB_URL` is the "relying party" the members' devices bind their pas
 - A password reset by mail removes the account's passkeys on purpose (it is how an owner takes
   an account back). That is the answer to "my passkey is gone after I reset my password".
 
+### 2.11 Sign in with Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)
+
+"Continue with Google" on the sign-in and register pages, and a Google card in Settings
+(ADR 0028). **Off until both variables are set**: no button, no card, nothing asked of Google.
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → a project (a new one is
+   fine) → **APIs & Services → OAuth consent screen**: user type *External*, the app's name,
+   your support address, the site's address and its `/privacy` and `/terms` pages. Scopes:
+   only `openid`, `email` and `profile` (none of them needs Google's review). Publish it
+   ("In production"); while it is "Testing", only the test users you list can sign in.
+2. **Credentials → Create credentials → OAuth client ID** → *Web application*.
+   **Authorized redirect URI**, exactly: `https://social.bodrie.dev/api/v1/auth/google/callback`
+   (it is `WEB_URL` + `/api/v1/auth/google/callback`; no JavaScript origin is needed, the
+   browser never talks to Google's API itself).
+3. Copy the client id and the secret into `.env`, then `./update.sh`:
+
+```bash
+cd /opt/beso
+nano .env    # GOOGLE_CLIENT_ID=….apps.googleusercontent.com  GOOGLE_CLIENT_SECRET=…
+./update.sh  # the .env changed: the API restarts
+curl -s https://social.bodrie.dev/api/v1/auth/providers   # {"google":true}
+```
+
+- Both or neither: the API refuses to start with only one of them.
+- For development, add `http://localhost:5173/api/v1/auth/google/callback` to the same client
+  (or make a second one) and put the pair into `apps/api/.env`.
+- **The public address is registered with Google.** If the site moves, add the new redirect
+  address in the console before switching `WEB_URL`, or every sign-in ends at Google's
+  "redirect_uri_mismatch" page.
+- A person whose address already has an account here is told to sign in with the password and
+  connect Google in Settings; that is on purpose (Google's word alone opens no existing
+  account). An account made through Google has no password until its owner asks for the link
+  in Settings → Password. A password reset by mail disconnects Google, like the passkeys.
+- Switching it off again (both variables empty) hides the button; accounts keep their
+  connection, and members who have only Google get in through "Forgot password".
+
 ## 3. First start
 
 As `beso`:

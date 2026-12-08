@@ -66,6 +66,44 @@ export const currentPasswordSchema = (missing = 'Enter your password') =>
     .min(1, missing)
     .max(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'This password'));
 
+/**
+ * What a "confirm with your password" answers to a member who has none yet (ADR 0028): an
+ * account made by signing in with Google sets its first password through the mailed link.
+ */
+export const NO_PASSWORD_YET =
+  'You have no password yet. Set one first: Settings → Password sends you a link.';
+
+/** Which other ways in this server offers (ADR 0028); the sign-in page shows what is on. */
+export const authProvidersSchema = z.object({ google: z.boolean() });
+export type AuthProviders = z.infer<typeof authProvidersSchema>;
+
+/**
+ * Connecting Google from Settings starts with the password, like adding a passkey (ADR 0027):
+ * a session alone must not be able to add a way in.
+ */
+export const googleLinkRequestSchema = z.object({ password: currentPasswordSchema() });
+export type GoogleLinkRequest = z.infer<typeof googleLinkRequestSchema>;
+
+/** Where the browser goes next to connect a Google account from Settings. */
+export const googleLinkSchema = z.object({ url: z.string() });
+export type GoogleLink = z.infer<typeof googleLinkSchema>;
+
+/**
+ * How a round trip to Google ended, as the page it lands on is told (`?google=<outcome>`):
+ * the API redirects with one of these, the web has a sentence for each.
+ */
+export const GOOGLE_OUTCOMES = [
+  'connected',
+  'cancelled',
+  'unverified',
+  'exists',
+  'taken',
+  'suspended',
+  'failed',
+  'off',
+] as const;
+export type GoogleOutcome = (typeof GOOGLE_OUTCOMES)[number];
+
 export const registerSchema = z.object({
   email: emailSchema,
   username: usernameSchema,

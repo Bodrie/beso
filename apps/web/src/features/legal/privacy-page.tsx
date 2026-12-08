@@ -24,7 +24,10 @@ export function PrivacyPage() {
             a hashed form of your password (the password itself is never stored). When you register
             we also record when your email address was confirmed. If you add a passkey we keep its
             public key, the name you give it and when it was last used; your fingerprint, face or
-            PIN never leave your device, and the private key stays there too.
+            PIN never leave your device, and the private key stays there too. If you sign in with
+            Google we keep the email address Google gives us, your name there and Google's
+            identifier for your Google account, and an account made that way has no password until
+            you set one.
           </li>
           <li>
             <strong>Profile data you add:</strong> a short bio, a city, a website, a profile picture
@@ -105,6 +108,12 @@ export function PrivacyPage() {
             on its way to your device.
           </li>
           <li>
+            <strong>Google</strong>, only if you choose "Continue with Google" or connect a Google
+            account in Settings: Google confirms who you are and tells us your email address and
+            name. Google learns that you use BeSo and when you sign in with it. We ask Google for
+            nothing else and keep no access to your Google account.
+          </li>
+          <li>
             <strong>Sites you link to.</strong> When a post contains a link, our server may open
             that page once to show its title and picture under the post. The site sees a request
             from our server, with nothing about you or the post in it. Readers of the post get the
@@ -113,8 +122,8 @@ export function PrivacyPage() {
         </LegalList>
         <p>
           Nobody else receives your data unless the law requires it. We do not transfer your data
-          outside the European Union ourselves; Cloudflare, Resend and the push services operate
-          globally under their own EU data transfer arrangements.
+          outside the European Union ourselves; Cloudflare, Resend, Google and the push services
+          operate globally under their own EU data transfer arrangements.
         </p>
       </LegalSection>
 

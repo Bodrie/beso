@@ -9,6 +9,7 @@ import {
   emailChangeConfirmEmail,
   emailChangeNoticeEmail,
   emailChangedEmail,
+  googleChangedEmail,
   passkeyChangedEmail,
   passwordChangedEmail,
   passwordResetEmail,
@@ -69,6 +70,17 @@ export class EmailService {
     return this.send(
       to,
       passwordChangedEmail({ name: to.name, link: `${this.webUrl}/forgot-password` }, this.logo),
+    );
+  }
+
+  /** Sent when Google sign-in is connected or disconnected (ADR 0028). */
+  sendGoogleChanged(to: Recipient, googleEmail: string, connected: boolean): Promise<void> {
+    return this.send(
+      to,
+      googleChangedEmail(
+        { name: to.name, googleEmail, connected, link: `${this.webUrl}/forgot-password` },
+        this.logo,
+      ),
     );
   }
 

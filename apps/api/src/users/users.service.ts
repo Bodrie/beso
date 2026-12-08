@@ -65,12 +65,12 @@ export class UsersService {
    * there at all while the member is suspended (ADR 0016).
    */
   private async present(viewerId: string, row: UserPublicRow): Promise<UserPublic> {
-    if (row.id === viewerId) return toUserPublic(row, this.assets.base);
+    if (row.id === viewerId) return toUserPublic(row, this.assets.base, viewerId);
     if (row.suspendedAt) throw notFound('User not found');
     const relationship = await this.visibility.relationship(viewerId, row.id);
     return relationship.blocked || relationship.blockedMe
       ? toBlockedUserPublic(row, this.assets.base, relationship)
-      : toUserPublic(row, this.assets.base, relationship);
+      : toUserPublic(row, this.assets.base, viewerId, relationship);
   }
 
   async assertExists(id: string): Promise<void> {
@@ -291,22 +291,29 @@ export class UsersService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
     });
-    return paginate(rows, query.limit, (row) => toUserPublic(row, this.assets.base));
+    return paginate(rows, query.limit, (row) => toUserPublic(row, this.assets.base, viewerId));
   }
 
-  /** Users the viewer neither follows nor is followed by, nor blocked or muted. */
+  /**
+   * Users the viewer neither follows nor is followed by, nor blocked or muted, nor already asked
+   * (a private account that has not answered yet, ADR 0025).
+   */
   async suggestions(viewerId: string, limit: number): Promise<Paginated<UserPublic>> {
     const rows = await this.prisma.user.findMany({
       where: {
-        id: { not: viewerId, notIn: await this.visibility.hiddenAuthorIds(viewerId) },
+        id: { not: viewerId, notIn: await this.visibility.silencedIds(viewerId) },
         followers: { none: { followerId: viewerId } },
         following: { none: { followeeId: viewerId } },
+        followRequestedBy: { none: { requesterId: viewerId } },
       },
       select: userPublicSelect(viewerId),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
     });
-    return { items: rows.map((row) => toUserPublic(row, this.assets.base)), nextCursor: null };
+    return {
+      items: rows.map((row) => toUserPublic(row, this.assets.base, viewerId)),
+      nextCursor: null,
+    };
   }
 
   /** Throws 409 with per-field messages when the email or username is taken by another user. */

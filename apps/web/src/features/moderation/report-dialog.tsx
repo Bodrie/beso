@@ -32,6 +32,7 @@ const TITLES: Record<ReportTargetType, string> = {
   post: 'Report this post',
   comment: 'Report this comment',
   user: 'Report this member',
+  story: 'Report this story',
 };
 
 /** The reason is required, the details are not; one open report per member and target. */

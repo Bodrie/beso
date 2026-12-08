@@ -59,7 +59,7 @@ describe('chat privacy', () => {
     expect((await profile(yanAgent, zoe.id)).canMessage).toBe(true);
 
     // Zoe follows xia and takes messages from the people she follows.
-    await zoeAgent.put(`/api/v1/users/${xia.id}/follow`).expect(204);
+    await zoeAgent.put(`/api/v1/users/${xia.id}/follow`).expect(200);
     await setting(zoeAgent, { messagesFrom: 'following' });
     expect((await profile(yanAgent, zoe.id)).canMessage).toBe(false);
     expect((await profile(xiaAgent, zoe.id)).canMessage).toBe(true);

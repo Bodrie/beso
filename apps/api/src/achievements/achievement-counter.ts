@@ -194,6 +194,9 @@ export class AchievementCounter {
         return this.prisma.poll.count({ where: { post: { authorId: userId } } });
       case 'poll-votes':
         return this.prisma.pollVote.count({ where: { userId } });
+      // Cleared stories still count: the row outlives the story for exactly this (ADR 0026).
+      case 'stories':
+        return this.prisma.story.count({ where: { userId } });
       case 'likes-given':
         return this.prisma.postLike.count({ where: { userId } });
       case 'reactions-given': {
@@ -249,6 +252,16 @@ export class AchievementCounter {
             WHERE p.author_id = ${userId}::uuid
             GROUP BY pv.post_id
           ) AS per_poll`);
+      // Views go when a story's day is over, so this reads the stories on show: earned is
+      // earned, and the check runs when a view is made.
+      case 'top-story-views':
+        return this.scalar(Prisma.sql`
+          SELECT COALESCE(MAX(n), 0)::int AS count FROM (
+            SELECT COUNT(*) AS n FROM story_views AS sv
+            JOIN stories AS s ON s.id = sv.story_id
+            WHERE s.user_id = ${userId}::uuid
+            GROUP BY sv.story_id
+          ) AS per_story`);
       case 'top-post-reposts':
         return this.scalar(Prisma.sql`
           SELECT COALESCE(MAX(repost_count), 0)::int AS count

@@ -23,6 +23,8 @@ const notification = (overrides: Partial<Notification>): Notification => ({
   comment: null,
   readAt: null,
   createdAt: '2026-10-22T10:00:00.000Z',
+  others: 0,
+  otherActors: [],
   ...overrides,
 });
 
@@ -90,6 +92,9 @@ describe('notificationPush', () => {
   it('leads a follow to the follower and keeps long bodies short', () => {
     const follow = notificationPush(notification({ type: 'USER_FOLLOWED', post: null }));
     expect(follow).toMatchObject({ body: 'Started following you', url: '/u/bob' });
+    // A request to follow a private account (ADR 0025) opens where it is answered.
+    const request = notificationPush(notification({ type: 'FOLLOW_REQUESTED', post: null }));
+    expect(request).toMatchObject({ body: 'Asked to follow you', url: '/follow-requests' });
 
     const long = notificationPush(
       notification({ post: { id: actor.id, excerpt: 'x'.repeat(400) } }),

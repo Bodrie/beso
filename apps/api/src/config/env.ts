@@ -117,8 +117,28 @@ export const envSchema = z
     VAPID_SUBJECT: unsetWhenEmpty(
       z.string().regex(/^(mailto:|https:\/\/)\S+$/, 'a mailto: or https: URL'),
     ),
+    /**
+     * Link cards (ADR 0024): whether the API reads the pages members link to. Every such read
+     * shows this server's own address to a site a member chose, so it is on by default in
+     * development only; `on` is the deliberate choice everywhere else.
+     */
+    LINK_PREVIEWS: unsetWhenEmpty(z.enum(['on', 'off'])),
+    /**
+     * Sign in with Google (ADR 0028): the OAuth client of a Google Cloud project whose redirect
+     * address is `<WEB_URL>/api/v1/auth/google/callback`. Both or neither: without them the
+     * button is not offered and the routes answer that it is off.
+     */
+    GOOGLE_CLIENT_ID: unsetWhenEmpty(z.string().min(1)),
+    GOOGLE_CLIENT_SECRET: unsetWhenEmpty(z.string().min(1)),
   })
   .superRefine((env, context) => {
+    if ((env.GOOGLE_CLIENT_ID === undefined) !== (env.GOOGLE_CLIENT_SECRET === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_CLIENT_ID'],
+        message: 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together: set both or neither',
+      });
+    }
     const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT];
     if (vapid.some((value) => value === undefined) && vapid.some((value) => value !== undefined)) {
       context.addIssue({

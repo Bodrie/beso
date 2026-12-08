@@ -1,9 +1,11 @@
 import {
+  type FollowState,
   type MeResponse,
   type UpdateProfileInput,
   type UpdateSettingsInput,
   type UserList,
   type UserPublic,
+  followStateSchema,
   meResponseSchema,
   userListSchema,
   userPublicSchema,
@@ -36,8 +38,11 @@ export const fetchUsers = ({
 export const fetchSuggestions = (limit: number, signal?: AbortSignal): Promise<UserList> =>
   api.get(`/users/suggestions${queryString({ limit })}`, userListSchema, { signal });
 
-export const followUser = (userId: string): Promise<void> => api.put(`/users/${userId}/follow`);
+/** Follows, or asks to when the account is private (ADR 0025); the answer says which. */
+export const followUser = (userId: string): Promise<FollowState> =>
+  api.put(`/users/${userId}/follow`, undefined, { schema: followStateSchema });
 
+/** Unfollows, or takes back a request that still waits. */
 export const unfollowUser = (userId: string): Promise<void> =>
   api.delete(`/users/${userId}/follow`);
 

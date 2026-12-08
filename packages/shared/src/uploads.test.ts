@@ -8,6 +8,10 @@ describe('uploadKeySchema', () => {
     expect(
       uploadKeySchema.safeParse('group/01a13ed6-d3ec-71cb-b39f-fbc256a293b9.webp').success,
     ).toBe(true);
+    // A link card's picture is stored beside the uploads (ADR 0024).
+    expect(
+      uploadKeySchema.safeParse('link/01a13ed6-d3ec-71cb-b39f-fbc256a293b9.webp').success,
+    ).toBe(true);
     for (const bad of [
       'avatar/01a13ed6-d3ec-71cb-b39f-fbc256a293b9.png',
       'other/01a13ed6-d3ec-71cb-b39f-fbc256a293b9.webp',

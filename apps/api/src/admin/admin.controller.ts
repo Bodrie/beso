@@ -47,6 +47,12 @@ export class AdminController {
     return this.admin.deleteComment(user.id, params.id);
   }
 
+  @Delete('stories/:id')
+  @HttpCode(204)
+  deleteStory(@CurrentUser() user: AuthUser, @Param() params: IdParamDto): Promise<void> {
+    return this.admin.deleteStory(user.id, params.id);
+  }
+
   @Post('users/:userId/suspend')
   @HttpCode(204)
   suspend(@CurrentUser() user: AuthUser, @Param() params: UserIdParamDto): Promise<void> {

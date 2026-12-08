@@ -56,7 +56,7 @@ describe('admin: the role, the queue, and what an admin may do (ADR 0016)', () =
     aliceAgent = await agentFor(t, alice);
     bobAgent = await agentFor(t, bob);
     carolAgent = await agentFor(t, carol);
-    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(204);
+    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(200);
   });
 
   afterAll(async () => {
@@ -120,6 +120,7 @@ describe('admin: the role, the queue, and what an admin may do (ADR 0016)', () =
       gone: true,
       excerpt: null,
       postId: null,
+      imageUrl: null,
       member: null,
     });
     expect(open.items[1]?.target).toMatchObject({

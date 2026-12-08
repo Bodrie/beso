@@ -1,8 +1,10 @@
 import {
+  NO_PASSWORD_YET,
   changeEmailSchema,
   changePasswordSchema,
   confirmEmailChangeSchema,
   forgotPasswordSchema,
+  googleLinkRequestSchema,
   loginSchema,
   registerSchema,
   resetPasswordSchema,
@@ -35,6 +37,28 @@ export const authHandlers = [
     if (!mockDb.refreshable) return unauthorized();
     mockDb.user ??= upsertUser(makeUser());
     return HttpResponse.json({ user: mockDb.user });
+  }),
+
+  http.get(`${API}/auth/providers`, () => {
+    mockDb.calls.providers += 1;
+    return HttpResponse.json({ google: mockDb.googleSignIn });
+  }),
+
+  /** Connecting from Settings: where the browser would go (the fake API has no Google). */
+  http.post(`${API}/auth/google/link`, async ({ request }) => {
+    if (!mockDb.user) return unauthorized();
+    const body = googleLinkRequestSchema.safeParse(await request.json());
+    if (!body.success || body.data.password !== TEST_PASSWORD) {
+      return apiError(400, 'VALIDATION_ERROR', 'Validation failed', { password: 'Wrong password' });
+    }
+    return HttpResponse.json({ url: 'https://accounts.google.test/auth?state=mock' });
+  }),
+
+  http.delete(`${API}/auth/google`, () => {
+    if (!mockDb.user) return unauthorized();
+    if (!mockDb.user.hasPassword) return apiError(400, 'BAD_REQUEST', NO_PASSWORD_YET);
+    mockDb.user.google = null;
+    return new HttpResponse(null, { status: 204 });
   }),
 
   http.post(`${API}/auth/login`, async ({ request }) => {

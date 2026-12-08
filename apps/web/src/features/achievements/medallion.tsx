@@ -79,6 +79,9 @@ import {
   UtensilsCrossedIcon,
   ZapIcon,
   VoteIcon,
+  CircleFadingPlusIcon,
+  FilmIcon,
+  ScanEyeIcon,
 } from 'lucide-react';
 
 /**
@@ -160,6 +163,9 @@ const ICONS: Record<AchievementIcon, LucideIcon> = {
   'list-checks': ListChecksIcon,
   vote: VoteIcon,
   'chart-bar-big': ChartBarBigIcon,
+  'circle-fading-plus': CircleFadingPlusIcon,
+  film: FilmIcon,
+  'scan-eye': ScanEyeIcon,
 };
 
 /** The tier tokens of `index.css`; a badge without tiers wears the accent. */

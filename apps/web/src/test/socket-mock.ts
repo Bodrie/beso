@@ -165,7 +165,8 @@ function defaultAckHandlers(socket: FakeSocket): Record<string, AckHandler> {
       const user = mockDb.user;
       const parsed = sendMessagePayloadSchema.safeParse(payload);
       if (!user || !parsed.success) return validationFailed;
-      const { conversationId, content, postId, replyToId, voiceKey, voicePeaks } = parsed.data;
+      const { conversationId, content, postId, replyToId, voiceKey, voicePeaks, storyId } =
+        parsed.data;
       if (!memberRow(user.id, conversationId)) return notFound;
       const message = storeMessage(
         conversationId,
@@ -175,6 +176,7 @@ function defaultAckHandlers(socket: FakeSocket): Record<string, AckHandler> {
         postId,
         replyToId,
         voiceKey ? { key: voiceKey, peaks: voicePeaks ?? [] } : undefined,
+        storyId,
       );
       queueMicrotask(() => socket.serverEmit(SOCKET_EVENTS.messageNew, message));
       return { ok: true, message };

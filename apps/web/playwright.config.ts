@@ -76,6 +76,12 @@ export default defineConfig({
         // from the preview proxy's address: a full run asks GET /auth/me ~100 times a minute,
         // and the 429s that follow leave every later page without a session.
         THROTTLE_LIMIT: '10000',
+        // No spec may send the API out on the web: the seeded card is all the suite shows.
+        LINK_PREVIEWS: 'off',
+        // Nor to Google: without an OAuth client the sign-in pages show no Google button
+        // (ADR 0028), whatever the developer's own `.env` has.
+        GOOGLE_CLIENT_ID: '',
+        GOOGLE_CLIENT_SECRET: '',
         ...VAPID_ENV,
       },
     },

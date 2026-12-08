@@ -57,6 +57,34 @@ import path from 'node:path';
 // remains on the first paint is schema. E1 (`zod/mini`, about 25 kB) is the way back.
 // R24 (pins and search in a chat) is lazy chat code but for `pinnedMessageId`, two system
 // line types and their wording; measured 261.13 kB.
+// R25 (grouped notifications, a switch per kind): the kind of every notification type, the
+// group key and the folding of a pushed notification into its item are on the first paint
+// with the bell, about 0.33 kB; the sentence and the switches are lazy; measured 261.46 kB.
+// R26 (link cards): the card's shape in the post schema, the push that brings it to the author
+// and its frame on the post while the chunk loads are on the first paint, about 0.21 kB; the
+// card itself is a lazy chunk; measured 261.67 kB, 0.33 under.
+// 262 → 263 (C4, private accounts): `isPrivate` and `requestedByMe` on every public profile,
+// `followersOnly` on every post, the follow route's answer and two notification types are
+// shared schema, and the follow button's third state ("Requested") with the hook that settles
+// it, the lock on a followers-only post and what a pushed answer refreshes are on the feed and
+// in the right bar; about 0.6 kB together. The requests page, the closed profile, the settings
+// switch and their fetchers are lazy; measured 262.34 kB. As with R23 there was nothing left
+// to move out: E1 (`zod/mini`) remains the way back.
+// F8 (stories) is lazy from the row on Home to the viewer, the composer and their schemas (an
+// entry of their own, `@beso/shared/stories`); what rides on the first paint is the upload kind,
+// the report target, the story a chat message cites and its send-input field, the query keys
+// and Home's lazy mount, about 0.2 kB; measured 262.56 kB, 0.44 under.
+// 263 → 262 (R27, passkeys). The sign-in page gained one button and a hook that loads the
+// ceremony and its library on the press, about 0.1 kB; but the new lazy chunk made the bundler
+// cut TanStack Query's core into one more initial file (+0.4 kB of glue, 262.97 kB). Query is
+// now a chunk of its own in `vite.config.ts`, like the React runtime: 22 initial files instead
+// of 26 and 261.31 kB, so the budget comes back down.
+// R28 (sign in with Google) left it alone: `hasPassword` and `google` on every "me" and the
+// shared schemas of the round trip are on the first paint, about 0.2 kB; the sign-in page's
+// button, its question to the server and the sentence for a failed round trip are one lazy
+// chunk (the button waits for the server's answer anyway), and the Settings card with its
+// fetchers (`lib/api/google.ts`) is lazy too; measured 261.56 kB. With the button on the page
+// itself it was 262.08 kB.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

@@ -92,6 +92,36 @@ test.describe('on a phone', () => {
     await expectInside(['Edit profile', 'Invite friends']);
   });
 
+  test('a follow request keeps its name on a narrow phone, the two answers under it', async ({
+    browser,
+  }) => {
+    // Beside the name the two buttons left it 59 px at 360: on a phone they are a row of their
+    // own under it, half the row each.
+    const context = await contextAs(browser, 'dana');
+    const dana = await context.newPage();
+    await dana.setViewportSize({ width: 360, height: 800 });
+    await dana.goto('/follow-requests');
+    const row = dana.getByRole('list', { name: 'Follow requests' }).getByRole('listitem').first();
+    await expect(row.getByRole('button', { name: /^Accept / })).toBeVisible();
+    const [frame, accept, decline, name] = await Promise.all([
+      row.boundingBox(),
+      row.getByRole('button', { name: /^Accept / }).boundingBox(),
+      row.getByRole('button', { name: /^Decline / }).boundingBox(),
+      row.getByRole('link').first().boundingBox(),
+    ]);
+    if (!frame || !accept || !decline || !name) throw new Error('The request row has no box');
+    expect(accept.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(accept.y).toBe(decline.y);
+    // About half the row each (their words differ in width by a pixel or two).
+    expect(Math.min(accept.width, decline.width)).toBeGreaterThan(frame.width / 3);
+    expect(accept.x).toBeGreaterThanOrEqual(frame.x);
+    expect(decline.x + decline.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(await dana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      360,
+    );
+    await context.close();
+  });
+
   test('"Follows you" sits under the follow button and its row is as tall as the others', async ({
     page,
   }) => {
@@ -194,6 +224,12 @@ test.describe('on a phone', () => {
       const like = post.getByRole('button', { name: /^Like/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
 
+      // The taps go to a place on the screen. With the stories above the composer a new post
+      // starts at the very bottom of a phone, under the toast that says it was posted: the
+      // words are brought to the middle first.
+      await post
+        .getByText(text, { exact: true })
+        .evaluate((element) => element.scrollIntoView({ block: 'center' }));
       const box = await post.getByText(text, { exact: true }).boundingBox();
       if (!box) throw new Error('The text has no box');
       const point = { x: box.x + 8, y: box.y + box.height / 2 };

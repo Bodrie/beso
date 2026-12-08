@@ -1,7 +1,9 @@
 import { BellIcon, Loader2Icon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { EmptyState, ErrorState } from '@/components/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useFollowRequestCount } from '@/features/users/use-follow-requests';
 import { flattenPages } from '@/lib/infinite';
 import { useInfiniteScroll } from '@/lib/use-infinite-scroll';
 import { usePageTitle } from '@/lib/use-page-title';
@@ -10,6 +12,9 @@ import { useMarkAllNotificationsRead, useNotifications } from './use-notificatio
 
 export function NotificationsPage() {
   usePageTitle('Notifications');
+  // Requests to follow a private account (ADR 0025) wait here whatever the list shows of
+  // them: the rows age out, and their kind can be switched off.
+  const waiting = useFollowRequestCount();
   return (
     <div className="space-y-4">
       <div className="bg-card rounded-xl border p-4">
@@ -18,6 +23,18 @@ export function NotificationsPage() {
           Likes, comments, reactions, follows and mentions of you.
         </p>
       </div>
+      {waiting > 0 ? (
+        <Link
+          to="/follow-requests"
+          className="bg-card hover:bg-accent flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium"
+        >
+          Follow requests
+          <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">
+            {waiting}
+            <span className="sr-only"> waiting</span>
+          </span>
+        </Link>
+      ) : null}
       <NotificationList />
     </div>
   );

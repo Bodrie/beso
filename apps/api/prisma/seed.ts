@@ -33,6 +33,18 @@ const FIXED_USERS = [
   { email: 'carol@example.com', username: 'carol', name: 'Carol Clark', city: 'Varna' },
 ] as const;
 
+/**
+ * A private account (ADR 0025), for the demo and the end-to-end checks: bob follows her, two
+ * members wait for her answer, and alice has no tie to her and sees the header only.
+ */
+const PRIVATE_USER = {
+  email: 'dana@example.com',
+  username: 'dana',
+  name: 'Dana Dimitrova',
+  city: 'Burgas',
+  bio: 'Sea swims, slow mornings. Friends only.',
+};
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error('DATABASE_URL is not set');
@@ -73,6 +85,38 @@ async function seedFile(
   const { width, height } = await sharp(data).metadata();
   await prisma.upload.create({ data: { key, ownerId, kind, width, height, bytes: data.length } });
   return key;
+}
+
+/**
+ * A link card as if the API had read the page (ADR 0024): the row, and its picture among the
+ * files, which is nobody's upload. Returns the row's id.
+ */
+async function seedLinkCard(card: {
+  url: string;
+  site: string;
+  title: string;
+  description: string;
+  picture: string;
+}): Promise<string> {
+  const imageKey = `link/${randomUUID()}.webp`;
+  const image = await placeholderPostImage(card.picture, card.url, { width: 1200, height: 630 });
+  await mkdir(path.join(uploadsDir, 'link'), { recursive: true });
+  await writeFile(path.join(uploadsDir, imageKey), image);
+  const row = await prisma.linkPreview.create({
+    data: {
+      url: card.url,
+      status: 'ready',
+      site: card.site,
+      title: card.title,
+      description: card.description,
+      imageKey,
+      imageWidth: 1200,
+      imageHeight: 630,
+      checkedAt: new Date(),
+    },
+    select: { id: true },
+  });
+  return row.id;
 }
 
 /** Pictures for a post: generated files of the author's, attached in order. */
@@ -133,7 +177,7 @@ async function truncateAll(): Promise<void> {
   );
   // Generated files from previous runs are orphans once their rows are gone.
   await Promise.all(
-    ['avatar', 'cover', 'post', 'message'].map((kind) =>
+    ['avatar', 'cover', 'post', 'message', 'link', 'story'].map((kind) =>
       rm(path.join(uploadsDir, kind), { recursive: true, force: true }),
     ),
   );
@@ -146,7 +190,10 @@ async function seed(): Promise<void> {
   await truncateAll();
 
   // --- users -------------------------------------------------------------
-  const takenUsernames = new Set<string>(FIXED_USERS.map((u) => u.username));
+  const takenUsernames = new Set<string>([
+    ...FIXED_USERS.map((u) => u.username),
+    PRIVATE_USER.username,
+  ]);
   const fakeUsers = Array.from({ length: FAKE_USER_COUNT }, () => {
     const firstName = faker.person.firstName();
     const lastName = faker.person.lastName();
@@ -493,7 +540,12 @@ async function seed(): Promise<void> {
   // Dated a few days back so they sit inside the trending window without topping the feeds.
   const [alice, bob, carol] = users;
   if (alice && bob && carol) {
-    const tagged: { author: typeof alice; content: string; pictures?: string[] }[] = [
+    const tagged: {
+      author: typeof alice;
+      content: string;
+      pictures?: string[];
+      link?: Parameters<typeof seedLinkCard>[0];
+    }[] = [
       {
         author: alice,
         content: 'Who is up for a hike this #weekend? @bob @carol bring the good snacks.',
@@ -507,6 +559,14 @@ async function seed(): Promise<void> {
       {
         author: alice,
         content: 'Reading list for the #weekend: https://example.com/reading #beso',
+        link: {
+          url: 'https://example.com/reading',
+          site: 'example.com',
+          title: 'Twelve long reads for a slow weekend',
+          description:
+            'Essays on mountains, bread and lighthouses, and on the people who keep all three going.',
+          picture: 'Long reads',
+        },
       },
     ];
     const byUsername = new Map(users.map((user) => [user.username, user.id]));
@@ -517,6 +577,7 @@ async function seed(): Promise<void> {
         data: {
           authorId: item.author.id,
           content: item.content,
+          linkPreviewId: item.link ? await seedLinkCard(item.link) : null,
           createdAt,
           mentions: {
             create: entities.mentions
@@ -770,8 +831,110 @@ async function seed(): Promise<void> {
     });
   }
 
+  // --- stories (ADR 0026): today's, so the row above the feed has something for a day after
+  // a seed. Words on grounds. The follows above are left as they fell (specs rely on them), so
+  // besides the demo accounts' own stories two of the members alice follows share one: her row
+  // then shows others whoever those turned out to be.
+  const [storyAlice, storyBob, storyCarol] = users;
+  if (storyAlice && storyBob && storyCarol) {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60_000);
+    const story = (userId: string, text: string, background: string, hours: number) => ({
+      userId,
+      text,
+      background,
+      createdAt: hoursAgo(hours),
+      expiresAt: hoursAgo(hours - 24),
+    });
+    const followed = follows
+      .filter((f) => f.followerId === storyAlice.id && f.followeeId !== storyBob.id)
+      .slice(0, 2);
+    const stories = await prisma.story.createManyAndReturn({
+      data: [
+        story(storyBob.id, 'Coffee first. Then the world.', 'sunset', 2),
+        story(storyBob.id, 'Second cup. The world can wait.', 'forest', 1),
+        story(storyCarol.id, 'Rain on the roof, book on the knee.', 'plum', 3),
+        story(storyAlice.id, 'New here? Say hello.', 'ocean', 4),
+        ...followed.map((f, index) =>
+          story(
+            f.followeeId,
+            ['Long walk, no plan.', 'Somebody bring cake.'][index] ?? 'Hello.',
+            ['slate', 'sand'][index] ?? 'ocean',
+            5 + index,
+          ),
+        ),
+      ],
+      select: { id: true, userId: true },
+    });
+    // Carol has opened bob's first one already.
+    const first = stories.find((row) => row.userId === storyBob.id);
+    if (first) {
+      await prisma.storyView.create({ data: { storyId: first.id, viewerId: storyCarol.id } });
+    }
+  }
+
+  // --- a private account (ADR 0025). Made after everything above, so the random data keeps
+  // its shape, and dated before everyone else, so the lists of people (newest first) keep
+  // their order and their first pages.
+  const [, , , ...others] = users;
+  const dana = await prisma.user.create({
+    data: {
+      ...PRIVATE_USER,
+      website: null,
+      passwordHash,
+      emailVerifiedAt: new Date(),
+      achievementsCheckedAt: null,
+      isPrivate: true,
+      createdAt: new Date(Date.now() - 400 * 24 * 60 * 60_000),
+    },
+    select: { id: true, username: true },
+  });
+  await prisma.user.update({
+    where: { id: dana.id },
+    data: {
+      avatarKey: await seedFile('avatar', dana.id, await placeholderAvatar(dana.username, dana.id)),
+    },
+  });
+  await prisma.post.createMany({
+    data: [
+      {
+        authorId: dana.id,
+        content: 'First swim of the season. The water has not heard that it is spring.',
+        createdAt: new Date(Date.now() - 6 * 24 * 60 * 60_000),
+      },
+      {
+        authorId: dana.id,
+        content: 'Only the people I let in read this, which makes it easier to write.',
+        createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000),
+      },
+    ],
+  });
+  const asking = others.slice(4, 6);
+  if (seedBob) {
+    await prisma.follow.createMany({
+      data: [
+        { followerId: seedBob.id, followeeId: dana.id },
+        { followerId: dana.id, followeeId: seedBob.id },
+      ],
+    });
+  }
+  await prisma.followRequest.createMany({
+    data: asking.map((user, index) => ({
+      requesterId: user.id,
+      targetId: dana.id,
+      createdAt: new Date(Date.now() - (index + 1) * 60 * 60_000),
+    })),
+  });
+  await prisma.notification.createMany({
+    data: asking.map((user, index) => ({
+      userId: dana.id,
+      type: NotificationType.FOLLOW_REQUESTED,
+      actorId: user.id,
+      createdAt: new Date(Date.now() - (index + 1) * 60 * 60_000),
+    })),
+  });
+
   console.log(
-    `Seeded ${users.length} users (avatars in ${uploadsDir}), ${follows.length} follows, ${posts.length} posts, ${likes.length} likes, ${comments.length} comments, ${reactions.length} reactions.`,
+    `Seeded ${users.length + 1} users (avatars in ${uploadsDir}), ${follows.length} follows, ${posts.length} posts, ${likes.length} likes, ${comments.length} comments, ${reactions.length} reactions.`,
   );
 }
 

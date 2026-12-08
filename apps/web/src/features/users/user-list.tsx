@@ -2,6 +2,7 @@ import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { UserPublic } from '@beso/shared';
 import { cn } from 'cn';
 import { Loader2Icon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { EmptyState, ErrorState } from '@/components/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type Pages, flattenPages } from '@/lib/infinite';
@@ -13,10 +14,12 @@ type UserListProps = {
   empty: { title: string; description?: string };
   errorMessage: string;
   label: string;
+  /** What a row offers in place of the follow button (the answer to a follow request). */
+  action?: (user: UserPublic) => ReactNode;
 };
 
 /** Any cursor-paginated list of people, in one card with dividers. */
-export function UserList({ query, empty, errorMessage, label }: UserListProps) {
+export function UserList({ query, empty, errorMessage, label, action }: UserListProps) {
   const sentinelRef = useInfiniteScroll({
     enabled: query.hasNextPage && !query.isFetchingNextPage,
     onReachEnd: () => void query.fetchNextPage(),
@@ -40,7 +43,7 @@ export function UserList({ query, empty, errorMessage, label }: UserListProps) {
         )}
       >
         {users.map((user) => (
-          <UserListItem key={user.id} user={user} />
+          <UserListItem key={user.id} user={user} action={action?.(user)} />
         ))}
       </ul>
       <div ref={sentinelRef} aria-hidden="true" className="h-px" />

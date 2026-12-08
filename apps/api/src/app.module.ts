@@ -20,13 +20,16 @@ import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { HttpThrottlerGuard } from './common/guards/http-throttler.guard.js';
 import { type Env, validateEnv } from './config/env.js';
 import { FollowsModule } from './follows/follows.module.js';
+import { GoogleModule } from './google/google.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitesModule } from './invites/invites.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { AppLoggerModule } from './logging/logger.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { PasskeysModule } from './passkeys/passkeys.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { StoriesModule } from './stories/stories.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PushModule } from './push/push.module.js';
 import { SearchModule } from './search/search.module.js';
@@ -64,11 +67,14 @@ import { UsersModule } from './users/users.module.js';
     // For the global AuthGuard below.
     TokensModule,
     AuthModule,
+    PasskeysModule,
+    GoogleModule,
     UsersModule,
     ModerationModule,
     AccountModule,
     UploadsModule,
     PostsModule,
+    StoriesModule,
     CommentsModule,
     TagsModule,
     SearchModule,

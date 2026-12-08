@@ -15,7 +15,9 @@ import { useCreatePost, useToggleRepost } from './use-post-mutations';
 /**
  * One control, two outcomes (ADR 0017): the popover offers an optional text; without it the
  * button is a plain repost (or its undo), with it a quote post of the viewer's own. On the
- * viewer's own posts only the count shows, since one cannot repost oneself.
+ * viewer's own posts only the count shows, since one cannot repost oneself; and on a private
+ * account's (ADR 0025), which nobody carries further, unless a repost from before the account
+ * went private is still there to take back.
  */
 export function RepostControl({ post }: { post: Post }) {
   const me = useCurrentUser();
@@ -26,7 +28,7 @@ export function RepostControl({ post }: { post: Post }) {
   const textareaId = useId();
   const quoting = text.trim().length > 0;
 
-  if (post.author.id === me.id) {
+  if (post.author.id === me.id || (post.followersOnly && !post.repostedByMe)) {
     return (
       <span className="text-muted-foreground inline-flex h-8 items-center gap-1.5 px-3 text-sm font-medium">
         <Repeat2Icon className="size-4" aria-hidden="true" />

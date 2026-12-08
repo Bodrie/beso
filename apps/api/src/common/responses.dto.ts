@@ -12,6 +12,7 @@ import {
   inviteSchema,
   markReadResultSchema,
   meResponseSchema,
+  followStateSchema,
   knownFollowersSchema,
   memberListSchema,
   messageListSchema,
@@ -62,6 +63,7 @@ export class AchievementStatsDto extends createZodDto(achievementStatsSchema) {}
 export class UserPublicDto extends createZodDto(userPublicSchema) {}
 export class UserListDto extends createZodDto(userListSchema) {}
 export class KnownFollowersDto extends createZodDto(knownFollowersSchema) {}
+export class FollowStateDto extends createZodDto(followStateSchema) {}
 /** People in the blocked and muted lists (summaries, not profiles). */
 export class MemberListDto extends createZodDto(memberListSchema) {}
 

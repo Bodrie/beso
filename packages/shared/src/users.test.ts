@@ -1,10 +1,54 @@
 import {
   emailSchema,
+  followStateSchema,
   listUsersQuerySchema,
   updateProfileSchema,
+  userPublicSchema,
   usernameSchema,
   websiteSchema,
 } from './users.js';
+
+describe('private accounts (ADR 0025)', () => {
+  const profile = {
+    id: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9',
+    username: 'dana',
+    name: 'Dana',
+    avatarUrl: null,
+    ring: null,
+    bio: null,
+    city: null,
+    website: null,
+    coverUrl: null,
+    createdAt: '2026-10-15T10:00:00.000Z',
+    counts: { posts: 2, followers: 1, following: 1 },
+    followedByMe: false,
+    followsMe: false,
+    blocked: false,
+    blockedMe: false,
+    muted: false,
+    pinnedPostId: null,
+    featuredBadges: [],
+    canMessage: true,
+  };
+
+  it('reads a profile from an API older than the flags as open and not asked', () => {
+    expect(userPublicSchema.parse(profile)).toMatchObject({
+      isPrivate: false,
+      requestedByMe: false,
+    });
+    expect(
+      userPublicSchema.parse({ ...profile, isPrivate: true, requestedByMe: true }),
+    ).toMatchObject({ isPrivate: true, requestedByMe: true });
+  });
+
+  it('answers a follow with which of the two it was', () => {
+    expect(followStateSchema.parse({ following: false, requested: true })).toEqual({
+      following: false,
+      requested: true,
+    });
+    expect(followStateSchema.safeParse({ following: true }).success).toBe(false);
+  });
+});
 
 describe('usernameSchema', () => {
   it('normalises to lowercase and trims', () => {

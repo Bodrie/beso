@@ -95,6 +95,8 @@ describe('ChatGateway', () => {
       comment: null,
       readAt: null,
       createdAt: '2026-10-20T10:00:00.000Z',
+      others: 0,
+      otherActors: [],
     };
 
     gateway.onNotificationCreated(new NotificationCreatedEvent(recipient.id, notification));
@@ -139,6 +141,7 @@ describe('ChatGateway', () => {
       imageUrl: null,
       sharedPost: null,
       replyTo: null,
+      story: null,
       editedAt: '2026-10-20T10:01:00.000Z',
       deletedAt: null,
       system: null,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './common.js';
+import { linkCardSchema } from './links.js';
 import { tooLong } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { postImageKeySchema, storedImageSchema } from './uploads.js';
@@ -124,6 +125,16 @@ export const postSchema = z.object({
   poll: pollSchema.nullable(),
   /** A badge the author shares (ADR 0021, "Rewards"), shown as a card under the text. */
   achievement: z.string().nullable(),
+  /**
+   * The card of the text's first link (ADR 0024); only a post with nothing else attached has
+   * one, and only once the page was read. Absent from an API older than the cards.
+   */
+  link: linkCardSchema.nullable().default(null),
+  /**
+   * The author's account is private (ADR 0025): only their followers read the post, and nobody
+   * else reposts or quotes it.
+   */
+  followersOnly: z.boolean().default(false),
   /** On feed and profile items only: who reposted it and when; null when the item is the post itself. */
   repost: z.object({ by: userSummarySchema, at: z.iso.datetime() }).nullable(),
   /** Null until the first edit. */

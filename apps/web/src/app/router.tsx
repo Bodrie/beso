@@ -69,6 +69,13 @@ export const routes: RouteObject[] = [
                 }),
               },
               {
+                path: 'follow-requests',
+                lazy: async () => ({
+                  Component: (await import('@/features/users/follow-requests-page'))
+                    .FollowRequestsPage,
+                }),
+              },
+              {
                 path: 'notifications',
                 lazy: async () => ({
                   Component: (await import('@/features/notifications/notifications-page'))

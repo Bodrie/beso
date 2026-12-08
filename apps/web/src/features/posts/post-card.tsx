@@ -1,6 +1,13 @@
 import { type CommentSort, POST_MAX_LENGTH, type Post } from '@beso/shared';
 import { cn } from 'cn';
-import { BookmarkIcon, HeartIcon, MessageCircleIcon, PinIcon, Repeat2Icon } from 'lucide-react';
+import {
+  BookmarkIcon,
+  HeartIcon,
+  LockIcon,
+  MessageCircleIcon,
+  PinIcon,
+  Repeat2Icon,
+} from 'lucide-react';
 import { type ReactNode, Suspense, lazy, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -31,6 +38,9 @@ import { queryKeys } from '@/lib/query-keys';
 const PostBadge = lazy(async () => ({
   default: (await import('@/features/achievements/badge-card')).PostBadge,
 }));
+
+// The card of the text's first link (ADR 0024): a chunk of its own, like the badge.
+const LinkCard = lazy(async () => ({ default: (await import('./link-card')).LinkCard }));
 
 type PostCardProps = {
   post: Post;
@@ -118,6 +128,14 @@ export function PostCard({
               </time>
               <span className="sr-only">, {formatDateTime(post.createdAt)}, open post</span>
             </Link>
+            {post.followersOnly ? (
+              // A private account's post (ADR 0025): read by its followers, carried on by nobody.
+              <>
+                {' '}
+                <LockIcon className="inline size-3 align-[-1px]" aria-hidden="true" />
+                <span className="sr-only">Only followers can see this</span>
+              </>
+            ) : null}
             {post.editedAt ? (
               <>
                 {' · '}
@@ -185,6 +203,19 @@ export function PostCard({
               username={post.author.username}
               className="mt-3"
             />
+          </Suspense>
+        ) : null}
+        {post.link ? (
+          // The frame of the card while its chunk loads: the picture's space, then the text's.
+          <Suspense
+            fallback={
+              <div className="mt-3 rounded-lg border">
+                {post.link.image ? <div className="aspect-[1.91/1]" /> : null}
+                <div className="h-20" />
+              </div>
+            }
+          >
+            <LinkCard link={post.link} className="mt-3" />
           </Suspense>
         ) : null}
         {post.quotedPost ? <QuotedPostCard embed={post.quotedPost} className="mt-3" /> : null}

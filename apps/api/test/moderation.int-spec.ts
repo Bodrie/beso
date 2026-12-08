@@ -55,10 +55,10 @@ describe('moderation: block, mute, report (ADR 0016)', () => {
     aliceAgent = await agentFor(t, alice);
     bobAgent = await agentFor(t, bob);
     carolAgent = await agentFor(t, carol);
-    await aliceAgent.put(`/api/v1/users/${bob.id}/follow`).expect(204);
-    await bobAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
-    await carolAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
-    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(204);
+    await aliceAgent.put(`/api/v1/users/${bob.id}/follow`).expect(200);
+    await bobAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
+    await carolAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
+    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(200);
   });
 
   afterAll(async () => {

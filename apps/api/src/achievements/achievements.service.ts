@@ -169,7 +169,8 @@ export class AchievementsService {
 
   /**
    * `GET /users/:id/achievements`: what the member earned. Empty when they hide their badges
-   * (from everyone but themselves), across a block and for a suspended member.
+   * (from everyone but themselves), across a block, for a suspended member, and for a private
+   * account the viewer does not follow (ADR 0025).
    */
   async list(viewerId: string, userId: string): Promise<AchievementList> {
     const user = await this.prisma.user.findUnique({
@@ -181,7 +182,8 @@ export class AchievementsService {
       const hidden =
         !toUserSettings(user.settings).showAchievements ||
         user.suspendedAt !== null ||
-        (await this.visibility.isBlockedBetween(viewerId, userId));
+        (await this.visibility.isBlockedBetween(viewerId, userId)) ||
+        (await this.visibility.isClosedTo(viewerId, userId));
       if (hidden) return { items: [], nextCursor: null };
     }
     // An account from before F2 that nothing has counted yet shows its badges at once.

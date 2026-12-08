@@ -47,6 +47,30 @@ describe('VisibilityService.viewersOf', () => {
     await expect(visibility.viewersOf(['carol'], ['bob', 'carol'])).resolves.toEqual(['carol']);
   });
 
+  it('narrows the viewers to the followers of a private author of the post (ADR 0025)', async () => {
+    prisma.user.findUnique.mockResolvedValue({ isPrivate: true } as never);
+    prisma.follow.findMany.mockResolvedValue([{ followerId: 'dave' }] as never);
+
+    // "bob liked carol's post": of bob's followers, only who follows carol, and carol herself.
+    await expect(
+      visibility.viewersOf(['alice', 'dave', 'carol'], ['bob', 'carol'], 'carol'),
+    ).resolves.toEqual(['dave', 'carol']);
+    expect(prisma.follow.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { followeeId: 'carol', followerId: { in: ['alice', 'dave', 'carol'] } },
+      }),
+    );
+
+    // An open account narrows nothing, and without a post nothing is asked.
+    prisma.user.findUnique.mockResolvedValue({ isPrivate: false } as never);
+    await expect(visibility.viewersOf(['alice'], ['bob', 'carol'], 'carol')).resolves.toEqual([
+      'alice',
+    ]);
+    prisma.user.findUnique.mockClear();
+    await visibility.viewersOf(['alice'], ['bob']);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
   it('answers nobody when a subject is suspended, and asks nothing for no viewers', async () => {
     prisma.user.count.mockResolvedValue(1);
     await expect(visibility.viewersOf(['alice'], ['bob'])).resolves.toEqual([]);

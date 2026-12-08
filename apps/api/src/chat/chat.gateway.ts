@@ -17,6 +17,7 @@ import {
   type ConversationRef,
   type MarkReadAck,
   type MessageAck,
+  type PostLinkPayload,
   SOCKET_EVENTS,
   type TypingUpdate,
   markReadPayloadSchema,
@@ -39,6 +40,7 @@ import {
   MessageUpdatedEvent,
 } from '../events/conversation.events.js';
 import { NotificationCreatedEvent } from '../events/notification.events.js';
+import { PostLinkResolvedEvent } from '../events/post.events.js';
 import { ProfileUpdatedEvent, UserSettingsChangedEvent } from '../events/user.events.js';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
 import { UsersService } from '../users/users.service.js';
@@ -343,6 +345,13 @@ export class ChatGateway
   @OnEvent(ActivityRecordedEvent.EVENT)
   onActivityRecorded(event: ActivityRecordedEvent): void {
     this.emitTo(event.recipientIds, SOCKET_EVENTS.activityNew, event.activity);
+  }
+
+  /** The card of a link, read after the post was saved (ADR 0024): the author's tabs draw it. */
+  @OnEvent(PostLinkResolvedEvent.EVENT)
+  onPostLinkResolved(event: PostLinkResolvedEvent): void {
+    const payload: PostLinkPayload = { postId: event.postId, link: event.link };
+    this.emitTo([event.authorId], SOCKET_EVENTS.postLink, payload);
   }
 
   /** logout-all or refresh-token reuse: every open socket of the user is cut. */

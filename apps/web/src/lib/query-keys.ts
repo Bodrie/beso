@@ -22,6 +22,12 @@ export const queryKeys = {
     /** Who liked a post and who reposted it (R19): lists of people, so follows reach them. */
     postLikes: (postId: string) => ['users', 'list', 'post-likes', postId] as const,
     postReposts: (postId: string) => ['users', 'list', 'post-reposts', postId] as const,
+    /**
+     * Who asked to follow the viewer's private account (ADR 0025): a list of people like the
+     * others, and beside it how many there are.
+     */
+    followRequests: ['users', 'list', 'follow-requests'] as const,
+    followRequestCount: ['users', 'follow-request-count'] as const,
     /** Which of a member's followers the viewer follows (R20); prefix `known`. */
     known: ['users', 'known'] as const,
     knownFollowers: (userId: string) => ['users', 'known', userId] as const,
@@ -106,6 +112,17 @@ export const queryKeys = {
     list: ['notifications', 'list'] as const,
     /** `{ count }` of the unread ones: the bell, the nav badge and the tab title. */
     unread: ['notifications', 'unread'] as const,
+  },
+  /** Which other ways in the server offers (ADR 0028); the same for everybody. */
+  authProviders: ['auth-providers'] as const,
+  /** The member's passkeys, as Settings lists them (ADR 0027). */
+  passkeys: ['passkeys'] as const,
+  /** Stories (ADR 0026): the row above the feed, one member's, and who opened one. */
+  stories: {
+    all: ['stories'] as const,
+    feed: ['stories', 'feed'] as const,
+    byUser: (userId: string) => ['stories', 'user', userId] as const,
+    viewers: (storyId: string) => ['stories', 'viewers', storyId] as const,
   },
   conversations: {
     all: ['conversations'] as const,

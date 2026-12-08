@@ -25,6 +25,8 @@ export const adminDeletePost = (id: string): Promise<void> => api.delete(`/admin
 export const adminDeleteComment = (id: string): Promise<void> =>
   api.delete(`/admin/comments/${id}`);
 
+export const adminDeleteStory = (id: string): Promise<void> => api.delete(`/admin/stories/${id}`);
+
 export const suspendMember = (id: string): Promise<void> =>
   api.post(`/admin/users/${id}/suspend`, undefined);
 

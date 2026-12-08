@@ -37,6 +37,32 @@ export class UserFollowedEvent {
     readonly followeeId: string,
     /** The new member following whoever invited them (F1): told as INVITE_JOINED instead. */
     readonly viaInvite = false,
+    /**
+     * The follow is a request the followee let through (ADR 0025): by accepting it, or by
+     * opening their account again. They are not told about their own doing; the follower is.
+     */
+    readonly accepted = false,
+  ) {}
+}
+
+/** `requesterId` asked to follow the private account of `targetId` (ADR 0025). */
+export class FollowRequestedEvent {
+  static readonly EVENT = 'follow.requested';
+  constructor(
+    readonly requesterId: string,
+    readonly targetId: string,
+  ) {}
+}
+
+/**
+ * A request went without becoming a follow: its sender took it back, the member said no, or a
+ * block swept it away. Nobody is told; what the request left behind goes with it.
+ */
+export class FollowRequestEndedEvent {
+  static readonly EVENT = 'follow.request_ended';
+  constructor(
+    readonly requesterId: string,
+    readonly targetId: string,
   ) {}
 }
 

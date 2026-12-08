@@ -24,6 +24,7 @@ function toAdminReport(report: (typeof mockDb.reports)[number]): AdminReport {
     gone: true,
     excerpt: null,
     postId: null,
+    imageUrl: null,
     member: null,
   };
   let target: AdminReport['target'] = base;
@@ -47,6 +48,17 @@ function toAdminReport(report: (typeof mockDb.reports)[number]): AdminReport {
         excerpt: comment.content,
         postId: comment.postId,
         member: memberOf(comment.author.id),
+      };
+    }
+  } else if (report.targetType === 'story') {
+    const story = mockDb.stories.find((item) => item.id === report.targetId);
+    if (story) {
+      target = {
+        ...base,
+        gone: false,
+        excerpt: story.text,
+        imageUrl: story.image?.url ?? null,
+        member: memberOf(story.author.id),
       };
     }
   } else {
@@ -96,6 +108,13 @@ export const adminHandlers = [
     if (!mockDb.user) return unauthorized();
     if (mockDb.user.role !== 'admin') return forbidden();
     mockDb.posts = mockDb.posts.filter((post) => post.id !== param(params.id));
+    return noContent();
+  }),
+
+  http.delete(`${API}/admin/stories/:id`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    if (mockDb.user.role !== 'admin') return forbidden();
+    mockDb.stories = mockDb.stories.filter((story) => story.id !== param(params.id));
     return noContent();
   }),
 

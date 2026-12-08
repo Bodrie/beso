@@ -5,7 +5,7 @@ import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { userSummarySchema } from './users.js';
 
 /** Mirrors the database enums (ADR 0016). */
-export const REPORT_TARGET_TYPES = ['post', 'comment', 'user'] as const;
+export const REPORT_TARGET_TYPES = ['post', 'comment', 'user', 'story'] as const;
 export const reportTargetTypeSchema = z.enum(REPORT_TARGET_TYPES);
 export type ReportTargetType = z.infer<typeof reportTargetTypeSchema>;
 
@@ -79,6 +79,8 @@ export const adminReportTargetSchema = z.object({
   excerpt: z.string().nullable(),
   /** For a comment: the post it is on, for the link. */
   postId: z.uuid().nullable(),
+  /** For a story with a picture (ADR 0026): the picture, which is what was reported. */
+  imageUrl: z.string().nullable().default(null),
   member: userSummarySchema.extend({ suspended: z.boolean() }).nullable(),
 });
 export type AdminReportTarget = z.infer<typeof adminReportTargetSchema>;

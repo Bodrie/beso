@@ -70,6 +70,46 @@ export const accountExportSchema = z.object({
   ),
   following: z.array(followEntrySchema),
   followers: z.array(followEntrySchema),
+  /**
+   * Requests to follow a private account that still wait (ADR 0025): the ones the member sent,
+   * and the ones they have not answered. `since` is when the request was made.
+   */
+  followRequests: z.object({
+    sent: z.array(followEntrySchema),
+    received: z.array(followEntrySchema),
+  }),
+  /**
+   * The member's stories (ADR 0026): what one shows while its day lasts; afterwards only that
+   * there was one and when, which is all that is kept. And the stories of others they opened,
+   * for as long as those show.
+   */
+  stories: z.array(
+    z.object({
+      id: z.uuid(),
+      text: z.string().nullable(),
+      imageUrl: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+      expiresAt: z.iso.datetime(),
+    }),
+  ),
+  storyViews: z.array(z.object({ storyId: z.uuid(), viewedAt: z.iso.datetime() })),
+  /**
+   * The member's passkeys (ADR 0027) as Settings lists them. The keys themselves are not in
+   * here: the private half never left the member's device, and the public half is of no use
+   * to anyone else.
+   */
+  passkeys: z.array(
+    z.object({
+      name: z.string(),
+      createdAt: z.iso.datetime(),
+      lastUsedAt: z.iso.datetime().nullable(),
+    }),
+  ),
+  /**
+   * The Google account connected for signing in (ADR 0028): the address Google gave when it
+   * was connected, and when that was. Null without one.
+   */
+  google: z.object({ email: z.string(), connectedAt: z.iso.datetime() }).nullable(),
   /** The member's invite link code (if one was ever made) and whose invite they joined with. */
   invite: z.object({
     code: z.string().nullable(),

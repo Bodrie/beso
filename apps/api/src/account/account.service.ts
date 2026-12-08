@@ -4,8 +4,7 @@ import { type AccountExport, type DeleteAccountData } from '@beso/shared';
 import { ACHIEVEMENT_BY_KEY, achievementName } from '@beso/shared/achievements';
 import { AssetsService } from '../assets/assets.service.js';
 import { EmailTokensService } from '../auth/email-tokens.service.js';
-import { verifyPassword } from '../auth/password.js';
-import { validationError } from '../common/errors.js';
+import { assertPassword } from '../auth/password.js';
 import { EmailService } from '../email/email.service.js';
 import { SessionsRevokedEvent } from '../events/auth.events.js';
 import { promoteIfNoAdminSql } from '../conversations/roles.js';
@@ -106,6 +105,30 @@ export class AccountService {
           select: { createdAt: true, follower: { select: { id: true, username: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        followRequests: {
+          select: { createdAt: true, target: { select: { id: true, username: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+        followRequestedBy: {
+          select: { createdAt: true, requester: { select: { id: true, username: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+        stories: {
+          select: { id: true, text: true, imageKey: true, createdAt: true, expiresAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        storyViews: {
+          select: { storyId: true, viewedAt: true },
+          orderBy: { viewedAt: 'asc' },
+        },
+        passkeys: {
+          select: { name: true, createdAt: true, lastUsedAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        identities: {
+          where: { provider: 'google' },
+          select: { email: true, createdAt: true },
+        },
         inviteCode: true,
         invitedBy: { select: { id: true, username: true } },
         achievements: {
@@ -135,6 +158,7 @@ export class AccountService {
       },
     });
     const url = (key: string | null) => (key === null ? null : this.assets.url(key));
+    const [google] = user.identities;
     return {
       exportedAt: iso(new Date()),
       user: toUserPrivate(profile, this.assets.base),
@@ -201,6 +225,35 @@ export class AccountService {
         username: follow.follower.username,
         since: iso(follow.createdAt),
       })),
+      followRequests: {
+        sent: user.followRequests.map((request) => ({
+          userId: request.target.id,
+          username: request.target.username,
+          since: iso(request.createdAt),
+        })),
+        received: user.followRequestedBy.map((request) => ({
+          userId: request.requester.id,
+          username: request.requester.username,
+          since: iso(request.createdAt),
+        })),
+      },
+      stories: user.stories.map((story) => ({
+        id: story.id,
+        text: story.text,
+        imageUrl: this.assets.maybeUrl(story.imageKey),
+        createdAt: iso(story.createdAt),
+        expiresAt: iso(story.expiresAt),
+      })),
+      storyViews: user.storyViews.map((view) => ({
+        storyId: view.storyId,
+        viewedAt: iso(view.viewedAt),
+      })),
+      passkeys: user.passkeys.map((passkey) => ({
+        name: passkey.name,
+        createdAt: iso(passkey.createdAt),
+        lastUsedAt: passkey.lastUsedAt ? iso(passkey.lastUsedAt) : null,
+      })),
+      google: google ? { email: google.email, connectedAt: iso(google.createdAt) } : null,
       invite: {
         code: user.inviteCode,
         invitedBy: user.invitedBy
@@ -258,9 +311,7 @@ export class AccountService {
       where: { id: userId },
       select: { passwordHash: true, email: true, name: true },
     });
-    if (!(await verifyPassword(user.passwordHash, input.password))) {
-      throw validationError({ password: 'Wrong password' });
-    }
+    await assertPassword(user.passwordHash, input.password, 'password');
     await this.erase(userId);
     void this.email
       .sendAccountDeleted({ email: user.email, name: user.name })

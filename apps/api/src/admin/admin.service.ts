@@ -17,6 +17,7 @@ import { excerpt } from '../activities/activities.mapper.js';
 import type { AdminActionType, Prisma, ReportStatus } from '../generated/prisma/client.js';
 import { PostsService } from '../posts/posts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StoriesService } from '../stories/stories.service.js';
 import { toUserSummary, userSummarySelect } from '../users/users.mapper.js';
 
 const reportSelect = {
@@ -46,6 +47,7 @@ export class AdminService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly posts: PostsService,
     private readonly comments: CommentsService,
+    private readonly stories: StoriesService,
     private readonly refreshTokens: RefreshTokensService,
     private readonly assets: AssetsService,
     config: ConfigService<Env, true>,
@@ -106,6 +108,7 @@ export class AdminService implements OnApplicationBootstrap {
         gone: true,
         excerpt: null,
         postId: null,
+        imageUrl: null,
         member: null,
       },
     }));
@@ -128,6 +131,11 @@ export class AdminService implements OnApplicationBootstrap {
   async deleteComment(adminId: string, commentId: string): Promise<void> {
     await this.comments.delete(adminId, commentId, { asAdmin: true });
     await this.audit(adminId, 'comment_deleted', commentId);
+  }
+
+  async deleteStory(adminId: string, storyId: string): Promise<void> {
+    await this.stories.delete(adminId, storyId, { asAdmin: true });
+    await this.audit(adminId, 'story_deleted', storyId);
   }
 
   /**
@@ -195,6 +203,7 @@ export class AdminService implements OnApplicationBootstrap {
         gone: true,
         excerpt: null,
         postId: null,
+        imageUrl: null,
         member: null,
       },
     };
@@ -204,12 +213,16 @@ export class AdminService implements OnApplicationBootstrap {
     await this.prisma.adminAction.create({ data: { adminId, action, targetId } });
   }
 
-  /** What each report points at, looked up per page: posts, comments and members by id. */
+  /**
+   * What each report points at, looked up per page: posts, comments, stories and members by id.
+   * A story is there while it shows (ADR 0026): once its day is over there is nothing left to
+   * look at, and the target reads as gone.
+   */
   private async targetsOf(rows: ReportRow[]): Promise<Map<string, AdminReportTarget>> {
     const ids = (type: ReportRow['targetType']) =>
       rows.filter((row) => row.targetType === type).map((row) => row.targetId);
     const memberSelect = { ...userSummarySelect, suspendedAt: true } as const;
-    const [posts, comments, users] = await Promise.all([
+    const [posts, comments, users, stories] = await Promise.all([
       this.prisma.post.findMany({
         where: { id: { in: ids('post') } },
         select: { id: true, content: true, author: { select: memberSelect } },
@@ -219,6 +232,10 @@ export class AdminService implements OnApplicationBootstrap {
         select: { id: true, content: true, postId: true, author: { select: memberSelect } },
       }),
       this.prisma.user.findMany({ where: { id: { in: ids('user') } }, select: memberSelect }),
+      this.prisma.story.findMany({
+        where: { id: { in: ids('story') }, clearedAt: null, expiresAt: { gt: new Date() } },
+        select: { id: true, text: true, imageKey: true, user: { select: memberSelect } },
+      }),
     ]);
     const member = (row: MemberRow): AdminReportTarget['member'] => ({
       ...(toUserSummary(row, this.assets.base) satisfies UserSummary),
@@ -226,7 +243,7 @@ export class AdminService implements OnApplicationBootstrap {
     });
     const targets = new Map<string, AdminReportTarget>();
     for (const row of rows) {
-      const base = { type: row.targetType, id: row.targetId, gone: false };
+      const base = { type: row.targetType, id: row.targetId, gone: false, imageUrl: null };
       if (row.targetType === 'post') {
         const post = posts.find((item) => item.id === row.targetId);
         if (post) {
@@ -245,6 +262,17 @@ export class AdminService implements OnApplicationBootstrap {
             excerpt: excerpt(comment.content),
             postId: comment.postId,
             member: member(comment.author),
+          });
+        }
+      } else if (row.targetType === 'story') {
+        const story = stories.find((item) => item.id === row.targetId);
+        if (story) {
+          targets.set(row.id, {
+            ...base,
+            excerpt: story.text === null ? null : excerpt(story.text),
+            postId: null,
+            imageUrl: story.imageKey === null ? null : `${this.assets.base}/${story.imageKey}`,
+            member: member(story.user),
           });
         }
       } else {

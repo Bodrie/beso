@@ -31,7 +31,7 @@ import { UsersService } from '../users/users.service.js';
 import type { IssuedTokens, RequestMeta } from './auth.types.js';
 import type { CookieSettings } from './cookies.js';
 import { EmailTokensService, INVALID_LINK } from './email-tokens.service.js';
-import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
+import { assertPassword, dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
 import { describeUserAgent, maskIp } from './user-agent.js';
 
@@ -65,6 +65,60 @@ export class AuthService {
       refreshMaxAgeMs: config.get('REFRESH_TTL_SECONDS', { infer: true }) * 1000,
     };
     this.adminEmails = config.get('ADMIN_EMAILS', { infer: true });
+  }
+
+  /**
+   * A new account for someone another provider vouched for (Google, ADR 0028): the address is
+   * confirmed already, so the account is open at once (an invite's follow happens now), and
+   * there is no password until the member sets one. The username is made from the address and
+   * can be changed like any other.
+   */
+  async registerVerified(input: {
+    email: string;
+    name: string;
+    inviteCode?: string;
+  }): Promise<string> {
+    const invitedById = await this.invites.inviterOf(input.inviteCode);
+    const created = await this.prisma.user.create({
+      data: {
+        email: input.email,
+        username: await this.freeUsername(input.email),
+        name: input.name,
+        passwordHash: null,
+        emailVerifiedAt: new Date(),
+        invitedById,
+      },
+      select: { id: true },
+    });
+    await this.events.emitAsync(UserRegisteredEvent.EVENT, new UserRegisteredEvent(created.id));
+    await this.opened(created.id);
+    this.logger.log({ userId: created.id }, 'Account created through a provider');
+    return created.id;
+  }
+
+  /**
+   * A username nobody has, from the part of an address before the @: what the rules allow of
+   * it, and a number behind it when it is taken.
+   */
+  private async freeUsername(email: string): Promise<string> {
+    const local = (email.split('@')[0] ?? '').toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+    const base = local
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 24)
+      .padEnd(3, '_');
+    const taken = new Set(
+      (
+        await this.prisma.user.findMany({
+          where: { username: { startsWith: base } },
+          select: { username: true },
+        })
+      ).map((row) => row.username),
+    );
+    if (!taken.has(base)) return base;
+    for (let suffix = 2; ; suffix += 1) {
+      const candidate = `${base}_${suffix}`;
+      if (!taken.has(candidate)) return candidate;
+    }
   }
 
   /** The account starts unverified: the session works, but only for the verification routes. */
@@ -114,6 +168,27 @@ export class AuthService {
       input.password,
     );
     if (!user || !valid) throw unauthorized('Invalid email or password');
+    return this.admit(user, meta);
+  }
+
+  /**
+   * A session for a member who proved who they are without the password (a passkey, ADR 0027).
+   * The same door as the password's: a suspended account stays shut, a listed admin is one.
+   */
+  async signInAs(userId: string, meta: RequestMeta): Promise<AuthResult> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true, suspendedAt: true },
+    });
+    if (!user) throw unauthorized('This account no longer exists');
+    return this.admit(user, meta);
+  }
+
+  /** What every sign-in does once the member is known. */
+  private async admit(
+    user: { id: string; email: string; role: 'member' | 'admin'; suspendedAt: Date | null },
+    meta: RequestMeta,
+  ): Promise<AuthResult> {
     if (user.suspendedAt) throw suspended();
     // An address on ADMIN_EMAILS that registered after the last start becomes an admin here.
     if (user.role === 'member' && this.adminEmails.includes(user.email.toLowerCase())) {
@@ -157,9 +232,7 @@ export class AuthService {
       where: { id: userId },
       select: { passwordHash: true },
     });
-    if (!(await verifyPassword(user.passwordHash, input.currentPassword))) {
-      throw validationError({ currentPassword: 'Wrong password' });
-    }
+    await assertPassword(user.passwordHash, input.currentPassword, 'currentPassword');
     await this.prisma.user.update({
       where: { id: userId },
       data: { passwordHash: await hashPassword(input.newPassword) },
@@ -247,12 +320,19 @@ export class AuthService {
   ): Promise<AuthResult> {
     const userId = await this.emailTokens.consume(rawToken, 'password_reset');
     const passwordHash = await hashPassword(newPassword);
-    const [, confirmed] = await this.prisma.$transaction([
+    const [, , confirmed] = await this.prisma.$transaction([
+      // The same for a Google account connected to it (ADR 0028). Asked before the new hash is
+      // written: an account that had no password is one Google made, the owner is setting
+      // their first one, and its Google account is theirs to keep.
+      this.prisma.identity.deleteMany({ where: { userId, user: { passwordHash: { not: null } } } }),
       this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
       this.prisma.user.updateMany({
         where: { id: userId, emailVerifiedAt: null },
         data: { emailVerifiedAt: new Date() },
       }),
+      // A reset is how an owner takes an account back: whoever added a passkey meanwhile must
+      // not keep a way in (ADR 0027). The owner adds theirs again.
+      this.prisma.passkey.deleteMany({ where: { userId } }),
     ]);
     if (confirmed.count === 1) await this.opened(userId);
     await this.emailTokens.voidAll(userId, 'password_reset');
@@ -309,9 +389,7 @@ export class AuthService {
       where: { id: userId },
       select: { email: true, name: true, passwordHash: true },
     });
-    if (!(await verifyPassword(user.passwordHash, input.password))) {
-      throw validationError({ password: 'Wrong password' });
-    }
+    await assertPassword(user.passwordHash, input.password, 'password');
     if (input.newEmail === user.email) {
       throw validationError({ newEmail: 'That is already your address' });
     }

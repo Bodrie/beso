@@ -127,7 +127,7 @@ describe('DELETE /users/me', () => {
       .put(`/api/v1/comments/${theirComment.id}/reaction`)
       .send({ type: 'LOVE' })
       .expect(200);
-    await agent.put(`/api/v1/users/${friend.id}/follow`).expect(204);
+    await agent.put(`/api/v1/users/${friend.id}/follow`).expect(200);
 
     // A direct thread, a group that goes on without me, and a group where I am the last one.
     const direct = conversationSchema.parse(
@@ -275,8 +275,8 @@ describe('GET /users/me/export', () => {
     await agent.put(`/api/v1/posts/${theirPost.id}/like`).expect(204);
     await agent.put(`/api/v1/posts/${theirPost.id}/bookmark`).expect(204);
     await agent.put(`/api/v1/posts/${theirPost.id}/repost`).expect(204);
-    await agent.put(`/api/v1/users/${friend.id}/follow`).expect(204);
-    await friendAgent.put(`/api/v1/users/${me.id}/follow`).expect(204);
+    await agent.put(`/api/v1/users/${friend.id}/follow`).expect(200);
+    await friendAgent.put(`/api/v1/users/${me.id}/follow`).expect(200);
     const direct = conversationSchema.parse(
       (await agent.put(`/api/v1/conversations/direct/${friend.id}`).expect(200)).body,
     );

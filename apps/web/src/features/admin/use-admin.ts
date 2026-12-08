@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import {
   adminDeleteComment,
   adminDeletePost,
+  adminDeleteStory,
   dismissReport,
   fetchAdminReports,
   resolveReport,
@@ -58,8 +59,12 @@ export function useSettleReport() {
 
 export function useAdminDelete() {
   return useAdminAction(
-    ({ type, id }: { type: 'post' | 'comment'; id: string }) =>
-      type === 'post' ? adminDeletePost(id) : adminDeleteComment(id),
+    ({ type, id }: { type: 'post' | 'comment' | 'story'; id: string }) =>
+      type === 'post'
+        ? adminDeletePost(id)
+        : type === 'comment'
+          ? adminDeleteComment(id)
+          : adminDeleteStory(id),
     'Removed',
     'Could not remove it',
   );

@@ -34,6 +34,18 @@
   --online: oklch(0.7 0.19 150);
   /* Text and icons that say "done" (a password rule that is met): 4.9:1 or more on every surface. */
   --success: oklch(0.5 0.14 150);
+  /* The grounds a story without a picture stands on (ADR 0026). A story is a surface of its
+     own, so they are the same in both themes; the words on each are 4.9:1 or more. */
+  --story-ocean: oklch(0.5 0.14 245);
+  --story-sunset: oklch(0.56 0.19 32);
+  --story-forest: oklch(0.47 0.11 155);
+  --story-plum: oklch(0.44 0.15 320);
+  --story-slate: oklch(0.36 0.03 255);
+  --story-sand: oklch(0.91 0.05 85);
+  --story-foreground: oklch(0.99 0 0);
+  --story-sand-foreground: oklch(0.27 0.03 60);
+  /* What a story is shown on: dark in both themes, like a picture viewer. */
+  --story-stage: oklch(0.16 0 0);
   /* Achievement tiers (F2): the icon on its medallion is at least 5.6:1 in both themes. */
   --badge-bronze: oklch(0.9 0.06 65);
   --badge-bronze-foreground: oklch(0.45 0.11 50);
@@ -120,6 +132,15 @@
   --color-like: var(--like);
   --color-online: var(--online);
   --color-success: var(--success);
+  --color-story-ocean: var(--story-ocean);
+  --color-story-sunset: var(--story-sunset);
+  --color-story-forest: var(--story-forest);
+  --color-story-plum: var(--story-plum);
+  --color-story-slate: var(--story-slate);
+  --color-story-sand: var(--story-sand);
+  --color-story-foreground: var(--story-foreground);
+  --color-story-sand-foreground: var(--story-sand-foreground);
+  --color-story-stage: var(--story-stage);
   --color-badge-bronze: var(--badge-bronze);
   --color-badge-bronze-foreground: var(--badge-bronze-foreground);
   --color-badge-silver: var(--badge-silver);
@@ -225,6 +246,31 @@
   .like-burst {
     animation: none;
     opacity: 0;
+  }
+}
+
+/* The bar of the story on show fills while the story shows (ADR 0026), six seconds; when it is
+   full the viewer moves on (`animationend`), and `data-paused` holds it. With reduced motion
+   nothing moves and nothing moves on: the viewer is turned by hand. */
+@keyframes story-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.story-progress {
+  transform-origin: left;
+  animation: story-progress 6s linear forwards;
+}
+.story-progress[data-paused='true'] {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-progress {
+    animation: none;
+    transform: scaleX(1);
   }
 }
 

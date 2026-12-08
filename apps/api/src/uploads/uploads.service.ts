@@ -154,6 +154,7 @@ export class UploadsService {
         AND NOT EXISTS (SELECT 1 FROM message_images i WHERE i.key = u.key)
         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.voice_key = u.key)
         AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.picture_key = u.key)
+        AND NOT EXISTS (SELECT 1 FROM stories s WHERE s.image_key = u.key)
       RETURNING u.key`;
     await this.deleteFiles(rows.map((row) => row.key));
     return rows.length;
@@ -204,14 +205,15 @@ export class UploadsService {
   async discard(key: string | null): Promise<void> {
     if (key === null) return;
     try {
-      const [profiles, posts, pictures, voices, groups] = await Promise.all([
+      const [profiles, posts, pictures, voices, groups, stories] = await Promise.all([
         this.prisma.user.count({ where: { OR: [{ avatarKey: key }, { coverKey: key }] } }),
         this.prisma.postImage.count({ where: { key } }),
         this.prisma.messageImage.count({ where: { key } }),
         this.prisma.message.count({ where: { voiceKey: key } }),
         this.prisma.conversation.count({ where: { pictureKey: key } }),
+        this.prisma.story.count({ where: { imageKey: key } }),
       ]);
-      if (profiles + posts + pictures + voices + groups > 0) return;
+      if (profiles + posts + pictures + voices + groups + stories > 0) return;
       await this.storage.delete(key);
       await this.prisma.upload.deleteMany({ where: { key } });
     } catch (error) {

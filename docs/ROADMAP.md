@@ -74,11 +74,11 @@ previews, private accounts and pinning and searching inside a chat. The how is �
 | ~~Chat: mute a chat, search your chats (R22)~~ ✅ 2026-12-04 | a busy group rings for everyone; the list has no way in but scrolling |
 | ~~Chat privacy: who may message you, online status, "Seen" (R23)~~ ✅ 2026-12-04 | anyone not blocked can write to anyone and sees when they are there |
 | ~~Chat: pin a message, search inside a chat (R24)~~ ✅ 2026-12-04 | the address, the date, the link everybody asks for again |
-| Notifications grouped, with a switch per kind (R25) | twenty likes are twenty rows; the only switches are for push |
-| Link previews (R26) | a pasted link is a bare address |
-| Private accounts and follow requests (C4) | deferred since 2026-10-19; some members want to choose their readers |
-| Stories (F8) | the light "what are my friends up to", planned as step 4 of §4 |
-| Passkeys (R27), sign in with Google (R28) | a password is the only way in |
+| ~~Notifications grouped, with a switch per kind (R25)~~ ✅ 2026-12-07 | twenty likes are twenty rows; the only switches are for push |
+| ~~Link previews (R26)~~ ✅ 2026-12-07 | a pasted link is a bare address |
+| ~~Private accounts and follow requests (C4)~~ ✅ 2026-12-08 | deferred since 2026-10-19; some members want to choose their readers |
+| ~~Stories (F8)~~ ✅ 2026-12-08 | the light "what are my friends up to", planned as step 4 of §4 |
+| ~~Passkeys (R27)~~ ✅ 2026-12-08, ~~sign in with Google (R28)~~ ✅ 2026-12-08 (off until the owner's OAuth client is set, RUNBOOK §2.11) | a password is the only way in |
 
 Not taken: pages a visitor can read without an account (shared links end at the sign-in page).
 

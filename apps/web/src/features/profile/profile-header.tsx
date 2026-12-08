@@ -1,7 +1,15 @@
 import type { UserPublic } from '@beso/shared';
+import { cn } from 'cn';
 import dayjs from 'dayjs';
-import { CalendarIcon, Link2Icon, LinkIcon, MapPinIcon, MessageCircleIcon } from 'lucide-react';
-import { useState } from 'react';
+import {
+  CalendarIcon,
+  Link2Icon,
+  LinkIcon,
+  LockIcon,
+  MapPinIcon,
+  MessageCircleIcon,
+} from 'lucide-react';
+import { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { Lightbox } from '@/components/lightbox';
@@ -16,7 +24,13 @@ import { displayUrl } from '@/lib/format';
 import { EditProfileDialog } from './edit-profile-dialog';
 import { InviteButton } from '@/features/invites/invite-button';
 import { BadgeStrip } from '@/features/achievements/badge-strip';
+import { showing, useUserStories } from '@/features/stories/use-stories';
 import { KnownFollowers } from './known-followers';
+
+// Opened from the ring on the picture; no profile needs it to draw.
+const StoryViewer = lazy(async () => ({
+  default: (await import('@/features/stories/story-viewer')).StoryViewer,
+}));
 
 export function ProfileHeader({ user }: { user: UserPublic }) {
   const me = useCurrentUser();
@@ -24,7 +38,13 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
   const unblock = useUnblock();
   // Either side of a block gets the reduced profile: who it is, and the way back for the blocker.
   const acrossBlock = user.blocked || user.blockedMe;
+  // A private account the viewer does not follow has no lists to open (ADR 0025).
+  const closed = user.isPrivate && !user.followedByMe && !isMe;
   const [viewing, setViewing] = useState<'avatar' | 'cover' | null>(null);
+  // The member's stories of the day (ADR 0026): a ring on the picture, which then opens them.
+  const stories = useUserStories(user.id, !acrossBlock && !closed);
+  const [story] = stories.data ? showing([stories.data]) : [];
+  const [watching, setWatching] = useState(false);
   const viewed = viewing === 'avatar' ? user.avatarUrl : viewing === 'cover' ? user.coverUrl : null;
   const zoomable = 'cursor-zoom-in focus-visible:outline-ring focus-visible:outline-3';
   const copyLink = async () => {
@@ -90,7 +110,22 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
       </div>
       <div className="px-5 pb-5">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-3">
-          {user.avatarUrl ? (
+          {story ? (
+            <button
+              type="button"
+              aria-label={isMe ? 'Open your story' : `Open ${user.name}’s story`}
+              aria-haspopup="dialog"
+              data-seen={story.seen}
+              className={cn(
+                '-mt-12 rounded-full ring-2 ring-offset-2 focus-visible:outline-offset-4',
+                story.seen ? 'ring-border' : 'ring-primary',
+                'ring-offset-card focus-visible:outline-ring cursor-pointer focus-visible:outline-3',
+              )}
+              onClick={() => setWatching(true)}
+            >
+              <UserAvatar user={user} size="xl" className="ring-card ring-4" />
+            </button>
+          ) : user.avatarUrl ? (
             <button
               type="button"
               aria-label="Open profile picture"
@@ -107,6 +142,16 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
           <div className="col-span-2 row-start-2 mt-3 min-w-0">
             <h1 id="profile-name" className="text-xl leading-tight font-bold break-words">
               {user.name}
+              {user.isPrivate ? (
+                <>
+                  {' '}
+                  <LockIcon
+                    className="text-muted-foreground inline size-4 align-baseline"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">(private account)</span>
+                </>
+              ) : null}
             </h1>
             <p className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               @{user.username}
@@ -180,30 +225,44 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
                   <span className="text-muted-foreground">Posts</span>
                 </dd>
               </div>
-              <div>
-                <dt className="sr-only">Followers</dt>
-                <dd>
-                  <Link to="followers" className="hover:underline">
-                    <strong className="tabular-nums">{user.counts.followers}</strong>{' '}
-                    <span className="text-muted-foreground">Followers</span>
-                  </Link>
-                </dd>
-              </div>
-              <div>
-                <dt className="sr-only">Following</dt>
-                <dd>
-                  <Link to="following" className="hover:underline">
-                    <strong className="tabular-nums">{user.counts.following}</strong>{' '}
-                    <span className="text-muted-foreground">Following</span>
-                  </Link>
-                </dd>
-              </div>
+              {(['followers', 'following'] as const).map((list) => {
+                const label = list === 'followers' ? 'Followers' : 'Following';
+                const count = (
+                  <>
+                    <strong className="tabular-nums">{user.counts[list]}</strong>{' '}
+                    <span className="text-muted-foreground">{label}</span>
+                  </>
+                );
+                return (
+                  <div key={list}>
+                    <dt className="sr-only">{label}</dt>
+                    <dd>
+                      {closed ? (
+                        count
+                      ) : (
+                        <Link to={list} className="hover:underline">
+                          {count}
+                        </Link>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
-            {isMe ? null : <KnownFollowers userId={user.id} />}
+            {isMe ? null : <KnownFollowers userId={user.id} closed={closed} />}
             <BadgeStrip userId={user.id} featured={user.featuredBadges} />
           </>
         )}
       </div>
+      {story && watching ? (
+        <Suspense fallback={null}>
+          <StoryViewer
+            groups={[story]}
+            startAt={story.user.id}
+            onClose={() => setWatching(false)}
+          />
+        </Suspense>
+      ) : null}
       <Lightbox
         images={viewed ? [{ url: viewed, width: null, height: null }] : []}
         index={viewed ? 0 : null}

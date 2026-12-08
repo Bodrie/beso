@@ -1,4 +1,4 @@
-import { uploadKindSchema, uploadQuerySchema } from '@beso/shared';
+import { LINK_PICTURE_KIND, UPLOAD_KINDS, uploadQuerySchema } from '@beso/shared';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -6,7 +6,8 @@ export class UploadQueryDto extends createZodDto(uploadQuerySchema) {}
 
 /** The kind and the file name; whether they go together is `UPLOAD_KEY_PATTERN`'s call in the controller. */
 const uploadPathSchema = z.object({
-  kind: uploadKindSchema,
+  // Link cards keep their pictures beside the uploads (ADR 0024).
+  kind: z.enum([...UPLOAD_KINDS, LINK_PICTURE_KIND]),
   file: z
     .string()
     .regex(

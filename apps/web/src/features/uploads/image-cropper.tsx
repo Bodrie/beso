@@ -1,5 +1,6 @@
 import 'react-easy-crop/react-easy-crop.css';
 import { PROFILE_PICTURE_SIZES, type ProfilePictureKind } from '@beso/shared';
+import { STORY_PICTURE_SIZE } from '@beso/shared/stories';
 import { cn } from 'cn';
 import { MinusIcon, PlusIcon } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useId, useState } from 'react';
@@ -8,8 +9,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { COVER_ZOOM, cropImage, fitZoom } from './crop-image';
 
+/** What is being framed: a profile picture, or a story's upright 9:16 (ADR 0026). */
+export type CropKind = ProfilePictureKind | 'story';
+
 type ImageCropperProps = {
-  kind: ProfilePictureKind;
+  kind: CropKind;
   /** What the field is called in the form ("Avatar", "Cover"); names the cropping area. */
   label: string;
   file: File;
@@ -53,8 +57,9 @@ export default function ImageCropper({
   /** The library's own ref to its focusable frame, handed over at mount. */
   const [frame, setFrame] = useState<RefObject<HTMLDivElement | null> | null>(null);
   const hintId = useId();
-  const size = PROFILE_PICTURE_SIZES[kind];
+  const size = kind === 'story' ? STORY_PICTURE_SIZE : PROFILE_PICTURE_SIZES[kind];
   const isCover = kind === 'cover';
+  const isStory = kind === 'story';
 
   // The focusable frame exists only once the picture's size is known; move focus to it then,
   // the button that opened the file picker is gone.
@@ -92,7 +97,7 @@ export default function ImageCropper({
       <div
         className={cn(
           'bg-muted relative w-full overflow-hidden rounded-lg border',
-          isCover ? 'aspect-[2/1]' : 'h-64',
+          isCover ? 'aspect-[2/1]' : isStory ? 'h-96' : 'h-64',
         )}
       >
         <Cropper
@@ -100,7 +105,7 @@ export default function ImageCropper({
           crop={crop}
           zoom={zoom}
           aspect={size.width / size.height}
-          cropShape={isCover ? 'rect' : 'round'}
+          cropShape={isCover || isStory ? 'rect' : 'round'}
           objectFit="cover"
           showGrid={false}
           minZoom={minZoom}

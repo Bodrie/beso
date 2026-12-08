@@ -48,6 +48,8 @@ export const ACHIEVEMENT_SERIES = [
   /** Posts with a poll, and polls voted in (F3). */
   'polls',
   'poll-votes',
+  /** Stories shared (F8); a story counts for good, also after its day. */
+  'stories',
   'likes-given',
   'reactions-given',
   'bookmarks',
@@ -68,6 +70,8 @@ export const ACHIEVEMENT_SERIES = [
   'mentioned-by',
   /** The most votes one of the member's polls got. */
   'top-poll-votes',
+  /** The most members who opened one of the member's stories while it showed. */
+  'top-story-views',
   /** Tags the member used first that five other members then used. */
   'trendsetter',
   // Community.
@@ -190,7 +194,10 @@ export type AchievementIcon =
   | 'fingerprint'
   | 'list-checks'
   | 'vote'
-  | 'chart-bar-big';
+  | 'chart-bar-big'
+  | 'circle-fading-plus'
+  | 'film'
+  | 'scan-eye';
 
 export type AchievementDefinition = {
   key: string;
@@ -374,6 +381,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   ),
   one('first-bookmark', 'firsts', 'bookmarks', 'Saved for later', 'Bookmark a post.', 'bookmark'),
   one('first-poll', 'firsts', 'polls', 'Show of hands', 'Ask something in a poll.', 'list-checks'),
+  one('first-story', 'firsts', 'stories', 'Today only', 'Share a story.', 'circle-fading-plus'),
   one(
     'full-profile',
     'firsts',
@@ -431,6 +439,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   ),
   ...tiered('tags', 'Tag explorer', 'compass', (n) => `Use ${n} different hashtags.`, [5, 20, 50]),
   ...tiered('poll-votes', 'Voice heard', 'vote', (n) => `Vote in ${n} polls.`, [10, 50]),
+  ...tiered('stories', 'Snapshots', 'film', (n) => `Share ${n} stories.`, [10, 50]),
   ...tiered(
     'amplified',
     'Amplifier',
@@ -514,6 +523,15 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     'Pollster',
     'One of your polls got 20 votes.',
     'chart-bar-big',
+    20,
+  ),
+  one(
+    'must-see',
+    'recognition',
+    'top-story-views',
+    'Must-see',
+    '20 members opened one of your stories.',
+    'scan-eye',
     20,
   ),
   one(

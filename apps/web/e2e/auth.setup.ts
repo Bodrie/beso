@@ -12,7 +12,7 @@ async function storeSession(browser: Browser, user: SeededUser): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('Email').fill(USERS[user].email);
   await page.getByLabel('Password', { exact: true }).fill(USERS[user].password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByLabel('New post')).toBeVisible();
   await context.storageState({ path: stateFor(user) });
   await context.close();
@@ -20,6 +20,6 @@ async function storeSession(browser: Browser, user: SeededUser): Promise<void> {
 
 setup('sign in as the seeded members', async ({ browser }) => {
   await Promise.all(
-    (['alice', 'bob', 'carol'] as const).map((user) => storeSession(browser, user)),
+    (['alice', 'bob', 'carol', 'dana'] as const).map((user) => storeSession(browser, user)),
   );
 });

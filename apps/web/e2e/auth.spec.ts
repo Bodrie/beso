@@ -28,7 +28,7 @@ test.describe('registration', () => {
 
     await page.getByLabel('Email').fill(member.email);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByLabel('New post')).toBeVisible();
     await page.getByRole('button', { name: /account menu/i }).click();
     await page.getByRole('menuitem', { name: 'Profile' }).click();
@@ -67,11 +67,22 @@ test.describe('registration', () => {
     await page.goto('/login');
     await page.getByLabel('Email').fill(member.email);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByText('Invalid email or password')).toBeVisible();
     await page.getByLabel('Password', { exact: true }).fill('Brand-new-1');
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByLabel('New post')).toBeVisible();
+  });
+
+  test('offers no Google sign-in where the server has no OAuth client', async ({ page }) => {
+    // The page asks the server which other ways in it has (ADR 0028); this one has none.
+    const asked = page.waitForResponse((response) =>
+      response.url().endsWith('/api/v1/auth/providers'),
+    );
+    await page.goto('/login');
+    expect(await (await asked).json()).toEqual({ google: false });
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue with Google' })).toHaveCount(0);
   });
 
   test('taken usernames and emails are reported on the field', async ({ page }) => {
@@ -115,7 +126,7 @@ test.describe('session', () => {
     await expect(page).toHaveURL(/\/login$/);
     await page.getByLabel('Email').fill(USERS.alice.email);
     await page.getByLabel('Password', { exact: true }).fill(USERS.alice.password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page).toHaveURL(/\/activity$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible();
   });

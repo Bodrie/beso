@@ -90,7 +90,7 @@ describe('notifications', () => {
     await bobAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
     const bobsComment = await comment(bobAgent, post.id, 'Bob comments');
     await aliceAgent.put(`/api/v1/comments/${bobsComment.id}/reaction`).send({ type: 'LOVE' });
-    await bobAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await bobAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
     await createPost(bobAgent, 'Hey @alice look');
     await comment(aliceAgent, post.id, 'Thanks @bob');
 
@@ -138,7 +138,7 @@ describe('notifications', () => {
     expect(reacted[0]?.readAt).toBeNull();
 
     await carolAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
-    await carolAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await carolAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
     const before = await list(aliceAgent);
     expect(before.filter((n) => n.actor?.username === 'carol').map((n) => n.type)).toEqual([
       'USER_FOLLOWED',
@@ -151,9 +151,11 @@ describe('notifications', () => {
   });
 
   it('marks one or every notification read; somebody else’s is not found', async () => {
-    const post = await createPost(carolAgent, 'Carol here');
-    await aliceAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
-    await bobAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
+    // Two posts, so two items: likes of one post would read as one (see the grouping below).
+    const first = await createPost(carolAgent, 'Carol here');
+    const second = await createPost(carolAgent, 'Carol again');
+    await aliceAgent.put(`/api/v1/posts/${first.id}/like`).expect(204);
+    await bobAgent.put(`/api/v1/posts/${second.id}/like`).expect(204);
     const [newest, older] = await list(carolAgent);
     expect(await unread(carolAgent)).toBe(2);
 
@@ -168,6 +170,175 @@ describe('notifications', () => {
     await carolAgent.post('/api/v1/notifications/read').expect(204);
     expect(await unread(carolAgent)).toBe(0);
     expect((await list(carolAgent)).every((n) => n.readAt !== null)).toBe(true);
+  });
+
+  it('reads several people doing the same thing to the same thing as one item (R25)', async () => {
+    const owner = await createUser(t.prisma, { name: 'Olive Owner' });
+    const fans = await Promise.all(
+      [1, 2, 3, 4].map((n) => createUser(t.prisma, { name: `Fan ${n}` })),
+    );
+    await holdEveryBadge(t.prisma, owner, ...fans);
+    const { agent: ownerAgent } = await sessionFor(t, owner);
+    const fanAgents = await Promise.all(fans.map(async (fan) => (await sessionFor(t, fan)).agent));
+    const [one, two, three, four] = fanAgents;
+    if (!one || !two || !three || !four) throw new Error('four fans');
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 12, minute));
+    /** Puts a fan's notification of a type at a set time, so the order never hangs on timing. */
+    const dated = (type: Notification['type'], fan: number, minute: number, postId?: string) =>
+      t.prisma.notification.updateMany({
+        where: {
+          userId: owner.id,
+          type,
+          actorId: fans[fan - 1]?.id,
+          ...(postId ? { postId } : {}),
+        },
+        data: { createdAt: at(minute) },
+      });
+    const shape = (item: Notification | undefined) =>
+      item && {
+        type: item.type,
+        by: item.actor?.name,
+        others: item.others,
+        named: item.otherActors.map((actor) => actor.name),
+      };
+
+    const post = await createPost(ownerAgent, 'Everybody likes this');
+    const other = await createPost(ownerAgent, 'Only one does');
+    for (const agent of fanAgents) {
+      // oxlint-disable-next-line no-await-in-loop -- one like after the other
+      await agent.put(`/api/v1/posts/${post.id}/like`).expect(204);
+    }
+    await one.put(`/api/v1/posts/${other.id}/like`).expect(204);
+    await Promise.all([1, 2, 3, 4].map((fan) => dated('POST_LIKED', fan, fan, post.id)));
+    await dated('POST_LIKED', 1, 0, other.id);
+
+    // Four likes of one post are one item, the last to like first; the other post stands alone.
+    let items = await list(ownerAgent);
+    expect(items.map(shape)).toEqual([
+      { type: 'POST_LIKED', by: 'Fan 4', others: 3, named: ['Fan 3', 'Fan 2'] },
+      { type: 'POST_LIKED', by: 'Fan 1', others: 0, named: [] },
+    ]);
+    expect(items[0]?.post?.id).toBe(post.id);
+    // The bell counts items, not rows.
+    expect(await unread(ownerAgent)).toBe(2);
+
+    // Rows of one moment (a seed, two requests in one millisecond) never name the person in
+    // front a second time among the others.
+    await Promise.all([1, 2, 3, 4].map((fan) => dated('POST_LIKED', fan, 4, post.id)));
+    const tied = (await list(ownerAgent))[0];
+    expect(tied?.others).toBe(3);
+    expect(tied?.otherActors).toHaveLength(2);
+    expect(tied?.otherActors.map((actor) => actor.id)).not.toContain(tied?.actor?.id);
+    await Promise.all([1, 2, 3, 4].map((fan) => dated('POST_LIKED', fan, fan, post.id)));
+
+    // A like taken back leaves the item, with the next person in front.
+    await four.delete(`/api/v1/posts/${post.id}/like`).expect(204);
+    items = await list(ownerAgent);
+    expect(shape(items[0])).toEqual({
+      type: 'POST_LIKED',
+      by: 'Fan 3',
+      others: 2,
+      named: ['Fan 2', 'Fan 1'],
+    });
+
+    // Reading the item reads every row in it, and only those.
+    await ownerAgent.post(`/api/v1/notifications/${items[0]?.id}/read`).expect(204);
+    expect(await unread(ownerAgent)).toBe(1);
+    expect(
+      await t.prisma.notification.count({
+        where: { userId: owner.id, postId: post.id, readAt: null },
+      }),
+    ).toBe(0);
+    // A new like of the read item makes it unread again, on top, with everyone still in it.
+    await four.put(`/api/v1/posts/${post.id}/like`).expect(204);
+    items = await list(ownerAgent);
+    expect(items[0]).toMatchObject({ readAt: null, others: 3, actor: { name: 'Fan 4' } });
+    expect(await unread(ownerAgent)).toBe(2);
+    await ownerAgent.post('/api/v1/notifications/read').expect(204);
+
+    // Comments fold by the post and count people, not comments; reposts fold by the post too.
+    await comment(one, post.id, 'First!');
+    await comment(one, post.id, 'And again');
+    const newest = await comment(two, post.id, 'Me too');
+    await one.put(`/api/v1/posts/${post.id}/repost`).expect(204);
+    await two.put(`/api/v1/posts/${post.id}/repost`).expect(204);
+    await dated('POST_REPOSTED', 1, 20, post.id);
+    await dated('POST_REPOSTED', 2, 21, post.id);
+    await t.prisma.notification.updateMany({
+      where: { userId: owner.id, type: 'POST_COMMENTED', commentId: newest.id },
+      data: { createdAt: at(30) },
+    });
+    await t.prisma.notification.updateMany({
+      where: { userId: owner.id, type: 'POST_COMMENTED', commentId: { not: newest.id } },
+      data: { createdAt: at(25) },
+    });
+    const fresh = (await list(ownerAgent)).filter((item) => item.readAt === null);
+    expect(fresh.map(shape)).toEqual([
+      { type: 'POST_COMMENTED', by: 'Fan 2', others: 1, named: ['Fan 1'] },
+      { type: 'POST_REPOSTED', by: 'Fan 2', others: 1, named: ['Fan 1'] },
+    ]);
+    expect(fresh[0]?.comment?.id).toBe(newest.id);
+
+    // New followers fold by the day; a mention is always its own item.
+    await one.put(`/api/v1/users/${owner.id}/follow`).expect(200);
+    await two.put(`/api/v1/users/${owner.id}/follow`).expect(200);
+    await three.put(`/api/v1/users/${owner.id}/follow`).expect(200);
+    await dated('USER_FOLLOWED', 1, 40);
+    await dated('USER_FOLLOWED', 2, 41);
+    await t.prisma.notification.updateMany({
+      where: { userId: owner.id, type: 'USER_FOLLOWED', actorId: fans[2]?.id },
+      data: { createdAt: new Date(Date.UTC(2026, 9, 31, 23, 0)) },
+    });
+    await createPost(one, `Hello @${owner.username}`);
+    await createPost(two, `And hello @${owner.username}`);
+    const follows = (await list(ownerAgent)).filter((item) => item.type === 'USER_FOLLOWED');
+    expect(follows.map(shape)).toEqual([
+      { type: 'USER_FOLLOWED', by: 'Fan 2', others: 1, named: ['Fan 1'] },
+      { type: 'USER_FOLLOWED', by: 'Fan 3', others: 0, named: [] },
+    ]);
+    const mentions = (await list(ownerAgent)).filter((item) => item.type === 'MENTIONED_IN_POST');
+    expect(mentions.map((item) => item.others)).toEqual([0, 0]);
+
+    // Paging walks the items one by one without showing any twice.
+    const whole = (await list(ownerAgent)).map((item) => item.id);
+    const paged: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const from: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+      // oxlint-disable-next-line no-await-in-loop -- a page needs the cursor of the one before
+      const answer = await ownerAgent.get(`/api/v1/notifications?limit=2${from}`).expect(200);
+      const page = notificationListSchema.parse(answer.body);
+      paged.push(...page.items.map((item) => item.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(paged).toEqual(whole);
+  });
+
+  it('writes nothing of a kind the member switched off (R25)', async () => {
+    const quiet = await createUser(t.prisma);
+    await holdEveryBadge(t.prisma, quiet);
+    const { agent } = await sessionFor(t, quiet);
+    const post = await createPost(agent, 'Do not tell me about likes');
+    const setting = (notificationsOff: string[]) =>
+      agent.patch('/api/v1/users/me/settings').send({ notificationsOff });
+
+    await setting(['likes']).expect(200);
+    await bobAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
+    const said = await comment(bobAgent, post.id, 'But comments, yes');
+    await bobAgent.put(`/api/v1/comments/${said.id}/reaction`).send({ type: 'LIKE' });
+    expect((await list(agent)).map((item) => item.type)).toEqual(['POST_COMMENTED']);
+    expect(await unread(agent)).toBe(1);
+
+    // Back on: what happens from now on is told again; what was not written stays unwritten.
+    await setting([]).expect(200);
+    await aliceAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
+    expect((await list(agent)).map((item) => item.type)).toEqual(['POST_LIKED', 'POST_COMMENTED']);
+    expect((await list(agent))[0]).toMatchObject({ actor: { username: 'alice' }, others: 0 });
+
+    const refused = await setting(['everything']).expect(400);
+    expect((refused.body as { fields?: Record<string, string> }).fields).toHaveProperty(
+      'notificationsOff.0',
+    );
   });
 
   it('pages with the cursor, newest first', async () => {

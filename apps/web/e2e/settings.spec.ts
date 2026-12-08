@@ -34,10 +34,10 @@ test.describe('settings', () => {
 
     await page.getByLabel('Email').fill(USERS.carol.email);
     await page.getByLabel('Password', { exact: true }).fill(USERS.carol.password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByText('Invalid email or password')).toBeVisible();
     await page.getByLabel('Password', { exact: true }).fill('Brand-new-pass-1');
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByLabel('New post')).toBeVisible();
     await page.context().close();
   });

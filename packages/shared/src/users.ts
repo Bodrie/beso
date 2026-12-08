@@ -75,6 +75,14 @@ export const userPublicSchema = userSummarySchema.extend({
   /** This user follows the requesting user. */
   followsMe: z.boolean(),
   /**
+   * A private account (ADR 0025): only the member and the followers they accepted read their
+   * posts, their badges and their lists of followers and followed. Everyone else gets the
+   * header (name, pictures, bio, counts) and may ask to follow.
+   */
+  isPrivate: z.boolean().default(false),
+  /** The viewer asked to follow this private account and the member has not answered yet. */
+  requestedByMe: z.boolean().default(false),
+  /**
    * The viewer blocked this user / this user blocked the viewer (ADR 0016). Either way the
    * profile comes reduced: no bio, picture, counts or follow flags, just who it is.
    */
@@ -93,6 +101,22 @@ export const userPublicSchema = userSummarySchema.extend({
   canMessage: z.boolean(),
 });
 export type UserPublic = z.infer<typeof userPublicSchema>;
+
+/**
+ * What a member can be told about, as Settings offers it (R25): each notification type belongs
+ * to one (`NOTIFICATION_PHRASES[type].kind`), and a kind switched off writes no row and sends
+ * no push.
+ */
+export const NOTIFICATION_KINDS = [
+  'likes',
+  'comments',
+  'follows',
+  'mentions',
+  'reposts',
+  'badges',
+  'polls',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Who may start a chat with a member or add them to a group (R23). */
 export const MESSAGES_FROM = ['everyone', 'following', 'nobody'] as const;
@@ -127,6 +151,8 @@ export const userSettingsSchema = z.object({
    */
   showOnline: z.boolean().default(true),
   showSeen: z.boolean().default(true),
+  /** The kinds of notification the member switched off (R25); a list that does not read is none. */
+  notificationsOff: z.array(z.enum(NOTIFICATION_KINDS)).catch([]).default([]),
   /**
    * The member's IANA time zone (F2b), set by the web from the device when missing: the
    * time-of-day badges and the weekly digest use it, nothing does without it. A name `Intl` no
@@ -150,6 +176,7 @@ export const updateSettingsSchema = z.object({
   messagesFrom: z.enum(MESSAGES_FROM).optional(),
   showOnline: z.boolean().optional(),
   showSeen: z.boolean().optional(),
+  notificationsOff: z.array(z.enum(NOTIFICATION_KINDS)).optional(),
   timeZone: timeZoneSchema.nullable().optional(),
 });
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
@@ -171,6 +198,13 @@ export const userPrivateSchema = userPublicSchema.extend({
   /** The ready-made pictures in use, if any (their URLs are `avatarUrl` and `coverUrl`). */
   avatarPreset: z.string().nullable(),
   coverPreset: z.string().nullable(),
+  /**
+   * False for an account made by signing in with Google that has set no password yet
+   * (ADR 0028): whatever asks for the password asks such a member to set one first.
+   */
+  hasPassword: z.boolean().default(true),
+  /** The Google account connected to this one, by the address Google vouched for; or none. */
+  google: z.object({ email: z.string() }).nullable().default(null),
   updatedAt: z.iso.datetime(),
 });
 export type UserPrivate = z.infer<typeof userPrivateSchema>;
@@ -189,6 +223,13 @@ export const knownFollowersSchema = z.object({
   total: z.number().int().nonnegative(),
 });
 export type KnownFollowers = z.infer<typeof knownFollowersSchema>;
+
+/**
+ * What `PUT /users/:userId/follow` did (ADR 0025): a follow at once, or, of a private account,
+ * a request that waits for its owner. Never both.
+ */
+export const followStateSchema = z.object({ following: z.boolean(), requested: z.boolean() });
+export type FollowState = z.infer<typeof followStateSchema>;
 
 // --- inputs -------------------------------------------------------------
 /**

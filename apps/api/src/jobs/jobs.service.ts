@@ -3,12 +3,15 @@ import { AccountService, UNVERIFIED_ACCOUNT_POLICY } from '../account/account.se
 import { AchievementsService } from '../achievements/achievements.service.js';
 import { EmailTokensService } from '../auth/email-tokens.service.js';
 import { RefreshTokensService } from '../auth/refresh-tokens.service.js';
+import { LINK_FRESH_MS, LinkPreviewsService } from '../links/link-previews.service.js';
 import {
   NOTIFICATION_RETENTION_DAYS,
   NotificationsService,
 } from '../notifications/notifications.service.js';
+import { PasskeysService } from '../passkeys/passkeys.service.js';
 import { PollsService } from '../posts/polls.service.js';
 import { PushService } from '../push/push.service.js';
+import { StoriesService } from '../stories/stories.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -44,6 +47,9 @@ export class JobsService {
     push: PushService,
     achievements: AchievementsService,
     polls: PollsService,
+    links: LinkPreviewsService,
+    stories: StoriesService,
+    passkeys: PasskeysService,
   ) {
     const { warnAfterDays, deleteAfterDays } = UNVERIFIED_ACCOUNT_POLICY;
     this.jobs = [
@@ -71,9 +77,19 @@ export class JobsService {
       },
       // Tenure, and whatever a failed listener missed (ADR 0021).
       { name: 'achievements', run: (now) => achievements.sweep(now) },
+      // Addresses no post carries any more; a fresher one would be read again anyway (ADR 0024).
+      { name: 'unused link cards', run: (now) => links.deleteUnused(before(now, LINK_FRESH_MS)) },
+      // Challenges handed to a browser that never answered (ADR 0027).
+      { name: 'passkey challenges', run: (now) => passkeys.deleteExpiredChallenges(now) },
     ];
     // Due at a moment rather than overnight; each is idempotent through a `*_notified_at` stamp.
-    this.frequentJobs = [{ name: 'ended polls', run: (now) => polls.endClosed(now) }];
+    this.frequentJobs = [
+      { name: 'ended polls', run: (now) => polls.endClosed(now) },
+      // Cards whose read a restart cut short; idempotent through the row's claim (ADR 0024).
+      { name: 'unfinished link cards', run: (now) => links.retryPending(now) },
+      // Stories whose day is over lose their picture, their words and who saw them (ADR 0026).
+      { name: 'ended stories', run: (now) => stories.clearExpired(now) },
+    ];
   }
 
   /** Every daily job once, in order; a failing job is logged and the next one still runs. */

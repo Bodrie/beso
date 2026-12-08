@@ -34,8 +34,8 @@ describe('follows', () => {
     const myAgent = await agentFor(t, me);
     const theirAgent = await agentFor(t, them);
 
-    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(204);
-    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(204);
+    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(200);
+    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(200);
 
     const theirProfile = userPublicSchema.parse(
       (await myAgent.get(`/api/v1/users/${them.id}`).expect(200)).body,
@@ -85,7 +85,7 @@ describe('follows', () => {
     const starAgent = await agentFor(t, star);
     for (const fan of fans) {
       // oxlint-disable-next-line no-await-in-loop -- sequential so createdAt ordering is deterministic
-      await (await agentFor(t, fan)).put(`/api/v1/users/${star.id}/follow`).expect(204);
+      await (await agentFor(t, fan)).put(`/api/v1/users/${star.id}/follow`).expect(200);
     }
 
     const page1 = userListSchema.parse(
@@ -127,7 +127,7 @@ describe('follows', () => {
     const me = await createUser(t.prisma);
     const followed = await createUser(t.prisma, { username: 'flagged_user' });
     const myAgent = await agentFor(t, me);
-    await myAgent.put(`/api/v1/users/${followed.id}/follow`).expect(204);
+    await myAgent.put(`/api/v1/users/${followed.id}/follow`).expect(200);
 
     const search = userListSchema.parse(
       (await myAgent.get('/api/v1/users?q=flagged_user').expect(200)).body,
@@ -152,8 +152,8 @@ describe('follows', () => {
     const asISeeThem = async () =>
       userPublicSchema.parse((await myAgent.get(`/api/v1/users/${them.id}`).expect(200)).body);
 
-    await theirAgent.put(`/api/v1/users/${me.id}/follow`).expect(204);
-    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(204);
+    await theirAgent.put(`/api/v1/users/${me.id}/follow`).expect(200);
+    await myAgent.put(`/api/v1/users/${them.id}/follow`).expect(200);
     expect(await followNotices()).toHaveLength(1);
 
     await myAgent.delete(`/api/v1/users/${them.id}/follower`).expect(204);
@@ -171,7 +171,7 @@ describe('follows', () => {
     expect(await followNotices()).toHaveLength(0);
 
     // Nothing stops them from following again, and an unknown member is a 404.
-    await theirAgent.put(`/api/v1/users/${me.id}/follow`).expect(204);
+    await theirAgent.put(`/api/v1/users/${me.id}/follow`).expect(200);
     expect(await asISeeThem()).toMatchObject({ followsMe: true });
     const missing = await myAgent.delete(`/api/v1/users/${MISSING}/follower`).expect(404);
     expect(apiErrorSchema.parse(missing.body).code).toBe('NOT_FOUND');

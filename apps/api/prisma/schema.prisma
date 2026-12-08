@@ -18,7 +18,8 @@ model User {
   id                    String    @id @default(uuid(7)) @db.Uuid
   email                 String    @unique
   username              String    @unique
-  passwordHash          String    @map("password_hash")
+  /// Null for an account made by signing in with Google (ADR 0028) that has set none yet.
+  passwordHash          String?   @map("password_hash")
   /// Set once the address was confirmed through a mailed link; the app is closed until then.
   emailVerifiedAt       DateTime? @map("email_verified_at") @db.Timestamptz(3)
   /// When the "confirm or the account is removed" mail went out (JobsService); unverified accounts only.
@@ -29,6 +30,9 @@ model User {
   role                  UserRole  @default(member)
   /// A suspended member cannot sign in and their content is hidden; the rows stay for the way back.
   suspendedAt           DateTime? @map("suspended_at") @db.Timestamptz(3)
+  /// A private account (ADR 0025): its posts are read by the member and their followers only,
+  /// and following it takes the member's yes (`follow_requests`).
+  isPrivate             Boolean   @default(false) @map("is_private")
   name                  String
   bio                   String?
   city                  String?
@@ -62,6 +66,8 @@ model User {
   postLikes         PostLike[]
   following         Follow[]             @relation("FollowFollower")
   followers         Follow[]             @relation("FollowFollowee")
+  followRequests    FollowRequest[]      @relation("FollowRequestRequester")
+  followRequestedBy FollowRequest[]      @relation("FollowRequestTarget")
   activities        Activity[]           @relation("ActivityActor")
   targetedBy        Activity[]           @relation("ActivityTargetUser")
   refreshTokens     RefreshToken[]
@@ -90,6 +96,11 @@ model User {
   adminActions      AdminAction[]
   achievements      UserAchievement[]
   pollVotes         PollVote[]
+  stories           Story[]
+  storyViews        StoryView[]
+  passkeys          Passkey[]
+  identities        Identity[]
+  challenges        WebauthnChallenge[]
   /// The one post the member shows first on their profile; null again once that post is deleted.
   pinnedPostId      String?              @unique @map("pinned_post_id") @db.Uuid
   pinnedPost        Post?                @relation("PinnedPost", fields: [pinnedPostId], references: [id], onDelete: SetNull)
@@ -112,6 +123,7 @@ enum AdminActionType {
   comment_deleted
   user_suspended
   user_unsuspended
+  story_deleted
 
   @@map("admin_action_type")
 }
@@ -167,6 +179,7 @@ enum ReportTargetType {
   post
   comment
   user
+  story
 
   @@map("report_target_type")
 }
@@ -246,6 +259,8 @@ model Post {
   /// A badge the author shares on this post (ADR 0021, "Rewards"); held when posted.
   achievementKey String?                  @map("achievement_key")
   wasQuote       Boolean                  @default(false) @map("was_quote")
+  /// The card of the text's first link (ADR 0024); only a post with nothing else attached has one.
+  linkPreviewId  String?                  @map("link_preview_id") @db.Uuid
   /// Plain reposts plus quotes of this post; kept in step by PostsService and AccountService.
   repostCount    Int                      @default(0) @map("repost_count")
   /// Null until the first edit; previous texts live in post_revisions.
@@ -274,12 +289,52 @@ model Post {
   /// Messages that send this post to a chat (ADR 0009 amendment 4).
   sharedIn      Message[]      @relation("MessageSharedPost")
   images        PostImage[]
+  linkPreview   LinkPreview?   @relation(fields: [linkPreviewId], references: [id], onDelete: SetNull)
 
   @@index([quotedPostId])
+  @@index([linkPreviewId])
   @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([searchVector], type: Gin)
   @@map("posts")
+}
+
+enum LinkPreviewStatus {
+  /// Not read yet, or a read is under way.
+  pending
+  ready
+  /// The page could not be read or says nothing a card could show.
+  failed
+
+  @@map("link_preview_status")
+}
+
+/// What a web address shows as a card (ADR 0024): one row per address, shared by every post
+/// whose first link it is, and read by the API after the post was saved. The picture is a copy
+/// in our storage (`link/<uuid>.webp`), with no `uploads` row because no member owns it.
+model LinkPreview {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  /// The address as posts carry it, without its fragment.
+  url         String            @unique
+  status      LinkPreviewStatus @default(pending)
+  /// Reads started since the last one that finished; a row that never finishes is given up.
+  attempts    Int               @default(0)
+  /// When the last read started; null before the first.
+  checkedAt   DateTime?         @map("checked_at") @db.Timestamptz(3)
+  /// The host the page was read from, redirects followed.
+  site        String?
+  title       String?
+  description String?
+  imageKey    String?           @map("image_key")
+  imageWidth  Int?              @map("image_width")
+  imageHeight Int?              @map("image_height")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  posts Post[]
+
+  @@index([status, checkedAt])
+  @@map("link_previews")
 }
 
 /// The pictures of a post (D2), in the order the author attached them, at most four. The upload
@@ -525,6 +580,7 @@ enum UploadKind {
   message
   group
   voice
+  story
 
   @@map("upload_kind")
 }
@@ -532,9 +588,9 @@ enum UploadKind {
 /// Every stored file and who uploaded it. Only the owner may attach a key to
 /// their profile or posts; files are deleted when nothing references them.
 model Upload {
-  key       String     @id
-  ownerId   String     @map("owner_id") @db.Uuid
-  kind      UploadKind
+  key        String     @id
+  ownerId    String     @map("owner_id") @db.Uuid
+  kind       UploadKind
   /// Of the stored file (D2); null for files stored before, until the daily job read them, and
   /// always null for a voice message, which has a duration instead.
   width      Int?
@@ -549,10 +605,116 @@ model Upload {
   messageImages MessageImage[]
   voiceMessages Message[]      @relation("MessageVoice")
   conversations Conversation[]
+  stories       Story[]
 
   @@index([ownerId])
   @@index([createdAt])
   @@map("uploads")
+}
+
+enum IdentityProvider {
+  google
+
+  @@map("identity_provider")
+}
+
+/// A sign-in somewhere else that leads to this account (ADR 0028): the provider's own id for
+/// the person (`subject`, Google's `sub`), never their address, is what a sign-in is found by.
+/// `email` is the address the provider vouched for when the two were connected, for Settings
+/// to show which account it is.
+model Identity {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  provider  IdentityProvider
+  subject   String
+  email     String
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+  @@map("identities")
+}
+
+/// A passkey (ADR 0027): a WebAuthn credential the member added as a second way in beside the
+/// password. The private half never leaves the member's device or password manager; this is
+/// the public half, and what is needed to recognise the credential when it signs in.
+model Passkey {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// The credential's own id (base64url), as the authenticator made it: a sign-in is found by it.
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  /// The authenticator's count of signatures at the last use; 0 for those that keep none.
+  counter      BigInt    @default(0)
+  transports   String[]  @default([])
+  /// Synced across the member's devices by its provider ("multiDevice"), shown as such.
+  synced       Boolean   @default(false)
+  name         String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("passkeys")
+}
+
+/// A WebAuthn challenge handed to a browser and not answered yet (ADR 0027): good for one
+/// answer within a few minutes. `user_id` is whose passkey is being added; a sign-in is
+/// nobody's until it succeeds. The daily jobs remove what nobody answered.
+model WebauthnChallenge {
+  challenge String   @id
+  userId    String?  @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("webauthn_challenges")
+}
+
+/// A story (ADR 0026): a picture or a few words on a coloured ground, shown for a day to
+/// whoever may read the author's posts. After its day the frequent job takes the content away
+/// (the file, the words, who saw it) and stamps `cleared_at`; the row stays, because the story
+/// badges count rows and nothing else remembers that there was one.
+model Story {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// An own upload of kind `story`; null for words alone, and once the story was cleared.
+  imageKey   String?   @map("image_key")
+  text       String?
+  /// One of `STORY_BACKGROUNDS` (shared); only a story without a picture has one.
+  background String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  clearedAt  DateTime? @map("cleared_at") @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  image   Upload?     @relation(fields: [imageKey], references: [key], onDelete: SetNull)
+  views   StoryView[]
+  answers Message[]
+
+  @@index([userId, expiresAt])
+  @@index([clearedAt, expiresAt])
+  @@index([imageKey])
+  @@map("stories")
+}
+
+/// Who opened a story, once each; the author reads the list while the story shows.
+model StoryView {
+  storyId  String   @map("story_id") @db.Uuid
+  viewerId String   @map("viewer_id") @db.Uuid
+  viewedAt DateTime @default(now()) @map("viewed_at") @db.Timestamptz(3)
+
+  story  Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewer User  @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, viewerId])
+  @@index([storyId, viewedAt(sort: Desc), viewerId(sort: Desc)])
+  @@index([viewerId])
+  @@map("story_views")
 }
 
 /// follower_id <> followee_id is enforced by a CHECK constraint added by hand
@@ -569,6 +731,22 @@ model Follow {
   @@index([followeeId, createdAt(sort: Desc), followerId(sort: Desc)])
   @@index([followerId, createdAt(sort: Desc), followeeId(sort: Desc)])
   @@map("follows")
+}
+
+/// Someone asking to follow a private account (ADR 0025): one row per pair while the member has
+/// not answered. Accepted, it becomes a `follows` row; declined or taken back, it is deleted.
+/// requester_id <> target_id is a hand-written CHECK in the migration, as for `follows`.
+model FollowRequest {
+  requesterId String   @map("requester_id") @db.Uuid
+  targetId    String   @map("target_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  requester User @relation("FollowRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  target    User @relation("FollowRequestTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@id([requesterId, targetId])
+  @@index([targetId, createdAt(sort: Desc), requesterId(sort: Desc)])
+  @@map("follow_requests")
 }
 
 enum ActivityType {
@@ -618,6 +796,8 @@ enum NotificationType {
   INVITE_JOINED
   ACHIEVEMENT_EARNED
   POLL_ENDED
+  FOLLOW_REQUESTED
+  FOLLOW_ACCEPTED
 
   @@map("notification_type")
 }
@@ -804,6 +984,10 @@ model Message {
   replyToId      String?     @map("reply_to_id") @db.Uuid
   /// Stays true when the original is erased with its sender's account: the quote becomes a frame.
   isReply        Boolean     @default(false) @map("is_reply")
+  /// The story this message answers (ADR 0026); null again once the story was taken down.
+  storyId        String?     @map("story_id") @db.Uuid
+  /// Stays true when the story is gone, so the bubble keeps its "no longer available" frame.
+  citesStory     Boolean     @default(false) @map("cites_story")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation      @relation("ConversationMessages", fields: [conversationId], references: [id], onDelete: Cascade)
@@ -816,12 +1000,14 @@ model Message {
   sharedPost   Post?             @relation("MessageSharedPost", fields: [sharedPostId], references: [id], onDelete: SetNull)
   replyTo      Message?          @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies      Message[]         @relation("MessageReplies")
+  story        Story?            @relation(fields: [storyId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt, id])
   @@index([senderId])
   @@index([voiceKey])
   @@index([sharedPostId])
   @@index([replyToId])
+  @@index([storyId])
   @@map("messages")
 }
 

@@ -382,11 +382,11 @@ a pointer. That is the Twitter model and keeps every existing list, cache and ma
 - Web: repost button on the card between like and comment (count, filled when `repostedByMe`); the popover with the optional text and the embedded card preview; plain repost optimistic via `withRepost`, a quote goes through the normal create-post path and is prepended to the feed; "🔁 Bob reposted" header line on feed items with `repost`, the reposter's name links to the profile; `QuotedPostCard` embed (author, text, picture, timestamp, links to `/p/:id`, "This post is unavailable" state). `post-cache.ts` helpers match items by `post.id`, so a like on a reposted item updates its original wherever shown; a like on a quote updates the quote only. Hashtags, search and bookmarks index originals and quotes; nothing indexes plain reposts. B5a hides embeds of blocked authors behind the unavailable state.
 - Seed: a few reposts and one quote between the fixed accounts. Tests: int (toggle, own-post refusal, quote creation with and without a valid original, feed union and dedupe, cursor stability when a repost is removed mid-page, profile include, counts, deleted-original embed, events), web (popover both outcomes, header line, embed states, optimistic rollback), e2e (bob reposts alice's post → it appears in carol's feed, who follows only bob; bob quotes it → the quote shows the embed).
 
-### C4. Private accounts and follow requests · L · deferred
+### C4. Private accounts and follow requests · L · ✅ 2026-12-08 (ADR 0025)
 
-Needs the same visibility layer as B5 plus a request state on follows and rules for existing
-followers when a profile turns private. Parked in `BACKLOG.md` with that note; nothing in B5 should
-make it harder.
+Needed the same visibility layer as B5 plus a request state on follows and rules for existing
+followers when a profile turns private. Deferred on 2026-10-19, taken up with the everyday
+features (§7a), where it is described as built.
 
 ### C5. Chat extras · M–L · ADR 0009 amendment 3 · ✅ 2026-10-20
 
@@ -926,7 +926,7 @@ backgammon (dice rolled by the server), a daily word puzzle everyone plays and c
 - Tests: int (visibility, RSVP rules, reminders, changes, the `.ics`), web, e2e (alice hosts, bob
   says he is going, the reminder arrives).
 
-### F8. Stories · L · ADR 0025 "Stories" (step 4)
+### F8. Stories · L · ADR 0026 (step 4) · ✅ 2026-12-08
 
 - Pictures and text only. No video: transcoding on the shared i5, the storage, the home upload
   line, and Cloudflare's terms for video on the free plan. `stories(id, user_id, image_key?, text?,
@@ -1035,24 +1035,47 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   part, opening the thread at an old message, became `?through=<id>`: one answer with
   everything from the loaded end back to the message, appended as a page, so the newest-first
   cache stays one list. Replies' quotes use it too.
-- **R25 Notifications grouped, with a switch per kind · M.** Rows about the same post or comment
-  of the same kind read as one ("Bob, Carol and 3 others liked your post"), grouped where the
-  list is read so the unread count and "mark read" keep working per row. A switch per kind in
-  Settings → Notifications; a kind switched off writes no row and sends no push.
-- **R26 Link previews · M–L · ADR.** The first link of a post gets a card (title, description,
-  picture, site). Fetched by the API after the save, never in the request and never by the
-  reader's browser: public addresses only (the resolved address is checked, redirects too), a
-  size and time limit, HTML only; the picture is re-encoded and stored like an upload, never
-  hot-linked. One cached row per address shared by every post that carries it.
-- **C4 Private accounts and follow requests · L · ADR.** As §4 describes it: a request state on
-  follows, `VisibilityService` learning "may read the posts of", every list that shows posts,
-  and the rules for existing followers. R19's lists and R26's cards follow the same rule.
-- **F8 Stories · L (API, then web).** As §7 describes it, read through C4's rule.
-- **R27 Passkeys · M · ADR.** WebAuthn through `@simplewebauthn`: add one in Settings, sign in
-  with it from the sign-in page (no username needed); the password stays.
-- **R28 Sign in with Google · M · ADR.** The code flow with PKCE on the API, verified Google
-  addresses only, an identity row per account; an existing account is linked only from inside
-  its own session. Off unless the owner's OAuth client is in the environment.
+- **R25 Notifications grouped, with a switch per kind · M · ✅ 2026-12-07** (ADR 0015
+  amendment). Rows about the same post or comment of the same kind read as one ("Bob, Carol
+  and 3 others liked your post"), grouped where the list is read (two window queries), so a
+  row is still one person and an undo removes exactly it; the bell counts items and reading
+  one reads its whole group. A switch per kind in Settings → Notifications; a kind switched
+  off writes no row and sends no push.
+- **R26 Link previews · M–L · ✅ 2026-12-07** (ADR 0024). The first link of a post gets a card
+  (title, description, picture, the host). Read by the API after the save, never in the request
+  and never by the reader's browser: public addresses only (the text of the address, the
+  address the socket dials and every redirect are each checked), a size and a time limit, HTML
+  only; the picture is re-encoded and stored beside the uploads, never hot-linked. One cached
+  row per address shared by every post that carries it; the author's tabs get the card by push.
+  As built it has a switch, `LINK_PREVIEWS`, off in production unless set: reading a page shows
+  the box's own address to the linked site, which the tunnel otherwise hides.
+- **C4 Private accounts and follow requests · L · ✅ 2026-12-08** (ADR 0025). A switch on the
+  account (`users.is_private`), a request before the follow (`follow_requests`: accept, decline,
+  take back), and `VisibilityService` learning "may read the posts of": every list that shows
+  posts, every route that reads one by id, activities, notifications and tag counts. Followers
+  from before stay; opening the account lets in everyone waiting. Nobody reposts or quotes a
+  private account's post. R19's lists and R26's cards follow the same rule, being under a post.
+- **F8 Stories · L (API, then web) · ✅ 2026-12-08** (ADR 0026). As §7 describes it, read through C4's rule.
+  **API ✅ 2026-12-08:** `stories` and `story_views`, the upload kind `story` (9:16), the routes
+  of §7, a day's life with the content cleared by the frequent job and the row kept for the
+  badges, answers as chat messages that cite the story, the report target, three badges, the
+  export. As built it differs from §7 in three points: the story's schemas are an entry of
+  their own (`@beso/shared/stories`), a cleared story keeps its row, and the message carries
+  the cited story whole instead of an id. **Web ✅ 2026-12-08:** the row above the feed, the
+  full-screen viewer (keys, taps, hold, swipe, a bar that turns the page, nothing moving with
+  reduced motion), the composer with the 9:16 cropper, the ring on profile pictures, the story
+  above its answer in a chat, reporting and the author's "Seen by".
+- **R27 Passkeys · M · ✅ 2026-12-08** (ADR 0027). WebAuthn through `@simplewebauthn`: add
+  one in Settings (after the password), sign in with it from the sign-in page (no username
+  needed); the password stays. The device must verify its user; a challenge is a single-use
+  row; the sign-in goes through the same door as the password's; a reset by mail removes every
+  passkey; adding and removing mail a notice.
+- **R28 Sign in with Google · M · ✅ 2026-12-08** (ADR 0028). The code flow with PKCE on the
+  API, verified Google addresses only, an identity row per account found by Google's id; an
+  existing account is connected only from inside its own session, with the password; a new
+  person gets an account without a password (`hasPassword`) that sets its first one through
+  the reset link; a reset by mail disconnects Google. Off unless the owner's OAuth client is
+  in the environment (RUNBOOK §2.11). With it the agreed list of 2026-12-04 is built.
 
 ---
 

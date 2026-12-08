@@ -4,7 +4,7 @@ import type { CreateReportData, CursorQuery, Paginated, Report, UserSummary } fr
 import { AssetsService } from '../assets/assets.service.js';
 import { badRequest, conflict, notFound } from '../common/errors.js';
 import { decodeCursor, keysetAfter, paginateBy } from '../common/pagination.js';
-import { UserUnfollowedEvent } from '../events/user.events.js';
+import { FollowRequestEndedEvent, UserUnfollowedEvent } from '../events/user.events.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toUserSummary, userSummarySelect } from '../users/users.mapper.js';
 import { UsersService } from '../users/users.service.js';
@@ -23,41 +23,56 @@ export class ModerationService {
 
   /**
    * Idempotent. The follows between the two go with the block, through the same event as an
-   * unfollow so their activity and notification rows go too; the block itself is nobody's
-   * business, so it raises no event of its own.
+   * unfollow so their activity and notification rows go too, and so do requests to follow
+   * that were still waiting (ADR 0025); the block itself is nobody's business, so it raises no
+   * event of its own.
    */
   async block(viewerId: string, targetId: string): Promise<void> {
     if (viewerId === targetId) throw badRequest('You cannot block yourself');
     await this.users.assertExists(targetId);
-    const follows = await this.prisma.$transaction(async (tx) => {
+    const between = {
+      follows: {
+        OR: [
+          { followerId: viewerId, followeeId: targetId },
+          { followerId: targetId, followeeId: viewerId },
+        ],
+      },
+      requests: {
+        OR: [
+          { requesterId: viewerId, targetId },
+          { requesterId: targetId, targetId: viewerId },
+        ],
+      },
+    };
+    const { follows, requests } = await this.prisma.$transaction(async (tx) => {
       await tx.block.createMany({
         data: { blockerId: viewerId, blockedId: targetId },
         skipDuplicates: true,
       });
-      const rows = await tx.follow.findMany({
-        where: {
-          OR: [
-            { followerId: viewerId, followeeId: targetId },
-            { followerId: targetId, followeeId: viewerId },
-          ],
-        },
+      const followRows = await tx.follow.findMany({
+        where: between.follows,
         select: { followerId: true, followeeId: true },
       });
-      await tx.follow.deleteMany({
-        where: {
-          OR: [
-            { followerId: viewerId, followeeId: targetId },
-            { followerId: targetId, followeeId: viewerId },
-          ],
-        },
+      await tx.follow.deleteMany({ where: between.follows });
+      const requestRows = await tx.followRequest.findMany({
+        where: between.requests,
+        select: { requesterId: true, targetId: true },
       });
-      return rows;
+      await tx.followRequest.deleteMany({ where: between.requests });
+      return { follows: followRows, requests: requestRows };
     });
     for (const follow of follows) {
       // oxlint-disable-next-line no-await-in-loop -- at most two
       await this.events.emitAsync(
         UserUnfollowedEvent.EVENT,
         new UserUnfollowedEvent(follow.followerId, follow.followeeId),
+      );
+    }
+    for (const request of requests) {
+      // oxlint-disable-next-line no-await-in-loop -- at most two
+      await this.events.emitAsync(
+        FollowRequestEndedEvent.EVENT,
+        new FollowRequestEndedEvent(request.requesterId, request.targetId),
       );
     }
     this.logger.log({ userId: viewerId, targetId }, 'Member blocked');
@@ -189,6 +204,15 @@ export class ModerationService {
         });
         if (!comment) throw notFound('Comment not found');
         return comment.authorId;
+      }
+      // A story can be reported while it shows (ADR 0026); afterwards there is nothing to judge.
+      case 'story': {
+        const story = await this.prisma.story.findFirst({
+          where: { id, clearedAt: null, expiresAt: { gt: new Date() } },
+          select: { userId: true },
+        });
+        if (!story) throw notFound('Story not found');
+        return story.userId;
       }
       default: {
         await this.users.assertExists(id);

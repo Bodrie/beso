@@ -99,6 +99,8 @@ describe('postSchema', () => {
       quotedPost: null,
       poll: null,
       achievement: null,
+      link: null,
+      followersOnly: false,
       repost: null,
       editedAt: null,
       mentions: [],
@@ -107,5 +109,24 @@ describe('postSchema', () => {
       updatedAt: '2026-10-15T10:00:00.000Z',
     };
     expect(postSchema.parse(post)).toEqual(post);
+
+    // A link card (ADR 0024), with and without a picture.
+    const link = {
+      url: 'https://example.com/a',
+      site: 'example.com',
+      title: 'A page',
+      description: null,
+      image: { url: 'http://localhost/api/v1/uploads/link/x.webp', width: 1200, height: 630 },
+    };
+    expect(postSchema.parse({ ...post, link }).link).toEqual(link);
+    expect(postSchema.parse({ ...post, link: { ...link, image: null } }).link?.image).toBeNull();
+    expect(postSchema.safeParse({ ...post, link: { url: link.url } }).success).toBe(false);
+    // An API from before the cards says nothing about them: no card, not a broken feed.
+    const { link: _, ...older } = post;
+    expect(postSchema.parse(older).link).toBeNull();
+    // Nor about private accounts (ADR 0025): a post without the mark is for everyone.
+    const { followersOnly: __, ...open } = post;
+    expect(postSchema.parse(open).followersOnly).toBe(false);
+    expect(postSchema.parse({ ...post, followersOnly: true }).followersOnly).toBe(true);
   });
 });

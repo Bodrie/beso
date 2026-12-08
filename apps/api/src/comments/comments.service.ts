@@ -64,7 +64,7 @@ export class CommentsService {
     postId: string,
     query: CommentsQuery,
   ): Promise<Paginated<Comment>> {
-    await this.posts.assertExists(postId);
+    await this.posts.assertReadable(viewerId, postId);
     const select = commentSelect(viewerId);
     const take = query.limit + 1;
     // Either side of a block sees nothing the other wrote (ADR 0016); mutes leave comments alone.
@@ -124,7 +124,7 @@ export class CommentsService {
     parentId: string,
     query: RepliesQuery,
   ): Promise<Paginated<Comment>> {
-    await this.assertExists(parentId);
+    await this.assertReadable(viewerId, parentId);
     const cursor = decodeCursor(query.cursor);
     const rows = await this.prisma.comment.findMany({
       where: {
@@ -154,7 +154,7 @@ export class CommentsService {
       select: { authorId: true },
     });
     if (!post) throw notFound('Post not found');
-    await this.visibility.assertNotBlocked(authorId, post.authorId);
+    await this.visibility.assertMayReach(authorId, post.authorId);
     const parent =
       input.parentId === undefined ? null : await this.parentFor(postId, input.parentId);
     if (parent) await this.visibility.assertNotBlocked(authorId, parent.authorId);
@@ -230,6 +230,7 @@ export class CommentsService {
     });
     if (!comment) throw notFound('Comment not found');
     if (comment.authorId !== viewerId) throw forbidden('You can only edit your own comments');
+    await this.assertReadable(viewerId, commentId);
     if (comment.content !== input.content) {
       const mentioned = await this.users.findByUsernames(extractEntities(input.content).mentions);
       await this.prisma.$transaction([
@@ -255,8 +256,12 @@ export class CommentsService {
   }
 
   /** Previous versions, most recently replaced first. */
-  async revisions(commentId: string, query: CursorQuery): Promise<Paginated<Revision>> {
-    await this.assertExists(commentId);
+  async revisions(
+    viewerId: string,
+    commentId: string,
+    query: CursorQuery,
+  ): Promise<Paginated<Revision>> {
+    await this.assertReadable(viewerId, commentId);
     const rows = await this.prisma.commentRevision.findMany({
       where: { commentId, ...revisionsAfter(decodeCursor(query.cursor)) },
       orderBy: [{ editedAt: 'desc' }, { id: 'desc' }],
@@ -272,10 +277,11 @@ export class CommentsService {
   async react(viewerId: string, commentId: string, type: ReactionType): Promise<ReactionSummary> {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
-      select: { postId: true, authorId: true },
+      select: { postId: true, authorId: true, post: { select: { authorId: true } } },
     });
     if (!comment) throw notFound('Comment not found');
     await this.visibility.assertNotBlocked(viewerId, comment.authorId);
+    await this.visibility.assertMayReach(viewerId, comment.post.authorId, 'Comment not found');
     const change = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.commentReaction.findUnique({
         where: { commentId_userId: { commentId, userId: viewerId } },
@@ -353,8 +359,23 @@ export class CommentsService {
     if (count === 0) throw notFound('Comment not found');
   }
 
-  /** One comment by id; any member may read any comment (posts are visible to every member). */
+  /**
+   * 404 unless the viewer may open the post the comment is under (`PostsService.assertReadable`):
+   * a comment is read where its post is.
+   */
+  private async assertReadable(viewerId: string, commentId: string): Promise<void> {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+      select: { post: { select: { authorId: true } } },
+    });
+    if (!comment || !(await this.visibility.canRead(viewerId, comment.post.authorId))) {
+      throw notFound('Comment not found');
+    }
+  }
+
+  /** One comment by id, for whoever may open its post. */
   async getById(viewerId: string, commentId: string): Promise<Comment> {
+    await this.assertReadable(viewerId, commentId);
     const row = await this.prisma.comment.findUnique({
       where: { id: commentId },
       select: commentSelect(viewerId),

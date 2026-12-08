@@ -23,6 +23,18 @@ export const messageSelect = {
   sharedPostId: true,
   sharesPost: true,
   isReply: true,
+  citesStory: true,
+  // The story as it is now (ADR 0026): on show, over, or taken down.
+  story: {
+    select: {
+      id: true,
+      text: true,
+      background: true,
+      expiresAt: true,
+      clearedAt: true,
+      image: { select: storedImageSelect },
+    },
+  },
   // The original as it is now: a reply read after an edit or a deletion quotes that.
   replyTo: {
     select: {
@@ -68,6 +80,24 @@ function replyOf(row: MessageRow): Message['replyTo'] {
   };
 }
 
+/**
+ * The story a message answers: as it shows while its day lasts, the frame once the day is over
+ * (whether or not the job cleared it yet) or the story was taken down.
+ */
+function storyOf(row: MessageRow, assetsBase: string, now: Date): Message['story'] {
+  const story = row.story;
+  if (!story || story.clearedAt !== null || story.expiresAt <= now) {
+    return row.citesStory ? { unavailable: true } : null;
+  }
+  return {
+    id: story.id,
+    image: story.image ? toStoredImage(story.image, assetsBase) : null,
+    text: story.text,
+    background: story.background,
+    expiresAt: story.expiresAt.toISOString(),
+  };
+}
+
 /** A system line whose stored subject no longer parses is shown as nothing rather than crashing a thread. */
 function systemLineOf(row: MessageRow): SystemLine | null {
   if (row.kind !== 'system') return null;
@@ -79,7 +109,7 @@ function systemLineOf(row: MessageRow): SystemLine | null {
 export const imageKeysOf = (row: MessageRow): string[] =>
   row.images.map((image) => image.upload.key);
 
-export function toMessage(row: MessageRow, assetsBase: string): Message {
+export function toMessage(row: MessageRow, assetsBase: string, now = new Date()): Message {
   const images = row.images.map((image) => toStoredImage(image.upload, assetsBase));
   return {
     id: row.id,
@@ -104,6 +134,7 @@ export function toMessage(row: MessageRow, assetsBase: string): Message {
         ? { unavailable: true }
         : null,
     replyTo: replyOf(row),
+    story: storyOf(row, assetsBase, now),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     system: systemLineOf(row),

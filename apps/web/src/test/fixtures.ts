@@ -29,7 +29,9 @@ export function testId(
     | 'conversation'
     | 'notification'
     | 'report'
-    | 'option',
+    | 'option'
+    | 'story'
+    | 'passkey',
   n: number,
 ): string {
   const prefix = {
@@ -42,6 +44,8 @@ export function testId(
     notification: '01a14400',
     report: '01a14500',
     option: '01a14600',
+    story: '01a14700',
+    passkey: '01a14800',
   }[kind];
   return `${prefix}-0000-7000-8000-${String(n).padStart(12, '0')}`;
 }
@@ -61,6 +65,8 @@ export function makeUser(overrides: Partial<UserPrivate> = {}): UserPrivate {
     counts: { posts: 0, followers: 0, following: 0 },
     followedByMe: false,
     followsMe: false,
+    isPrivate: false,
+    requestedByMe: false,
     blocked: false,
     blockedMe: false,
     muted: false,
@@ -74,6 +80,8 @@ export function makeUser(overrides: Partial<UserPrivate> = {}): UserPrivate {
     emailVerifiedAt: '2026-10-15T10:05:00.000Z',
     avatarPreset: null,
     coverPreset: null,
+    hasPassword: true,
+    google: null,
     settings: {
       chatBubbles: true,
       messageSound: false,
@@ -87,6 +95,7 @@ export function makeUser(overrides: Partial<UserPrivate> = {}): UserPrivate {
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      notificationsOff: [],
       timeZone: 'Europe/Sofia',
     },
     ...overrides,
@@ -149,6 +158,8 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     quotedPost: null,
     poll: null,
     achievement: null,
+    link: null,
+    followersOnly: false,
     repost: null,
     editedAt: null,
     mentions: [],
@@ -244,6 +255,8 @@ export function makeNotification(
     comment: null,
     readAt: null,
     createdAt: new Date(BASE_TIME - sequence * 60_000).toISOString(),
+    others: 0,
+    otherActors: [],
     ...overrides,
   };
 }
@@ -272,6 +285,7 @@ export function makeMessage(
     imageUrl: null,
     sharedPost: null,
     replyTo: null,
+    story: null,
     editedAt: null,
     deletedAt: null,
     system: null,

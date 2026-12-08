@@ -22,7 +22,12 @@ export function PrivacyPage() {
           <li>
             <strong>Account data:</strong> your email address, the name and username you choose, and
             a hashed form of your password (the password itself is never stored). When you register
-            we also record when your email address was confirmed.
+            we also record when your email address was confirmed. If you add a passkey we keep its
+            public key, the name you give it and when it was last used; your fingerprint, face or
+            PIN never leave your device, and the private key stays there too. If you sign in with
+            Google we keep the email address Google gives us, your name there and Google's
+            identifier for your Google account, and an account made that way has no password until
+            you set one.
           </li>
           <li>
             <strong>Profile data you add:</strong> a short bio, a city, a website, a profile picture
@@ -32,7 +37,9 @@ export function PrivacyPage() {
             <strong>What you publish:</strong> posts (and the polls they ask), pictures, comments,
             reactions, likes, your votes in polls, who you follow, and messages you send in direct
             and group conversations, including pictures sent there. Edits keep the previous versions
-            so that members can see what changed.
+            so that members can see what changed. Stories are kept for the 24 hours they show: after
+            that their picture and words are deleted, with the list of who opened them, and only the
+            fact that you shared one remains (it counts towards badges).
           </li>
           <li>
             <strong>Settings and what follows from your activity:</strong> your preferences (such as
@@ -77,7 +84,12 @@ export function PrivacyPage() {
             <strong>Other members</strong> see your public profile, your posts and comments, your
             reactions and follows, your badges (unless you hide them in Settings) and whether you
             are online. Messages are visible only to the members of that conversation. A vote in a
-            poll only adds to its totals: nobody, the poll's author included, sees how you voted.
+            poll only adds to its totals: nobody, the poll's author included, sees how you voted. If
+            you make your account private in Settings, only the followers you accept see your posts,
+            your badges and who follows you; your name, pictures, bio and the numbers on your
+            profile stay visible to every member, and so does what you write under other people's
+            posts. A story is shown to the same members as your posts; whoever shares a story sees
+            which members opened it, so the authors of the stories you open see that you did.
           </li>
           <li>
             <strong>Cloudflare</strong> sits in front of the server: it terminates the encrypted
@@ -95,11 +107,23 @@ export function PrivacyPage() {
             your browser alone, so the push service cannot read it; it sees that a notification is
             on its way to your device.
           </li>
+          <li>
+            <strong>Google</strong>, only if you choose "Continue with Google" or connect a Google
+            account in Settings: Google confirms who you are and tells us your email address and
+            name. Google learns that you use BeSo and when you sign in with it. We ask Google for
+            nothing else and keep no access to your Google account.
+          </li>
+          <li>
+            <strong>Sites you link to.</strong> When a post contains a link, our server may open
+            that page once to show its title and picture under the post. The site sees a request
+            from our server, with nothing about you or the post in it. Readers of the post get the
+            picture from us, so the site learns nothing about them unless they follow the link.
+          </li>
         </LegalList>
         <p>
           Nobody else receives your data unless the law requires it. We do not transfer your data
-          outside the European Union ourselves; Cloudflare, Resend and the push services operate
-          globally under their own EU data transfer arrangements.
+          outside the European Union ourselves; Cloudflare, Resend, Google and the push services
+          operate globally under their own EU data transfer arrangements.
         </p>
       </LegalSection>
 

@@ -1,14 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { blocked } from '../common/errors.js';
+import { blocked, notFound } from '../common/errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toUserSettings } from '../users/users.mapper.js';
 
 export type Relationship = { blocked: boolean; blockedMe: boolean; muted: boolean };
 
 /**
- * Who may not see whom (ADR 0016). A block works both ways and is enforced here and in the
- * services, never by the client; a mute works for the muter alone. Services ask for the id
- * lists and put them into their `where`s, so every list answers the same question the same way.
+ * Who may not see whom (ADR 0016) and who may read whose posts (ADR 0025). A block works both
+ * ways and is enforced here and in the services, never by the client; a mute works for the muter
+ * alone; a private account's posts are for the member and their followers. Services ask for the
+ * id lists and put them into their `where`s, so every list answers the same question the same
+ * way. Which list a query wants:
+ *
+ * - people (search, lists of people): `blockedIds`;
+ * - people whose doings the viewer does not want (suggestions, who a notification or an activity
+ *   is from): `silencedIds`;
+ * - authors in a list of posts or an embed: `hiddenAuthorIds`;
+ * - an author whose posts the viewer went to (a profile, one post): `unreadableAuthorIds`,
+ *   or `canRead` for one author.
  */
 @Injectable()
 export class VisibilityService {
@@ -37,13 +46,96 @@ export class VisibilityService {
     ];
   }
 
-  /** Authors the viewer's feeds leave out: the blocked set plus whom the viewer muted. */
-  async hiddenAuthorIds(viewerId: string): Promise<string[]> {
+  /** People the viewer hears nothing from: the blocked set plus whom the viewer muted. */
+  async silencedIds(viewerId: string): Promise<string[]> {
     const [blocks, mutes] = await Promise.all([
       this.blockedIds(viewerId),
       this.prisma.mute.findMany({ where: { muterId: viewerId }, select: { mutedId: true } }),
     ]);
     return [...new Set([...blocks, ...mutes.map((row) => row.mutedId)])];
+  }
+
+  /**
+   * The private members whose posts are closed to the viewer (ADR 0025): every private account
+   * but the viewer's own and the ones the viewer follows. The members themselves stay in sight
+   * (they can be found, and asked); only what they post is theirs and their followers'.
+   */
+  async closedIds(viewerId: string): Promise<string[]> {
+    const rows = await this.prisma.user.findMany({
+      where: {
+        isPrivate: true,
+        id: { not: viewerId },
+        followers: { none: { followerId: viewerId } },
+      },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * Authors whose posts every list of posts and every embed leaves out for the viewer: the
+   * blocked and the muted, and the private accounts the viewer does not follow.
+   */
+  async hiddenAuthorIds(viewerId: string): Promise<string[]> {
+    const [silenced, closed] = await Promise.all([
+      this.silencedIds(viewerId),
+      this.closedIds(viewerId),
+    ]);
+    return [...new Set([...silenced, ...closed])];
+  }
+
+  /**
+   * Authors whose posts the viewer cannot open even when they go looking: the blocked and the
+   * private accounts they do not follow. A muted member's own page still shows their posts.
+   */
+  async unreadableAuthorIds(viewerId: string): Promise<string[]> {
+    const [blocks, closed] = await Promise.all([
+      this.blockedIds(viewerId),
+      this.closedIds(viewerId),
+    ]);
+    return [...new Set([...blocks, ...closed])];
+  }
+
+  /** Whether `authorId` is a private account the viewer does not follow (and is not their own). */
+  async isClosedTo(viewerId: string, authorId: string): Promise<boolean> {
+    if (viewerId === authorId) return false;
+    const count = await this.prisma.user.count({
+      where: {
+        id: authorId,
+        isPrivate: true,
+        followers: { none: { followerId: viewerId } },
+      },
+    });
+    return count > 0;
+  }
+
+  /**
+   * Whether the viewer may open what `authorId` posts, and what sits under it: their own
+   * always; otherwise no block between the two, the author not suspended, and a private author
+   * followed by the viewer. One query, for the places that ask about one author.
+   */
+  async canRead(viewerId: string, authorId: string): Promise<boolean> {
+    if (viewerId === authorId) return true;
+    const count = await this.prisma.user.count({
+      where: {
+        id: authorId,
+        suspendedAt: null,
+        OR: [{ isPrivate: false }, { followers: { some: { followerId: viewerId } } }],
+        blocking: { none: { blockedId: viewerId } },
+        blockedBy: { none: { blockerId: viewerId } },
+      },
+    });
+    return count > 0;
+  }
+
+  /**
+   * For anything done to a post or under it (a like, a comment, a vote): 403 `BLOCKED` across a
+   * block as before, and a 404 where a private author keeps the post from the viewer, who has no
+   * way of knowing it is there.
+   */
+  async assertMayReach(viewerId: string, authorId: string, missing = 'Post not found') {
+    await this.assertNotBlocked(viewerId, authorId);
+    if (await this.isClosedTo(viewerId, authorId)) throw notFound(missing);
   }
 
   /**
@@ -97,13 +189,19 @@ export class VisibilityService {
 
   /**
    * The members among `viewerIds` who may see something by, about or on the posts of every one
-   * of `subjectIds`: `hiddenAuthorIds` asked the other way round, in three queries however many
-   * viewers there are (for pushes that go to many). Nobody, when a subject is suspended.
+   * of `subjectIds`: `hiddenAuthorIds` asked the other way round, in a few queries however many
+   * viewers there are (for pushes that go to many). Nobody, when a subject is suspended. When
+   * the thing is on a post, `postAuthorId` is its author: a private one narrows the viewers to
+   * their followers (ADR 0025), whoever else is a subject.
    */
-  async viewersOf(viewerIds: readonly string[], subjectIds: readonly string[]): Promise<string[]> {
+  async viewersOf(
+    viewerIds: readonly string[],
+    subjectIds: readonly string[],
+    postAuthorId?: string,
+  ): Promise<string[]> {
     if (viewerIds.length === 0) return [];
     const subjects = [...new Set(subjectIds)];
-    const [suspended, blocks, mutes] = await Promise.all([
+    const [suspended, blocks, mutes, readers] = await Promise.all([
       this.prisma.user.count({ where: { id: { in: subjects }, suspendedAt: { not: null } } }),
       this.prisma.block.findMany({
         where: {
@@ -118,6 +216,7 @@ export class VisibilityService {
         where: { muterId: { in: [...viewerIds] }, mutedId: { in: subjects } },
         select: { muterId: true },
       }),
+      postAuthorId === undefined ? null : this.readersAmong(viewerIds, postAuthorId),
     ]);
     if (suspended > 0) return [];
     const viewers = new Set(viewerIds);
@@ -127,7 +226,24 @@ export class VisibilityService {
       if (viewers.has(blockerId) && subjectSet.has(blockedId)) excluded.add(blockerId);
       if (viewers.has(blockedId) && subjectSet.has(blockerId)) excluded.add(blockedId);
     }
-    return viewerIds.filter((id) => !excluded.has(id));
+    return viewerIds.filter((id) => !excluded.has(id) && (readers === null || readers.has(id)));
+  }
+
+  /** Of `viewerIds`, who a private `authorId` lets read their posts; null when the account is open. */
+  private async readersAmong(
+    viewerIds: readonly string[],
+    authorId: string,
+  ): Promise<ReadonlySet<string> | null> {
+    const author = await this.prisma.user.findUnique({
+      where: { id: authorId },
+      select: { isPrivate: true },
+    });
+    if (!author?.isPrivate) return null;
+    const follows = await this.prisma.follow.findMany({
+      where: { followeeId: authorId, followerId: { in: [...viewerIds] } },
+      select: { followerId: true },
+    });
+    return new Set([authorId, ...follows.map((follow) => follow.followerId)]);
   }
 
   /** Notifications: nothing from someone the recipient blocked, who blocked them, or whom they muted. */

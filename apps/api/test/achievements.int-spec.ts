@@ -118,7 +118,7 @@ describe('achievements', () => {
       .expect(200);
     for (const other of others) {
       // oxlint-disable-next-line no-await-in-loop -- three follows in order
-      await agent.put(`/api/v1/users/${other.user.id}/follow`).expect(204);
+      await agent.put(`/api/v1/users/${other.user.id}/follow`).expect(200);
     }
     const theirPost = await post(others[0]?.agent ?? agent, 'Say something');
     await agent.put(`/api/v1/posts/${theirPost.id}/like`).expect(204);
@@ -175,7 +175,7 @@ describe('achievements', () => {
     expect(row.achievementsCheckedAt).not.toBeNull();
 
     // From then on, new badges are announced.
-    await agent.put(`/api/v1/users/${other.user.id}/follow`).expect(204);
+    await agent.put(`/api/v1/users/${other.user.id}/follow`).expect(200);
     await agent
       .post(`/api/v1/posts/${theirPost.id}/comments`)
       .send({ content: 'First words' })

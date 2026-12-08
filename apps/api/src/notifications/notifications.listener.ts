@@ -10,6 +10,8 @@ import {
   PostUnrepostedEvent,
 } from '../events/post.events.js';
 import {
+  FollowRequestEndedEvent,
+  FollowRequestedEvent,
   UserFollowedEvent,
   UserMentionedEvent,
   UserUnfollowedEvent,
@@ -104,22 +106,64 @@ export class NotificationsListener {
     });
   }
 
-  /** A follow that an invite made says so (F1): one notification, not "started following you". */
+  /**
+   * A follow that an invite made says so (F1): one notification, not "started following you".
+   * A follow the member let through themselves (ADR 0025) tells the follower instead, and the
+   * member's "asked to follow you" becomes "started following you" where it stood.
+   */
   @OnEvent(UserFollowedEvent.EVENT)
-  onUserFollowed(event: UserFollowedEvent): Promise<void> {
-    return this.notify({
+  async onUserFollowed(event: UserFollowedEvent): Promise<void> {
+    if (event.accepted) {
+      try {
+        await this.notifications.requestAccepted(event.followeeId, event.followerId);
+      } catch (error) {
+        this.logger.error({ err: error, follow: event }, 'Could not settle a follow request');
+      }
+      await this.notify({
+        userId: event.followerId,
+        type: 'FOLLOW_ACCEPTED',
+        actorId: event.followeeId,
+      });
+      return;
+    }
+    await this.notify({
       userId: event.followeeId,
       type: event.viaInvite ? 'INVITE_JOINED' : 'USER_FOLLOWED',
       actorId: event.followerId,
     });
   }
 
+  /** The follow goes, and with it both sides' word of it: "followed you" and "accepted". */
   @OnEvent(UserUnfollowedEvent.EVENT)
-  onUserUnfollowed(event: UserUnfollowedEvent): Promise<void> {
-    return this.retract({
+  async onUserUnfollowed(event: UserUnfollowedEvent): Promise<void> {
+    await this.retract({
       userId: event.followeeId,
       type: 'USER_FOLLOWED',
       actorId: event.followerId,
+    });
+    await this.retract({
+      userId: event.followerId,
+      type: 'FOLLOW_ACCEPTED',
+      actorId: event.followeeId,
+    });
+  }
+
+  /** The row is there exactly as long as the request waits (ADR 0025). */
+  @OnEvent(FollowRequestedEvent.EVENT)
+  onFollowRequested(event: FollowRequestedEvent): Promise<void> {
+    return this.notify({
+      userId: event.targetId,
+      type: 'FOLLOW_REQUESTED',
+      actorId: event.requesterId,
+    });
+  }
+
+  @OnEvent(FollowRequestEndedEvent.EVENT)
+  onFollowRequestEnded(event: FollowRequestEndedEvent): Promise<void> {
+    return this.retract({
+      userId: event.targetId,
+      type: 'FOLLOW_REQUESTED',
+      actorId: event.requesterId,
     });
   }
 

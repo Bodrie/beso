@@ -23,6 +23,7 @@ import { isApiClientError } from '@/lib/api/client';
 import { getTurnstileSiteKey } from '@/lib/env';
 import { AuthLayout } from './auth-layout';
 import { applyApiErrors } from './form-errors';
+import { GoogleButton } from './google-button';
 import { Turnstile } from './turnstile';
 import { useRegister } from './use-auth-mutations';
 
@@ -229,6 +230,8 @@ export function RegisterPage({ invite }: { invite?: RegisterInvite } = {}) {
           </Button>
         </form>
       </Form>
+      {/* An account made through Google (ADR 0028) is made under the same line of consent. */}
+      <GoogleButton invite={inviter && invite ? invite.code : undefined} />
     </AuthLayout>
   );
 }

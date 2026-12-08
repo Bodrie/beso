@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import { type Page, expect, test } from '@playwright/test';
-import { ANONYMOUS, animationsDone, openHome } from './helpers.js';
+import { ANONYMOUS, USERS, animationsDone, contextAs, openHome } from './helpers.js';
 
 const PHOTO = path.join(import.meta.dirname, 'fixtures', 'photo.png');
 
@@ -150,6 +150,9 @@ test.describe('accessibility (signed in)', () => {
       .getByRole('article')
       .filter({ has: page.getByRole('button', { name: /^Repost \d/ }) })
       .first();
+    // In the middle of the screen: the menu locks scrolling, so a post at the edge that
+    // pictures loading above push further down would take the menu off the screen with it.
+    await other.evaluate((node) => node.scrollIntoView({ block: 'center' }));
     await other.getByRole('button', { name: 'Post options' }).click();
     await page.getByRole('menuitem', { name: 'Report post' }).click();
     await expect(page.getByRole('dialog', { name: 'Report this post' })).toBeVisible();
@@ -233,7 +236,14 @@ test.describe('accessibility (signed in)', () => {
     await expect(
       page.getByRole('feed', { name: 'Posts tagged #weekend' }).getByRole('article').first(),
     ).toBeVisible();
-    await audit(page, '/tags/weekend');
+    // A post here carries a link card (ADR 0024): it is audited with the page.
+    await expect(page.getByRole('link', { name: /Twelve long reads/ })).toBeVisible();
+    await audit(page, '/tags/weekend (light)');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audit(page, '/tags/weekend (dark)');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
     await page.goto('/search?q=weekend');
     await expect(
       page
@@ -269,6 +279,10 @@ test.describe('accessibility (signed in)', () => {
         .or(page.getByRole('heading', { name: 'No quotes yet' })),
     ).toBeVisible();
     await audit(page, '/p/:id/quotes');
+    // A private account as someone who does not follow it sees it (ADR 0025).
+    await page.goto(`/u/${USERS.dana.username}`);
+    await expect(page.getByRole('heading', { name: 'This account is private' })).toBeVisible();
+    await audit(page, '/u/:username (private)');
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     await audit(page, '/settings');
@@ -276,6 +290,63 @@ test.describe('accessibility (signed in)', () => {
     await expect(page.getByRole('dialog', { name: 'Delete your account?' })).toBeVisible();
     await audit(page, 'delete account dialog');
     await page.keyboard.press('Escape');
+    // The Passkeys card is on the page audited above; this is its dialog (ADR 0027).
+    await page.getByRole('button', { name: 'Add a passkey' }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a passkey' })).toBeVisible();
+    await audit(page, 'add a passkey dialog');
+    await page.keyboard.press('Escape');
+  });
+
+  test('stories: the composer and the viewer, light and dark', async ({ page }) => {
+    // Held still: with motion the viewer would turn the page under the audit.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openHome(page);
+    const row = page.getByRole('region', { name: 'Stories' });
+    const audits = async (theme: string) => {
+      await row.getByRole('button', { name: 'New story' }).click();
+      const composer = page.getByRole('dialog', { name: 'New story' });
+      await composer.getByRole('textbox', { name: 'Your words' }).fill('Words on a ground');
+      await audit(page, `story composer (${theme})`);
+      await page.keyboard.press('Escape');
+      await expect(composer).toHaveCount(0);
+      // The seed gave alice a story of her own: the viewer with its author's controls.
+      await row.getByRole('button', { name: /^Your story/ }).click();
+      const viewer = page.getByRole('dialog', { name: 'Stories' });
+      await expect(viewer.getByRole('button', { name: 'Pause' })).toBeVisible();
+      await audit(page, `story viewer (${theme})`);
+      await page.keyboard.press('Escape');
+      await expect(viewer).toHaveCount(0);
+    };
+    await audits('light');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audits('dark');
+  });
+
+  test('follow requests of a private account, light and dark', async ({ browser }) => {
+    const context = await contextAs(browser, 'dana');
+    const dana = await context.newPage();
+    await dana.goto('/follow-requests');
+    const requests = dana.getByRole('list', { name: 'Follow requests' });
+    await expect(requests.getByRole('button', { name: /^Accept / }).first()).toBeVisible();
+    await audit(dana, '/follow-requests');
+    // The same requests where they were announced, each row with its answer.
+    await dana.goto('/notifications');
+    await expect(
+      dana
+        .getByRole('list', { name: 'Notifications' })
+        .getByRole('button', { name: /^Decline / })
+        .first(),
+    ).toBeVisible();
+    await expect(dana.getByRole('link', { name: /^Follow requests/ })).toBeVisible();
+    await audit(dana, '/notifications (requests)');
+    await dana.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(dana.locator('html')).toHaveClass(/dark/);
+    await audit(dana, '/notifications (requests, dark)');
+    await dana.goto('/follow-requests');
+    await expect(requests.getByRole('button', { name: /^Accept / }).first()).toBeVisible();
+    await audit(dana, '/follow-requests (dark)');
+    await context.close();
   });
 
   test('messages and the edit profile dialog', async ({ page }) => {

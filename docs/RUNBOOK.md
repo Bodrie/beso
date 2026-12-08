@@ -291,6 +291,87 @@ is not opened gets nothing until then). Browsers allow push only on https (and l
 Members switch it on per device in Settings → Notifications; on iPhone and iPad only after
 "Add to Home Screen" (iOS 16.4+).
 
+### 2.9 Link cards (`LINK_PREVIEWS`)
+
+A post with a link can show a card: the page's title, a line about it and a picture (ADR 0024).
+For that the API opens the linked page itself, and **that request leaves from this box's own
+address**, not through the tunnel. Today nobody outside learns that address; with cards on,
+whoever runs a site a member links to sees it in their log (and any member can link to a
+server of their own to find it out). That is why the release leaves cards **off** until you
+decide:
+
+- **Off** (the default, `LINK_PREVIEWS=` empty or `off`): links stay plain addresses. Nothing
+  else changes.
+- **On**, accepting the above: `LINK_PREVIEWS=on` in `.env`, then `./update.sh`.
+- **On, with the address kept private:** first make the box's outgoing traffic, the
+  containers' included, leave through a VPN (not set up here; how depends on the provider).
+  Check from inside the API container which address the world sees, and set `LINK_PREVIEWS=on`
+  only when it is the VPN's:
+  `docker compose exec api node -e "fetch('https://api.ipify.org').then(r=>r.text()).then(console.log)"`
+
+```bash
+cd /opt/beso
+nano .env    # LINK_PREVIEWS=on
+./update.sh  # the .env changed: the API restarts
+docker compose logs api | grep -c 'Link cards are switched off'   # 0 since this start
+```
+
+What the API will and will not open is fixed in the code, not here: public web addresses on the
+default ports only, never this machine, the compose network or the LAN, whatever a link, a
+redirect or a DNS answer says. Pictures of cards are stored in the uploads volume under `link/`
+(the backup takes them along); cards of addresses no post carries any more are removed by the
+daily job after a week. Switching off later keeps the cards that exist and reads no new ones.
+
+### 2.10 Passkeys (nothing to set)
+
+Members can add passkeys and sign in with them (ADR 0027). There is no key or switch for it:
+the host of `WEB_URL` is the "relying party" the members' devices bind their passkeys to, and
+`WEB_URL` plus `WEB_ORIGINS` are the only addresses an answer is accepted from.
+
+- **The public address is part of every passkey.** If the site moves to another host name,
+  the passkeys made under the old one stop working there. Nothing is lost that matters: the
+  passwords still sign everyone in, and members add new passkeys. Tell them before a move.
+- It needs HTTPS in the browser, which the tunnel gives (`localhost` is the one exception
+  browsers make, so development works).
+- A password reset by mail removes the account's passkeys on purpose (it is how an owner takes
+  an account back). That is the answer to "my passkey is gone after I reset my password".
+
+### 2.11 Sign in with Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)
+
+"Continue with Google" on the sign-in and register pages, and a Google card in Settings
+(ADR 0028). **Off until both variables are set**: no button, no card, nothing asked of Google.
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → a project (a new one is
+   fine) → **APIs & Services → OAuth consent screen**: user type *External*, the app's name,
+   your support address, the site's address and its `/privacy` and `/terms` pages. Scopes:
+   only `openid`, `email` and `profile` (none of them needs Google's review). Publish it
+   ("In production"); while it is "Testing", only the test users you list can sign in.
+2. **Credentials → Create credentials → OAuth client ID** → *Web application*.
+   **Authorized redirect URI**, exactly: `https://social.bodrie.dev/api/v1/auth/google/callback`
+   (it is `WEB_URL` + `/api/v1/auth/google/callback`; no JavaScript origin is needed, the
+   browser never talks to Google's API itself).
+3. Copy the client id and the secret into `.env`, then `./update.sh`:
+
+```bash
+cd /opt/beso
+nano .env    # GOOGLE_CLIENT_ID=….apps.googleusercontent.com  GOOGLE_CLIENT_SECRET=…
+./update.sh  # the .env changed: the API restarts
+curl -s https://social.bodrie.dev/api/v1/auth/providers   # {"google":true}
+```
+
+- Both or neither: the API refuses to start with only one of them.
+- For development, add `http://localhost:5173/api/v1/auth/google/callback` to the same client
+  (or make a second one) and put the pair into `apps/api/.env`.
+- **The public address is registered with Google.** If the site moves, add the new redirect
+  address in the console before switching `WEB_URL`, or every sign-in ends at Google's
+  "redirect_uri_mismatch" page.
+- A person whose address already has an account here is told to sign in with the password and
+  connect Google in Settings; that is on purpose (Google's word alone opens no existing
+  account). An account made through Google has no password until its owner asks for the link
+  in Settings → Password. A password reset by mail disconnects Google, like the passkeys.
+- Switching it off again (both variables empty) hides the button; accounts keep their
+  connection, and members who have only Google get in through "Forgot password".
+
 ## 3. First start
 
 As `beso`:

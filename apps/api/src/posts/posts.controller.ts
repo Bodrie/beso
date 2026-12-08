@@ -68,10 +68,11 @@ export class PostsController {
   @Get(':id/revisions')
   @ZodResponse({ status: 200, type: RevisionListDto })
   revisions(
+    @CurrentUser() user: AuthUser,
     @Param() params: IdParamDto,
     @Query() query: CursorQueryDto,
   ): Promise<Paginated<Revision>> {
-    return this.posts.revisions(params.id, query);
+    return this.posts.revisions(user.id, params.id, query);
   }
 
   @Delete(':id')

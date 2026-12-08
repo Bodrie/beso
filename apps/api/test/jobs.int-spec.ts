@@ -1,4 +1,5 @@
-import { existsSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { uploadResponseSchema } from '@beso/shared';
@@ -167,6 +168,23 @@ describe('daily jobs', () => {
     expect(left.map((row) => row.userId)).toEqual([fan.id]);
   });
 
+  it('clears the passkey challenges nobody answered in time (ADR 0027)', async () => {
+    const member = await createUser(t.prisma);
+    await t.prisma.webauthnChallenge.createMany({
+      data: [
+        { challenge: 'answered-too-late', userId: member.id, expiresAt: ago(60_000) },
+        { challenge: 'a-sign-in-nobody-finished', userId: null, expiresAt: ago(HOUR) },
+        { challenge: 'still-good', userId: null, expiresAt: ago(-60_000) },
+      ],
+    });
+
+    await jobs.runDaily(now);
+
+    const left = await t.prisma.webauthnChallenge.findMany({ select: { challenge: true } });
+    expect(left.map((row) => row.challenge)).toEqual(['still-good']);
+    await t.prisma.webauthnChallenge.deleteMany();
+  });
+
   it('warns an unconfirmed account once, with a working link and the removal date', async () => {
     const waiting = await createUser(t.prisma, { emailVerifiedAt: null });
     const young = await createUser(t.prisma, { emailVerifiedAt: null });
@@ -255,6 +273,43 @@ describe('daily jobs', () => {
     );
   });
 
+  it('forgets link cards no post carries any more, with their pictures', async () => {
+    const author = await createUser(t.prisma);
+    const card = async (name: string, checkedAt: Date | null, createdAt = now) => {
+      const imageKey = `link/${randomUUID()}.webp`;
+      mkdirSync(path.dirname(fileOf(imageKey)), { recursive: true });
+      writeFileSync(fileOf(imageKey), name);
+      return t.prisma.linkPreview.create({
+        data: {
+          url: `https://example.org/${name}`,
+          status: 'ready',
+          site: 'example.org',
+          title: name,
+          imageKey,
+          checkedAt,
+          createdAt,
+        },
+      });
+    };
+    // Read more than a week ago: one a post still carries, one nobody does.
+    const carried = await card('carried', ago(8 * DAY));
+    const unused = await card('unused', ago(8 * DAY));
+    // Nobody's either, but read this week: the next post with it needs no read.
+    const recent = await card('recent', ago(6 * DAY));
+    // Never read at all (cards were switched off under it) and old.
+    const never = await card('never', null, ago(8 * DAY));
+    await t.prisma.post.create({
+      data: { authorId: author.id, content: carried.url, linkPreviewId: carried.id },
+    });
+
+    await jobs.runDaily(now);
+
+    const left = await t.prisma.linkPreview.findMany({ select: { url: true } });
+    expect(left.map((row) => row.url).toSorted()).toEqual([carried.url, recent.url]);
+    const kept = (row: { imageKey: string | null }) => existsSync(fileOf(row.imageKey ?? ''));
+    expect([carried, unused, recent, never].map(kept)).toEqual([true, false, true, false]);
+  });
+
   describe('frequent jobs', () => {
     it('tell the author and the voters once when a poll closes, never before', async () => {
       const [author, voter, other, muter] = await Promise.all([
@@ -313,6 +368,35 @@ describe('daily jobs', () => {
 
       await jobs.runFrequent(now);
       expect(await t.prisma.notification.count({ where: { type: 'POLL_ENDED' } })).toBe(3);
+    });
+
+    it('clears the stories whose day is over, once, and leaves the rest (ADR 0026)', async () => {
+      const author = await createUser(t.prisma);
+      const viewer = await createUser(t.prisma);
+      const story = (expiresAt: Date) =>
+        t.prisma.story.create({
+          data: { userId: author.id, text: 'Today only', background: 'ocean', expiresAt },
+          select: { id: true },
+        });
+      const [over, showing] = await Promise.all([story(ago(60_000)), story(ago(-HOUR))]);
+      await t.prisma.storyView.createMany({
+        data: [over, showing].map((row) => ({ storyId: row.id, viewerId: viewer.id })),
+      });
+
+      await jobs.runFrequent(now);
+
+      // The row stays (the badges count it); what it showed and who saw it are gone.
+      const cleared = await t.prisma.story.findUniqueOrThrow({ where: { id: over.id } });
+      expect(cleared).toMatchObject({ text: null, background: null, clearedAt: now });
+      expect(await t.prisma.storyView.count({ where: { storyId: over.id } })).toBe(0);
+      const kept = await t.prisma.story.findUniqueOrThrow({ where: { id: showing.id } });
+      expect(kept).toMatchObject({ text: 'Today only', clearedAt: null });
+      expect(await t.prisma.storyView.count({ where: { storyId: showing.id } })).toBe(1);
+
+      // A later run does not stamp it again.
+      await jobs.runFrequent(new Date(now.getTime() + HOUR));
+      const again = await t.prisma.story.findUniqueOrThrow({ where: { id: over.id } });
+      expect(again.clearedAt).toEqual(now);
     });
   });
 });

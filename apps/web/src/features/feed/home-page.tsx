@@ -9,6 +9,11 @@ const GettingStartedCard = lazy(async () => ({
   default: (await import('@/features/achievements/getting-started-card')).GettingStartedCard,
 }));
 
+// The stories of the day (ADR 0026): a chunk of its own, with the room it takes kept for it.
+const StoryRow = lazy(async () => ({
+  default: (await import('@/features/stories/story-row')).StoryRow,
+}));
+
 // "New posts" (R21) has nothing to show on the first paint: it loads behind it.
 const FreshPosts = lazy(async () => ({ default: (await import('./fresh-posts')).FreshPosts }));
 
@@ -18,6 +23,9 @@ export function HomePage() {
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Home</h1>
+      <Suspense fallback={<div className="bg-card h-[98px] rounded-xl border shadow-sm" />}>
+        <StoryRow />
+      </Suspense>
       {me.settings.hideGettingStarted ? null : (
         <Suspense fallback={null}>
           <GettingStartedCard />

@@ -289,6 +289,32 @@ test.describe('accessibility (signed in)', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('stories: the composer and the viewer, light and dark', async ({ page }) => {
+    // Held still: with motion the viewer would turn the page under the audit.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openHome(page);
+    const row = page.getByRole('region', { name: 'Stories' });
+    const audits = async (theme: string) => {
+      await row.getByRole('button', { name: 'New story' }).click();
+      const composer = page.getByRole('dialog', { name: 'New story' });
+      await composer.getByRole('textbox', { name: 'Your words' }).fill('Words on a ground');
+      await audit(page, `story composer (${theme})`);
+      await page.keyboard.press('Escape');
+      await expect(composer).toHaveCount(0);
+      // The seed gave alice a story of her own: the viewer with its author's controls.
+      await row.getByRole('button', { name: /^Your story/ }).click();
+      const viewer = page.getByRole('dialog', { name: 'Stories' });
+      await expect(viewer.getByRole('button', { name: 'Pause' })).toBeVisible();
+      await audit(page, `story viewer (${theme})`);
+      await page.keyboard.press('Escape');
+      await expect(viewer).toHaveCount(0);
+    };
+    await audits('light');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audits('dark');
+  });
+
   test('follow requests of a private account, light and dark', async ({ browser }) => {
     const context = await contextAs(browser, 'dana');
     const dana = await context.newPage();

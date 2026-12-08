@@ -29,7 +29,8 @@ export function testId(
     | 'conversation'
     | 'notification'
     | 'report'
-    | 'option',
+    | 'option'
+    | 'story',
   n: number,
 ): string {
   const prefix = {
@@ -42,6 +43,7 @@ export function testId(
     notification: '01a14400',
     report: '01a14500',
     option: '01a14600',
+    story: '01a14700',
   }[kind];
   return `${prefix}-0000-7000-8000-${String(n).padStart(12, '0')}`;
 }

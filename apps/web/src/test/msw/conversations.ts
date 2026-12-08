@@ -98,6 +98,19 @@ const memberRow = (viewerId: string, conversationId: string): MockConversation |
 /** A voice message as the fake API stores it: the upload's key and the recorder's waveform. */
 export type StoredVoice = { key: string; peaks: number[] };
 
+/** The story a message answers, as the API cites it: whole while it shows, a frame afterwards. */
+function citedStory(storyId: string): Message['story'] {
+  const story = mockDb.stories.find((item) => item.id === storyId);
+  if (!story || Date.parse(story.expiresAt) <= Date.now()) return { unavailable: true };
+  return {
+    id: story.id,
+    image: story.image,
+    text: story.text,
+    background: story.background,
+    expiresAt: story.expiresAt,
+  };
+}
+
 /** Persists a message the way the API does: it also moves the sender's read mark. */
 export function storeMessage(
   conversationId: string,
@@ -107,6 +120,7 @@ export function storeMessage(
   postId?: string,
   replyToId?: string,
   voice?: StoredVoice,
+  storyId?: string,
 ): Message {
   const images = imageKeys.map((key) => ({
     url: `http://localhost/api/v1/uploads/${key}`,
@@ -124,6 +138,7 @@ export function storeMessage(
         }
       : null,
     sharedPost: postId ? { id: postId } : null,
+    story: storyId ? citedStory(storyId) : null,
     replyTo: original
       ? {
           id: original.id,
@@ -455,6 +470,7 @@ export const conversationHandlers = [
       body.postId,
       body.replyToId,
       body.voiceKey ? { key: body.voiceKey, peaks: body.voicePeaks ?? [] } : undefined,
+      body.storyId,
     );
     return HttpResponse.json(message, { status: 201 });
   }),

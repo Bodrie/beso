@@ -65,6 +65,7 @@ import { firstName } from '@/lib/names';
 import { queryKeys } from '@/lib/query-keys';
 import { useChat } from './chat-context';
 import { SharedPostCard } from './shared-post-card';
+import { StoryQuote } from './story-quote';
 import { ConversationAvatar } from './conversation-avatar';
 import {
   attachmentPhrase,
@@ -745,6 +746,7 @@ function MessageList({
           !isEditing &&
           !captioned &&
           message.replyTo === null &&
+          message.story === null &&
           message.status !== 'failed' &&
           isEmojiOnly(message.content)
             ? emojiCount(message.content)
@@ -853,6 +855,9 @@ function MessageList({
                     inset={captioned}
                     onJump={onJump}
                   />
+                ) : null}
+                {message.story && !deleted ? (
+                  <StoryQuote story={message.story} mine={mine} />
                 ) : null}
                 {message.images.length > 0 ? (
                   <MessagePictures

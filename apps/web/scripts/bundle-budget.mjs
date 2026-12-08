@@ -70,6 +70,10 @@ import path from 'node:path';
 // in the right bar; about 0.6 kB together. The requests page, the closed profile, the settings
 // switch and their fetchers are lazy; measured 262.34 kB. As with R23 there was nothing left
 // to move out: E1 (`zod/mini`) remains the way back.
+// F8 (stories) is lazy from the row on Home to the viewer, the composer and their schemas (an
+// entry of their own, `@beso/shared/stories`); what rides on the first paint is the upload kind,
+// the report target, the story a chat message cites and its send-input field, the query keys
+// and Home's lazy mount, about 0.2 kB; measured 262.56 kB, 0.44 under.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 263);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

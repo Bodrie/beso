@@ -15,9 +15,49 @@ import {
   type UserPublic,
 } from '@beso/shared';
 import { type EarnedAchievement } from '@beso/shared/achievements';
+import { type Story } from '@beso/shared/stories';
 import { alice, bob, carol, makePost, resetFixtureSequence, testId } from '../fixtures';
 
 type Follow = { followerId: string; followingId: string };
+
+/** A story as the "server" stores it. */
+export type MockStory = Omit<Story, 'seen' | 'views'> & { seenBy: string[] };
+
+let storySequence = 0;
+/** Shares a story for `author`, a minute after the previous one; words on a ground by default. */
+export function seedStory(
+  author: UserPrivate,
+  overrides: Partial<Omit<MockStory, 'author'>> = {},
+): MockStory {
+  storySequence += 1;
+  const createdAt = new Date(Date.now() - 3_600_000 + storySequence * 60_000);
+  const story: MockStory = {
+    id: testId('story', storySequence),
+    author: {
+      id: author.id,
+      username: author.username,
+      name: author.name,
+      avatarUrl: author.avatarUrl,
+      ring: author.ring,
+    },
+    image: null,
+    text: `Story number ${storySequence}`,
+    background: 'ocean',
+    createdAt: createdAt.toISOString(),
+    expiresAt: new Date(createdAt.getTime() + 24 * 3_600_000).toISOString(),
+    seenBy: [],
+    ...overrides,
+  };
+  mockDb.stories.push(story);
+  return story;
+}
+
+/** The story as `viewerId` reads it: their own counts as seen and shows its count. */
+export function toStory(story: MockStory, viewerId: string): Story {
+  const { seenBy, ...rest } = story;
+  const own = story.author.id === viewerId;
+  return { ...rest, seen: own || seenBy.includes(viewerId), views: own ? seenBy.length : null };
+}
 
 /** A conversation as the "server" stores it; the viewer-specific shape is derived per request. */
 export type MockConversation = {
@@ -46,6 +86,11 @@ export const mockDb = {
   refreshable: false,
   users: [] as UserPrivate[],
   follows: [] as Follow[],
+  /**
+   * Stories on show (ADR 0026), whoever shared them, oldest first; `seenBy` is who opened each
+   * (the viewer-specific `seen` and `views` are derived per request).
+   */
+  stories: [] as MockStory[],
   /** Requests to follow a private account that still wait (ADR 0025). */
   followRequests: [] as { requesterId: string; targetId: string }[],
   blocks: [] as { blockerId: string; blockedId: string }[],
@@ -118,6 +163,7 @@ export function resetMockDb(): void {
   mockDb.refreshable = false;
   mockDb.users = [alice, bob, carol].map(clone);
   mockDb.follows = [];
+  mockDb.stories = [];
   mockDb.followRequests = [];
   mockDb.blocks = [];
   mockDb.mutes = [];
@@ -132,6 +178,7 @@ export function resetMockDb(): void {
   mockDb.conversations = [];
   mockDb.mutedConversations = new Set();
   conversationSequence = 0;
+  storySequence = 0;
   mockDb.messages = [];
   mockDb.reactions = [];
   mockDb.commentRevisions = new Map();

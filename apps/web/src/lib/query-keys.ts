@@ -113,6 +113,13 @@ export const queryKeys = {
     /** `{ count }` of the unread ones: the bell, the nav badge and the tab title. */
     unread: ['notifications', 'unread'] as const,
   },
+  /** Stories (ADR 0026): the row above the feed, one member's, and who opened one. */
+  stories: {
+    all: ['stories'] as const,
+    feed: ['stories', 'feed'] as const,
+    byUser: (userId: string) => ['stories', 'user', userId] as const,
+    viewers: (storyId: string) => ['stories', 'viewers', storyId] as const,
+  },
   conversations: {
     all: ['conversations'] as const,
     list: ['conversations', 'list'] as const,

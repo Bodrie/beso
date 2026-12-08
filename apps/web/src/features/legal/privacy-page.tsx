@@ -32,7 +32,9 @@ export function PrivacyPage() {
             <strong>What you publish:</strong> posts (and the polls they ask), pictures, comments,
             reactions, likes, your votes in polls, who you follow, and messages you send in direct
             and group conversations, including pictures sent there. Edits keep the previous versions
-            so that members can see what changed.
+            so that members can see what changed. Stories are kept for the 24 hours they show: after
+            that their picture and words are deleted, with the list of who opened them, and only the
+            fact that you shared one remains (it counts towards badges).
           </li>
           <li>
             <strong>Settings and what follows from your activity:</strong> your preferences (such as
@@ -81,7 +83,8 @@ export function PrivacyPage() {
             you make your account private in Settings, only the followers you accept see your posts,
             your badges and who follows you; your name, pictures, bio and the numbers on your
             profile stay visible to every member, and so does what you write under other people's
-            posts.
+            posts. A story is shown to the same members as your posts; whoever shares a story sees
+            which members opened it, so the authors of the stories you open see that you did.
           </li>
           <li>
             <strong>Cloudflare</strong> sits in front of the server: it terminates the encrypted

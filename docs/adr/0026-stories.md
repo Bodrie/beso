@@ -70,6 +70,21 @@ Four questions were open when it came to building it:
   the member's stories and the views they made. Nobody is notified that someone shared a story,
   and nothing is pushed: the row is read when Home opens.
 
+- **On the web.** A row above the feed, always there so Home does not jump: "New story", the
+  viewer's own, then the people they follow in a ring that is strong while something is
+  unopened. The row is a chunk of its own, and the viewer and the composer load when they are
+  asked for. The viewer is a full-screen dialog on a dark stage: a tap on the right or the right
+  arrow goes on, the left goes back, holding, Space or the button pauses, Escape, the cross or a
+  swipe down closes. The bar of the story on show fills in six seconds and its end turns the
+  page; with reduced motion nothing moves and nothing moves on. Under someone else's story is
+  the answer (six emoji or a line), under one's own "Seen by n members" and, in the menu, "Take
+  down"; a story that is not one's own can be reported from there. The composer previews the
+  story as it will show, offers the six grounds as a radio group, and sends a picture through
+  the cropper's new 9:16 frame. A profile picture wears the ring while its member has a story
+  and opens it. In a chat the answer shows a small copy of the story above the words, and
+  "This story is no longer available" once its time is up, which the bubble knows from the
+  `expiresAt` it carries.
+
 ## Consequences
 - Twenty-four hours is the promise, the job is the clean-up. Between the end of the day and
   the next run (five minutes at most) the picture is still in storage under an address only
@@ -82,6 +97,9 @@ Four questions were open when it came to building it:
   minute still count, because each view runs the check.
 - A reply needs a chat that may exist: a member who takes messages from nobody gets none to
   their stories, and the viewer is shown that instead of a box that fails.
+- The viewer turns pages by itself, which is a moving thing the member did not start: it has
+  a pause that holds, it stops while an answer is being written or a menu is open, and it does
+  not start at all for whoever asked the system for less motion.
 - Stories are not searched, tagged, mentioned in, reposted or quoted, and have no comments.
   Each of those would make them posts.
 - No video and no sound. If that changes it needs a place to transcode and to store, which is

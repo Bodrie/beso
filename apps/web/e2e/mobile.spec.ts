@@ -224,6 +224,12 @@ test.describe('on a phone', () => {
       const like = post.getByRole('button', { name: /^Like/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
 
+      // The taps go to a place on the screen. With the stories above the composer a new post
+      // starts at the very bottom of a phone, under the toast that says it was posted: the
+      // words are brought to the middle first.
+      await post
+        .getByText(text, { exact: true })
+        .evaluate((element) => element.scrollIntoView({ block: 'center' }));
       const box = await post.getByText(text, { exact: true }).boundingBox();
       if (!box) throw new Error('The text has no box');
       const point = { x: box.x + 8, y: box.y + box.height / 2 };

@@ -7,17 +7,26 @@ import { inviteHandlers } from './invites';
 import { notificationHandlers } from './notifications';
 import { postHandlers } from './posts';
 import { pushHandlers } from './push';
+import { storyHandlers } from './stories';
 import { tagHandlers } from './tags';
 import { userHandlers } from './users';
 
 export { apiError, unauthorized } from './auth';
-export { mockDb, resetMockDb as resetMocks, seedFollow, seedPosts, signedInAs } from './db';
+export {
+  mockDb,
+  resetMockDb as resetMocks,
+  seedFollow,
+  seedPosts,
+  seedStory,
+  signedInAs,
+} from './db';
 
 // Order matters: posts handlers own `/users/:userId/posts`, users handlers own `/users/:id`.
 export const handlers = [
   ...authHandlers,
   ...achievementHandlers,
   ...postHandlers,
+  ...storyHandlers,
   ...userHandlers,
   ...activityHandlers,
   ...notificationHandlers,

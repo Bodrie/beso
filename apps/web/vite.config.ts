@@ -43,6 +43,10 @@ export default defineConfig({
           if (!id.includes('node_modules')) return undefined;
           if (REACT_PACKAGES.some((name) => id.includes(`/node_modules/${name}/`))) return 'react';
           if (isIconRuntime(id)) return 'react';
+          // TanStack Query is on every page and changes as rarely: one chunk of its own, or
+          // the bundler cuts its core into a new initial file whenever a lazy chunk's imports
+          // change shape (seen with the passkey chunk, 2026-12-08: +0.4 kB of glue).
+          if (id.includes('/node_modules/@tanstack/')) return 'query';
           if (id.includes('socket.io') || id.includes('engine.io')) return 'socket';
           return undefined;
         },

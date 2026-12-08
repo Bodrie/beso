@@ -1065,8 +1065,11 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   full-screen viewer (keys, taps, hold, swipe, a bar that turns the page, nothing moving with
   reduced motion), the composer with the 9:16 cropper, the ring on profile pictures, the story
   above its answer in a chat, reporting and the author's "Seen by".
-- **R27 Passkeys · M · ADR.** WebAuthn through `@simplewebauthn`: add one in Settings, sign in
-  with it from the sign-in page (no username needed); the password stays.
+- **R27 Passkeys · M · ✅ 2026-12-08** (ADR 0027). WebAuthn through `@simplewebauthn`: add
+  one in Settings (after the password), sign in with it from the sign-in page (no username
+  needed); the password stays. The device must verify its user; a challenge is a single-use
+  row; the sign-in goes through the same door as the password's; a reset by mail removes every
+  passkey; adding and removing mail a notice.
 - **R28 Sign in with Google · M · ADR.** The code flow with PKCE on the API, verified Google
   addresses only, an identity row per account; an existing account is linked only from inside
   its own session. Off unless the owner's OAuth client is in the environment.

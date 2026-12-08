@@ -93,6 +93,18 @@ export const accountExportSchema = z.object({
     }),
   ),
   storyViews: z.array(z.object({ storyId: z.uuid(), viewedAt: z.iso.datetime() })),
+  /**
+   * The member's passkeys (ADR 0027) as Settings lists them. The keys themselves are not in
+   * here: the private half never left the member's device, and the public half is of no use
+   * to anyone else.
+   */
+  passkeys: z.array(
+    z.object({
+      name: z.string(),
+      createdAt: z.iso.datetime(),
+      lastUsedAt: z.iso.datetime().nullable(),
+    }),
+  ),
   /** The member's invite link code (if one was ever made) and whose invite they joined with. */
   invite: z.object({
     code: z.string().nullable(),

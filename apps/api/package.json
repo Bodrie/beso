@@ -37,6 +37,7 @@
     "@nestjs/websockets": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@prisma/client": "catalog:",
+    "@simplewebauthn/server": "catalog:",
     "argon2": "catalog:",
     "cookie-parser": "catalog:",
     "cron": "catalog:",

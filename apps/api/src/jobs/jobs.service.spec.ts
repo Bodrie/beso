@@ -6,6 +6,7 @@ import type { EmailTokensService } from '../auth/email-tokens.service.js';
 import type { RefreshTokensService } from '../auth/refresh-tokens.service.js';
 import type { LinkPreviewsService } from '../links/link-previews.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
+import type { PasskeysService } from '../passkeys/passkeys.service.js';
 import type { PollsService } from '../posts/polls.service.js';
 import type { StoriesService } from '../stories/stories.service.js';
 import type { PushService } from '../push/push.service.js';
@@ -25,6 +26,7 @@ describe('JobsService.runDaily', () => {
   let polls: DeepMockProxy<PollsService>;
   let links: DeepMockProxy<LinkPreviewsService>;
   let stories: DeepMockProxy<StoriesService>;
+  let passkeys: DeepMockProxy<PasskeysService>;
   let service: JobsService;
 
   beforeAll(() => {
@@ -54,6 +56,8 @@ describe('JobsService.runDaily', () => {
     links.retryPending.mockResolvedValue(0);
     stories = mockDeep<StoriesService>();
     stories.clearExpired.mockResolvedValue(0);
+    passkeys = mockDeep<PasskeysService>();
+    passkeys.deleteExpiredChallenges.mockResolvedValue(0);
     service = new JobsService(
       emailTokens,
       refreshTokens,
@@ -65,6 +69,7 @@ describe('JobsService.runDaily', () => {
       polls,
       links,
       stories,
+      passkeys,
     );
   });
 

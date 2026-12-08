@@ -25,6 +25,25 @@ export function useLogin() {
   });
 }
 
+/**
+ * Signs in with a passkey (ADR 0027). The ceremony and its library load when the button is
+ * pressed: the sign-in page is the first paint and carries none of it.
+ */
+export function usePasskeySignIn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await import('./passkeys')).signInWithPasskey(),
+    onSuccess: (me) => startSession(queryClient, me),
+  });
+}
+
+/**
+ * The member closed the browser's passkey prompt, or let it run out: nothing went wrong, so
+ * nothing is said. (The library keeps the browser's own error name.)
+ */
+export const passkeyPromptClosed = (error: unknown): boolean =>
+  error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError');
+
 export function useRegister() {
   const queryClient = useQueryClient();
   return useMutation({

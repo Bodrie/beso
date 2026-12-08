@@ -94,6 +94,10 @@ test.describe('chat', () => {
     await chat.getByRole('button', { name: 'Minimise chat with Bob Brown' }).click();
     await expect(chat).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open chat with Bob Brown' })).toBeVisible();
+    // Every worker is alice: a badge she earns in another spec toasts here too, in the corner
+    // the bubbles live in, and a toast under the pointer never leaves. Step aside and let it go.
+    await page.mouse.move(0, 0);
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
     await page.getByRole('button', { name: 'Hide chat with Bob Brown' }).click();
     await expect(page.getByRole('list', { name: 'Chat bubbles' })).toHaveCount(0);
     await bob.context().close();

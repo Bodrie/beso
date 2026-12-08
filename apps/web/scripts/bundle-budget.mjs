@@ -74,7 +74,12 @@ import path from 'node:path';
 // entry of their own, `@beso/shared/stories`); what rides on the first paint is the upload kind,
 // the report target, the story a chat message cites and its send-input field, the query keys
 // and Home's lazy mount, about 0.2 kB; measured 262.56 kB, 0.44 under.
-const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 263);
+// 263 → 262 (R27, passkeys). The sign-in page gained one button and a hook that loads the
+// ceremony and its library on the press, about 0.1 kB; but the new lazy chunk made the bundler
+// cut TanStack Query's core into one more initial file (+0.4 kB of glue, 262.97 kB). Query is
+// now a chunk of its own in `vite.config.ts`, like the React runtime: 22 initial files instead
+// of 26 and 261.31 kB, so the budget comes back down.
+const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');
 const initial = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map(

@@ -122,6 +122,10 @@ export class AccountService {
           select: { storyId: true, viewedAt: true },
           orderBy: { viewedAt: 'asc' },
         },
+        passkeys: {
+          select: { name: true, createdAt: true, lastUsedAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
         inviteCode: true,
         invitedBy: { select: { id: true, username: true } },
         achievements: {
@@ -239,6 +243,11 @@ export class AccountService {
       storyViews: user.storyViews.map((view) => ({
         storyId: view.storyId,
         viewedAt: iso(view.viewedAt),
+      })),
+      passkeys: user.passkeys.map((passkey) => ({
+        name: passkey.name,
+        createdAt: iso(passkey.createdAt),
+        lastUsedAt: passkey.lastUsedAt ? iso(passkey.lastUsedAt) : null,
       })),
       invite: {
         code: user.inviteCode,

@@ -15,6 +15,7 @@ import {
   type UserPublic,
 } from '@beso/shared';
 import { type EarnedAchievement } from '@beso/shared/achievements';
+import { type Passkey } from '@beso/shared/passkeys';
 import { type Story } from '@beso/shared/stories';
 import { alice, bob, carol, makePost, resetFixtureSequence, testId } from '../fixtures';
 
@@ -91,6 +92,8 @@ export const mockDb = {
    * (the viewer-specific `seen` and `views` are derived per request).
    */
   stories: [] as MockStory[],
+  /** Passkeys (ADR 0027), whoever they belong to; `credentialId` is what a sign-in presents. */
+  passkeys: [] as (Passkey & { userId: string; credentialId: string })[],
   /** Requests to follow a private account that still wait (ADR 0025). */
   followRequests: [] as { requesterId: string; targetId: string }[],
   blocks: [] as { blockerId: string; blockedId: string }[],
@@ -164,6 +167,7 @@ export function resetMockDb(): void {
   mockDb.users = [alice, bob, carol].map(clone);
   mockDb.follows = [];
   mockDb.stories = [];
+  mockDb.passkeys = [];
   mockDb.followRequests = [];
   mockDb.blocks = [];
   mockDb.mutes = [];

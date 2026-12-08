@@ -14,7 +14,7 @@ test.describe('smoke', () => {
     await page.goto('/login');
     await page.getByLabel('Email').fill(ALICE.email);
     await page.getByLabel('Password', { exact: true }).fill('not-the-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByText('Invalid email or password')).toBeVisible();
 
     // The toast is closed from its right corner.
@@ -32,7 +32,7 @@ test.describe('smoke', () => {
     await page.goto('/login');
     await page.getByLabel('Email').fill(ALICE.email);
     await page.getByLabel('Password', { exact: true }).fill('x'.repeat(129));
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(
       page.getByText('This password is too long (maximum 128 characters)'),
     ).toBeVisible();
@@ -42,7 +42,7 @@ test.describe('smoke', () => {
     await page.goto('/users');
     await page.getByLabel('Email').fill(ALICE.email);
     await page.getByLabel('Password', { exact: true }).fill(ALICE.password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // Returned to the page that was originally requested, with the shell around it.
     await expect(page).toHaveURL(/\/users$/);
@@ -98,14 +98,14 @@ test.describe('smoke', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/login');
     // The form comes first; the poster is the foot under the card.
-    const button = await page.getByRole('button', { name: 'Sign in' }).boundingBox();
+    const button = await page.getByRole('button', { name: 'Sign in', exact: true }).boundingBox();
     const foot = await page.locator('aside').boundingBox();
     expect(button).not.toBeNull();
     expect(foot).not.toBeNull();
     if (button && foot) expect(button.y + button.height).toBeLessThan(foot.y);
     await page.getByLabel('Email').fill(ALICE.email);
     await page.getByLabel('Password', { exact: true }).fill(ALICE.password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByLabel('New post')).toBeVisible();
 
     await page.getByRole('button', { name: 'Open navigation' }).click();

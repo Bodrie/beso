@@ -22,7 +22,9 @@ export function PrivacyPage() {
           <li>
             <strong>Account data:</strong> your email address, the name and username you choose, and
             a hashed form of your password (the password itself is never stored). When you register
-            we also record when your email address was confirmed.
+            we also record when your email address was confirmed. If you add a passkey we keep its
+            public key, the name you give it and when it was last used; your fingerprint, face or
+            PIN never leave your device, and the private key stays there too.
           </li>
           <li>
             <strong>Profile data you add:</strong> a short bio, a city, a website, a profile picture

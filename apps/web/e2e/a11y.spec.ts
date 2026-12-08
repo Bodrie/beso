@@ -287,6 +287,11 @@ test.describe('accessibility (signed in)', () => {
     await expect(page.getByRole('dialog', { name: 'Delete your account?' })).toBeVisible();
     await audit(page, 'delete account dialog');
     await page.keyboard.press('Escape');
+    // The Passkeys card is on the page audited above; this is its dialog (ADR 0027).
+    await page.getByRole('button', { name: 'Add a passkey' }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a passkey' })).toBeVisible();
+    await audit(page, 'add a passkey dialog');
+    await page.keyboard.press('Escape');
   });
 
   test('stories: the composer and the viewer, light and dark', async ({ page }) => {

@@ -126,6 +126,46 @@ export function passwordChangedEmail(
   };
 }
 
+/**
+ * A passkey was added to the account or taken off it (ADR 0027): a notice like the password's,
+ * since either changes who can get in. The way out, if it was not the owner, is a new password,
+ * which removes every passkey.
+ */
+export function passkeyChangedEmail(
+  input: { name: string; passkey: string; added: boolean; link: string },
+  logo: MailLogo,
+): EmailContent {
+  const name = escapeHtml(input.name);
+  const passkey = escapeHtml(input.passkey);
+  const what = input.added ? 'added to' : 'removed from';
+  const then = input.added
+    ? 'If it was not you, choose a new password right away: that removes every passkey and signs out every device.'
+    : 'If it was not you, choose a new password right away: that signs out every device.';
+  return {
+    subject: input.added
+      ? `A passkey was added to your ${BRAND} account`
+      : `A passkey was removed from your ${BRAND} account`,
+    text: [
+      `Hi ${input.name},`,
+      '',
+      `The passkey "${input.passkey}" was just ${what} your ${BRAND} account. If that was you, there is nothing to do.`,
+      '',
+      then,
+      input.link,
+    ].join('\n'),
+    html: layout(
+      logo,
+      input.added ? 'A passkey was added' : 'A passkey was removed',
+      [
+        `Hi ${name},`,
+        `The passkey “${passkey}” was just ${what} your ${BRAND} account. If that was you, there is nothing to do.`,
+        then,
+      ],
+      { label: 'Choose a new password', href: input.link },
+    ),
+  };
+}
+
 /** To the new address: the link that makes it the account's (ADR 0010 amendment). */
 export function emailChangeConfirmEmail(
   input: {

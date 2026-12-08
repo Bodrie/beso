@@ -5,6 +5,7 @@ import { conversationHandlers } from './conversations';
 import { authHandlers } from './auth';
 import { inviteHandlers } from './invites';
 import { notificationHandlers } from './notifications';
+import { passkeyHandlers } from './passkeys';
 import { postHandlers } from './posts';
 import { pushHandlers } from './push';
 import { storyHandlers } from './stories';
@@ -24,6 +25,7 @@ export {
 // Order matters: posts handlers own `/users/:userId/posts`, users handlers own `/users/:id`.
 export const handlers = [
   ...authHandlers,
+  ...passkeyHandlers,
   ...achievementHandlers,
   ...postHandlers,
   ...storyHandlers,

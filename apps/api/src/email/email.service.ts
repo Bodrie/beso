@@ -9,6 +9,7 @@ import {
   emailChangeConfirmEmail,
   emailChangeNoticeEmail,
   emailChangedEmail,
+  passkeyChangedEmail,
   passwordChangedEmail,
   passwordResetEmail,
   unverifiedExpiryEmail,
@@ -68,6 +69,17 @@ export class EmailService {
     return this.send(
       to,
       passwordChangedEmail({ name: to.name, link: `${this.webUrl}/forgot-password` }, this.logo),
+    );
+  }
+
+  /** Sent when a passkey is added or removed (ADR 0027): either changes who can get in. */
+  sendPasskeyChanged(to: Recipient, passkey: string, added: boolean): Promise<void> {
+    return this.send(
+      to,
+      passkeyChangedEmail(
+        { name: to.name, passkey, added, link: `${this.webUrl}/forgot-password` },
+        this.logo,
+      ),
     );
   }
 

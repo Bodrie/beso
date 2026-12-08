@@ -2,7 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { mailLogo } from './brand.js';
 import { MAIL_LOGO } from './mail-logo.js';
-import { accountDeletedEmail, escapeHtml, verificationEmail } from './templates.js';
+import {
+  accountDeletedEmail,
+  escapeHtml,
+  passkeyChangedEmail,
+  verificationEmail,
+} from './templates.js';
 
 const logo = mailLogo('https://app.test');
 
@@ -26,6 +31,25 @@ describe('email templates', () => {
     );
     expect(accountDeletedEmail({ name }, logo).html).not.toContain('<b>bold</b>');
     expect(accountDeletedEmail({ name }, logo).text).toContain(name);
+    // The passkey's name is the member's own words too (ADR 0027).
+    const passkey = passkeyChangedEmail(
+      { name, passkey: '<i>Phone</i>', added: true, link: 'https://x.test/forgot-password' },
+      logo,
+    );
+    expect(passkey.html).not.toContain('<i>Phone</i>');
+    expect(passkey.html).toContain(escapeHtml('<i>Phone</i>'));
+    expect(passkey.text).toContain('The passkey "<i>Phone</i>" was just added to');
+  });
+
+  it('says whether a passkey was added or removed, and how to undo either', () => {
+    const input = { name: 'Alice', passkey: 'Phone', link: 'https://x.test/forgot-password' };
+    const added = passkeyChangedEmail({ ...input, added: true }, logo);
+    expect(added.subject).toBe('A passkey was added to your BeSo account');
+    expect(added.text).toContain('that removes every passkey and signs out every device');
+    expect(added.html).toContain('href="https://x.test/forgot-password"');
+    const removed = passkeyChangedEmail({ ...input, added: false }, logo);
+    expect(removed.subject).toBe('A passkey was removed from your BeSo account');
+    expect(removed.text).toContain('was just removed from your BeSo account');
   });
 
   it('links to a picture the web app ships, drawn at 4× the size the layout shows', async () => {

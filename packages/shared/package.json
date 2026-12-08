@@ -20,6 +20,10 @@
     "./stories": {
       "types": "./dist/stories.d.ts",
       "import": "./dist/stories.js"
+    },
+    "./passkeys": {
+      "types": "./dist/passkeys.d.ts",
+      "import": "./dist/passkeys.js"
     }
   },
   "files": [

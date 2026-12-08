@@ -168,6 +168,23 @@ describe('daily jobs', () => {
     expect(left.map((row) => row.userId)).toEqual([fan.id]);
   });
 
+  it('clears the passkey challenges nobody answered in time (ADR 0027)', async () => {
+    const member = await createUser(t.prisma);
+    await t.prisma.webauthnChallenge.createMany({
+      data: [
+        { challenge: 'answered-too-late', userId: member.id, expiresAt: ago(60_000) },
+        { challenge: 'a-sign-in-nobody-finished', userId: null, expiresAt: ago(HOUR) },
+        { challenge: 'still-good', userId: null, expiresAt: ago(-60_000) },
+      ],
+    });
+
+    await jobs.runDaily(now);
+
+    const left = await t.prisma.webauthnChallenge.findMany({ select: { challenge: true } });
+    expect(left.map((row) => row.challenge)).toEqual(['still-good']);
+    await t.prisma.webauthnChallenge.deleteMany();
+  });
+
   it('warns an unconfirmed account once, with a working link and the removal date', async () => {
     const waiting = await createUser(t.prisma, { emailVerifiedAt: null });
     const young = await createUser(t.prisma, { emailVerifiedAt: null });

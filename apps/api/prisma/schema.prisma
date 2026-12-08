@@ -97,6 +97,8 @@ model User {
   pollVotes         PollVote[]
   stories           Story[]
   storyViews        StoryView[]
+  passkeys          Passkey[]
+  challenges        WebauthnChallenge[]
   /// The one post the member shows first on their profile; null again once that post is deleted.
   pinnedPostId      String?              @unique @map("pinned_post_id") @db.Uuid
   pinnedPost        Post?                @relation("PinnedPost", fields: [pinnedPostId], references: [id], onDelete: SetNull)
@@ -584,9 +586,9 @@ enum UploadKind {
 /// Every stored file and who uploaded it. Only the owner may attach a key to
 /// their profile or posts; files are deleted when nothing references them.
 model Upload {
-  key       String     @id
-  ownerId   String     @map("owner_id") @db.Uuid
-  kind      UploadKind
+  key        String     @id
+  ownerId    String     @map("owner_id") @db.Uuid
+  kind       UploadKind
   /// Of the stored file (D2); null for files stored before, until the daily job read them, and
   /// always null for a voice message, which has a duration instead.
   width      Int?
@@ -606,6 +608,44 @@ model Upload {
   @@index([ownerId])
   @@index([createdAt])
   @@map("uploads")
+}
+
+/// A passkey (ADR 0027): a WebAuthn credential the member added as a second way in beside the
+/// password. The private half never leaves the member's device or password manager; this is
+/// the public half, and what is needed to recognise the credential when it signs in.
+model Passkey {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// The credential's own id (base64url), as the authenticator made it: a sign-in is found by it.
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  /// The authenticator's count of signatures at the last use; 0 for those that keep none.
+  counter      BigInt    @default(0)
+  transports   String[]  @default([])
+  /// Synced across the member's devices by its provider ("multiDevice"), shown as such.
+  synced       Boolean   @default(false)
+  name         String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("passkeys")
+}
+
+/// A WebAuthn challenge handed to a browser and not answered yet (ADR 0027): good for one
+/// answer within a few minutes. `user_id` is whose passkey is being added; a sign-in is
+/// nobody's until it succeeds. The daily jobs remove what nobody answered.
+model WebauthnChallenge {
+  challenge String   @id
+  userId    String?  @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("webauthn_challenges")
 }
 
 /// A story (ADR 0026): a picture or a few words on a coloured ground, shown for a day to

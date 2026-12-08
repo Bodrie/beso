@@ -8,6 +8,7 @@ import {
   NOTIFICATION_RETENTION_DAYS,
   NotificationsService,
 } from '../notifications/notifications.service.js';
+import { PasskeysService } from '../passkeys/passkeys.service.js';
 import { PollsService } from '../posts/polls.service.js';
 import { PushService } from '../push/push.service.js';
 import { StoriesService } from '../stories/stories.service.js';
@@ -48,6 +49,7 @@ export class JobsService {
     polls: PollsService,
     links: LinkPreviewsService,
     stories: StoriesService,
+    passkeys: PasskeysService,
   ) {
     const { warnAfterDays, deleteAfterDays } = UNVERIFIED_ACCOUNT_POLICY;
     this.jobs = [
@@ -77,6 +79,8 @@ export class JobsService {
       { name: 'achievements', run: (now) => achievements.sweep(now) },
       // Addresses no post carries any more; a fresher one would be read again anyway (ADR 0024).
       { name: 'unused link cards', run: (now) => links.deleteUnused(before(now, LINK_FRESH_MS)) },
+      // Challenges handed to a browser that never answered (ADR 0027).
+      { name: 'passkey challenges', run: (now) => passkeys.deleteExpiredChallenges(now) },
     ];
     // Due at a moment rather than overnight; each is idempotent through a `*_notified_at` stamp.
     this.frequentJobs = [

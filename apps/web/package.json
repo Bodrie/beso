@@ -19,6 +19,7 @@
     "@beso/shared": "workspace:*",
     "@fontsource-variable/inter": "catalog:",
     "@hookform/resolvers": "catalog:",
+    "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-query": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",

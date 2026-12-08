@@ -26,6 +26,7 @@ import { JobsModule } from './jobs/jobs.module.js';
 import { AppLoggerModule } from './logging/logger.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { PasskeysModule } from './passkeys/passkeys.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { StoriesModule } from './stories/stories.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -65,6 +66,7 @@ import { UsersModule } from './users/users.module.js';
     // For the global AuthGuard below.
     TokensModule,
     AuthModule,
+    PasskeysModule,
     UsersModule,
     ModerationModule,
     AccountModule,

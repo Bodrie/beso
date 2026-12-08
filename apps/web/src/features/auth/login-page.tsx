@@ -16,10 +16,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { AuthLayout } from './auth-layout';
 import { applyApiErrors } from './form-errors';
-import { useLogin } from './use-auth-mutations';
+import { passkeyPromptClosed, useLogin, usePasskeySignIn } from './use-auth-mutations';
 
 export function LoginPage() {
   const login = useLogin();
+  const passkey = usePasskeySignIn();
+  // Offered where the browser can do it at all; whether this member has one, only they know.
+  const passkeys = typeof window.PublicKeyCredential === 'function';
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
@@ -97,6 +100,25 @@ export function LoginPage() {
           </Button>
         </form>
       </Form>
+      {passkeys ? (
+        <div className="mt-4 space-y-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-11 w-full"
+            disabled={passkey.isPending}
+            onClick={() => passkey.mutate()}
+          >
+            Sign in with a passkey
+          </Button>
+          {passkey.isError && !passkeyPromptClosed(passkey.error) ? (
+            <p role="alert" className="text-destructive text-sm">
+              That passkey did not sign you in. Try again, or use your password.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </AuthLayout>
   );
 }

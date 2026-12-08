@@ -114,6 +114,27 @@ export class AuthService {
       input.password,
     );
     if (!user || !valid) throw unauthorized('Invalid email or password');
+    return this.admit(user, meta);
+  }
+
+  /**
+   * A session for a member who proved who they are without the password (a passkey, ADR 0027).
+   * The same door as the password's: a suspended account stays shut, a listed admin is one.
+   */
+  async signInAs(userId: string, meta: RequestMeta): Promise<AuthResult> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true, suspendedAt: true },
+    });
+    if (!user) throw unauthorized('This account no longer exists');
+    return this.admit(user, meta);
+  }
+
+  /** What every sign-in does once the member is known. */
+  private async admit(
+    user: { id: string; email: string; role: 'member' | 'admin'; suspendedAt: Date | null },
+    meta: RequestMeta,
+  ): Promise<AuthResult> {
     if (user.suspendedAt) throw suspended();
     // An address on ADMIN_EMAILS that registered after the last start becomes an admin here.
     if (user.role === 'member' && this.adminEmails.includes(user.email.toLowerCase())) {
@@ -253,6 +274,9 @@ export class AuthService {
         where: { id: userId, emailVerifiedAt: null },
         data: { emailVerifiedAt: new Date() },
       }),
+      // A reset is how an owner takes an account back: whoever added a passkey meanwhile must
+      // not keep a way in (ADR 0027). The owner adds theirs again.
+      this.prisma.passkey.deleteMany({ where: { userId } }),
     ]);
     if (confirmed.count === 1) await this.opened(userId);
     await this.emailTokens.voidAll(userId, 'password_reset');

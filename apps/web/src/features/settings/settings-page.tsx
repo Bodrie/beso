@@ -29,6 +29,7 @@ import { cn } from 'cn';
 import { AccountCard } from './account-card';
 import { ChatSettings } from './chat-settings';
 import { EmailCard } from './email-card';
+import { PasskeysCard } from './passkeys-card';
 import { PasswordForm } from './password-form';
 import { SessionsList } from './sessions-list';
 import { TimeZoneCard } from './time-zone-card';
@@ -75,6 +76,8 @@ export function SettingsPage() {
           <PasswordForm />
         </CardContent>
       </Card>
+
+      <PasskeysCard />
 
       <EmailCard />
 

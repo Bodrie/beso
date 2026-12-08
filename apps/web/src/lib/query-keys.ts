@@ -113,6 +113,8 @@ export const queryKeys = {
     /** `{ count }` of the unread ones: the bell, the nav badge and the tab title. */
     unread: ['notifications', 'unread'] as const,
   },
+  /** The member's passkeys, as Settings lists them (ADR 0027). */
+  passkeys: ['passkeys'] as const,
   /** Stories (ADR 0026): the row above the feed, one member's, and who opened one. */
   stories: {
     all: ['stories'] as const,

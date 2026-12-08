@@ -322,6 +322,20 @@ redirect or a DNS answer says. Pictures of cards are stored in the uploads volum
 (the backup takes them along); cards of addresses no post carries any more are removed by the
 daily job after a week. Switching off later keeps the cards that exist and reads no new ones.
 
+### 2.10 Passkeys (nothing to set)
+
+Members can add passkeys and sign in with them (ADR 0027). There is no key or switch for it:
+the host of `WEB_URL` is the "relying party" the members' devices bind their passkeys to, and
+`WEB_URL` plus `WEB_ORIGINS` are the only addresses an answer is accepted from.
+
+- **The public address is part of every passkey.** If the site moves to another host name,
+  the passkeys made under the old one stop working there. Nothing is lost that matters: the
+  passwords still sign everyone in, and members add new passkeys. Tell them before a move.
+- It needs HTTPS in the browser, which the tunnel gives (`localhost` is the one exception
+  browsers make, so development works).
+- A password reset by mail removes the account's passkeys on purpose (it is how an owner takes
+  an account back). That is the answer to "my passkey is gone after I reset my password".
+
 ## 3. First start
 
 As `beso`:

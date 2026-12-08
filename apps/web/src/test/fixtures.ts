@@ -279,6 +279,7 @@ export function makeMessage(
     imageUrl: null,
     sharedPost: null,
     replyTo: null,
+    story: null,
     editedAt: null,
     deletedAt: null,
     system: null,

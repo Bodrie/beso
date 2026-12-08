@@ -113,11 +113,12 @@ function ReportList({ status }: { status: ReportStatus }) {
   );
 }
 
-const TARGET_NAMES = { post: 'Post', comment: 'Comment', user: 'Member' } as const;
+const TARGET_NAMES = { post: 'Post', comment: 'Comment', user: 'Member', story: 'Story' } as const;
 
 function targetLink(report: AdminReport): string | null {
   const { target } = report;
-  if (target.gone) return null;
+  // A story has no page: the row shows it instead (ADR 0026).
+  if (target.gone || target.type === 'story') return null;
   if (target.type === 'post') return `/p/${target.id}`;
   if (target.type === 'comment')
     return target.postId ? `/p/${target.postId}?comment=${target.id}` : null;
@@ -181,6 +182,21 @@ function ReportItem({ report }: { report: AdminReport }) {
           <Link to={link} className="mt-1 block break-words hover:underline">
             “{target.excerpt}”
           </Link>
+        ) : null}
+        {/* A story has no page of its own (ADR 0026): what was reported is shown here. */}
+        {!target.gone && target.type === 'story' ? (
+          <>
+            {target.excerpt === null ? null : (
+              <p className="mt-1 break-words">“{target.excerpt}”</p>
+            )}
+            {target.imageUrl === null ? null : (
+              <img
+                src={target.imageUrl}
+                alt="The reported story"
+                className="mt-2 max-h-64 rounded-md border"
+              />
+            )}
+          </>
         ) : null}
       </div>
       <div className="flex flex-wrap gap-2">

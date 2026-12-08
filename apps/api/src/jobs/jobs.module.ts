@@ -7,6 +7,7 @@ import { LinksModule } from '../links/links.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PostsModule } from '../posts/posts.module.js';
 import { PushModule } from '../push/push.module.js';
+import { StoriesModule } from '../stories/stories.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { JobsScheduler } from './jobs.scheduler.js';
 import { JobsService } from './jobs.service.js';
@@ -22,6 +23,7 @@ import { JobsService } from './jobs.service.js';
     AchievementsModule,
     PostsModule,
     LinksModule,
+    StoriesModule,
   ],
   providers: [JobsService, JobsScheduler],
   exports: [JobsService],

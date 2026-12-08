@@ -24,6 +24,7 @@ function toAdminReport(report: (typeof mockDb.reports)[number]): AdminReport {
     gone: true,
     excerpt: null,
     postId: null,
+    imageUrl: null,
     member: null,
   };
   let target: AdminReport['target'] = base;

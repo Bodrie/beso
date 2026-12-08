@@ -1,0 +1,91 @@
+# 0026 – Stories: a picture or a few words for a day, read by the rule for posts, answered in the chat
+
+Date: 2026-12-08 · Status: Accepted · Plan: `IMPLEMENTATION_PLAN.md` §7 (F8), §7a
+
+## Context
+A post is something a member stands behind for good. Stories are the lighter thing members
+know from elsewhere: what I am up to today, gone tomorrow, seen by the people who already read
+me, and answered privately. The plan (§7, decision P7) fixed the outline: pictures and text
+only, visible to whoever can see the author's posts, a row above the feed for the people one
+follows, the list of viewers for the author alone.
+
+Four questions were open when it came to building it:
+
+- **Video.** Every story feature has it, and this box cannot: transcoding on a shared i5, the
+  storage, a home upload line, and the tunnel's terms for video on the free plan.
+- **What "gone" means.** The badges count stories (ADR 0021: counting, never tallies), and a
+  chat message can point at one. A row that vanishes takes the count with it.
+- **Who reads one.** Blocks, mutes, suspensions (ADR 0016) and private accounts (ADR 0025)
+  already answer that for posts; a second rule would drift from the first.
+- **Answering one.** A reply to a story is a conversation between two people, and the app has
+  exactly one place for those.
+
+## Decision
+- **A picture or words, never video.** `stories(id, user_id, image_key?, text?, background?,
+  created_at, expires_at, cleared_at?)`. A story is a picture (an own upload of the new kind
+  `story`, re-encoded like every upload and framed 9:16 at 1080 × 1920), words on one of six
+  named grounds (`STORY_BACKGROUNDS`; the names are data, the colours are the stylesheet's, so
+  both themes and the contrast are solved once), or a picture with a line under it. At most 200
+  characters, at most twenty stories showing per member (`STORY_MAX_ACTIVE`). One upload is one
+  story.
+- **A day, then cleared, not deleted.** `expires_at` is 24 hours after the making. Every read
+  asks `expires_at > now AND cleared_at IS NULL`, so a story is gone the second its day is over,
+  whatever the jobs do. The frequent job then clears what the day left: one statement takes the
+  picture's key, the words and the views away and stamps `cleared_at` (so a second run finds
+  nothing), and afterwards the file is discarded. The row itself stays: it is what "Snapshots
+  (10 stories)" counts, and it holds nothing but that there was a story and when. A story its
+  author takes down, or an admin, is deleted whole.
+- **Read by the rule for posts.** `VisibilityService.canRead(viewer, author)` decides, as it
+  does for a post: one's own always, never across a block or a suspension, and a private
+  account's only for its followers. Opening a story one may not read is a 404, the profile's
+  list is empty. The row above the feed is narrower on purpose: the viewer's own stories and
+  those of the people they follow, minus whom they muted (`silencedIds`).
+- **The routes.**
+
+  | | |
+  |---|---|
+  | `POST /stories` | `{ imageKey?, text?, background? }`; thirty a minute like posts |
+  | `GET /stories/feed` | one group per member: the viewer's own first, then whoever has something unopened (newest first), then the rest |
+  | `GET /users/:id/stories` | that member's group, for their profile; empty when closed |
+  | `POST /stories/:id/view` | the viewer opened it; once each, never for one's own |
+  | `GET /stories/:id/viewers` | who opened it, newest first; a 404 to everyone but the author |
+  | `DELETE /stories/:id` | the author; `DELETE /admin/stories/:id` from the queue |
+
+  A group is `{ user, stories, seen, canReply }`; a story says `seen` for the viewer and
+  carries `views` for its author only (null to everyone else). The schemas are an entry of their
+  own, `@beso/shared/stories`, so the web loads them with the story screens and not with the
+  first paint.
+- **Answered in the direct chat.** A reply or a reaction to a story is an ordinary message to
+  its author that cites it: `storyId` on the send input, `messages.story_id` (SET NULL) and
+  `cites_story`. It is accepted only in the direct conversation with the story's author, for a
+  story that shows and that the sender may read, and it is words alone (a reaction is an emoji
+  as the words). The message answers the story whole (`{ id, image, text, background,
+  expiresAt }`), since both members of that chat can read it, and `{ unavailable: true }` once
+  the day is over or the story was taken down. Who may write to whom stays the chat's rule
+  (R23): a group says `canReply` so the viewer need not find out by trying.
+- **Around it.** A story can be reported while it shows (`story` is a report target; the queue
+  shows its words and its picture, since a story has no page, and offers "Delete story").
+  Three badges: Today only (the first), Snapshots (10, 50) and Must-see (one story opened by
+  20 members, checked when a view is made, because views go with the day). The export lists
+  the member's stories and the views they made. Nobody is notified that someone shared a story,
+  and nothing is pushed: the row is read when Home opens.
+
+## Consequences
+- Twenty-four hours is the promise, the job is the clean-up. Between the end of the day and
+  the next run (five minutes at most) the picture is still in storage under an address only
+  its viewers ever had; it is in no answer of the API.
+- The `stories` table grows by one small row per story for good. That is the price of counting
+  rather than tallying; an account's erasure takes its rows with it.
+- A story's count of views includes members the author later blocked; the list leaves them
+  out, like the lists of likes.
+- "Must-see" can only be earned while the story shows. Twenty views arriving in the last
+  minute still count, because each view runs the check.
+- A reply needs a chat that may exist: a member who takes messages from nobody gets none to
+  their stories, and the viewer is shown that instead of a box that fails.
+- Stories are not searched, tagged, mentioned in, reposted or quoted, and have no comments.
+  Each of those would make them posts.
+- No video and no sound. If that changes it needs a place to transcode and to store, which is
+  a decision about the box before it is one about stories.
+- Uploads gained a kind, so `UploadsService.discard` and the daily orphan job ask the stories
+  table too (a file nothing names within a day of its upload goes, a story's picture stays as
+  long as its row names it).

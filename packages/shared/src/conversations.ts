@@ -85,6 +85,23 @@ export const sharedPostRefSchema = z.union([
 ]);
 export type SharedPostRef = z.infer<typeof sharedPostRefSchema>;
 
+/**
+ * The story a message answers (ADR 0026), as it showed: both members of the direct chat could
+ * read it, so the message carries it whole. `{ unavailable: true }` once its day is over or it
+ * was taken down; a client holding a copy pushed earlier goes by `expiresAt`.
+ */
+export const storyRefSchema = z.union([
+  z.object({ unavailable: z.literal(true) }),
+  z.object({
+    id: z.uuid(),
+    image: storedImageSchema.nullable(),
+    text: z.string().nullable(),
+    background: z.string().nullable(),
+    expiresAt: z.iso.datetime(),
+  }),
+]);
+export type StoryRef = z.infer<typeof storyRefSchema>;
+
 /** How long the quoted start of a replied-to message is. */
 export const REPLY_EXCERPT_LENGTH = 140;
 
@@ -135,6 +152,8 @@ export const messageSchema = z.object({
   sharedPost: sharedPostRefSchema.nullable(),
   /** The message this one answers; null when it answers none, and once it is deleted. */
   replyTo: replyRefSchema.nullable(),
+  /** The story this one answers; null on most messages, once deleted, and from an older API. */
+  story: storyRefSchema.nullable().default(null),
   /** @deprecated The first picture's URL, kept for tabs opened before D2 (they parse the old shape). */
   imageUrl: z.url().nullable(),
   /** Null until the sender edited the text; the previous texts are its revisions. */
@@ -181,6 +200,11 @@ export const sendMessageSchema = z
     postId: uuidSchema.optional(),
     /** The message this one answers, in the same conversation, not deleted, not a system line. */
     replyToId: uuidSchema.optional(),
+    /**
+     * The story this message answers (ADR 0026): one of the other member's, still showing, in
+     * the direct chat with them. Such a message is words (or an emoji) and nothing else.
+     */
+    storyId: uuidSchema.optional(),
     /** A voice message: an upload made with `POST /uploads/voice`, alone. */
     voiceKey: voiceKeySchema.optional(),
     /** The waveform the recorder measured; only with `voiceKey`. */
@@ -205,7 +229,16 @@ export const sendMessageSchema = z
   .refine((value) => value.voicePeaks === undefined || value.voiceKey !== undefined, {
     message: 'Only a voice message has a waveform',
     path: ['voicePeaks'],
-  });
+  })
+  .refine(
+    (value) =>
+      value.storyId === undefined ||
+      (value.content.length > 0 &&
+        messageImageKeysOf(value).length === 0 &&
+        value.postId === undefined &&
+        value.voiceKey === undefined),
+    { message: 'An answer to a story is words alone', path: ['storyId'] },
+  );
 export type SendMessageInput = z.input<typeof sendMessageSchema>;
 export type SendMessageData = z.output<typeof sendMessageSchema>;
 

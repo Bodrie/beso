@@ -926,7 +926,7 @@ backgammon (dice rolled by the server), a daily word puzzle everyone plays and c
 - Tests: int (visibility, RSVP rules, reminders, changes, the `.ics`), web, e2e (alice hosts, bob
   says he is going, the reminder arrives).
 
-### F8. Stories · L · ADR 0025 "Stories" (step 4)
+### F8. Stories · L · ADR 0026 (step 4) · API ✅ 2026-12-08, web next
 
 - Pictures and text only. No video: transcoding on the shared i5, the storage, the home upload
   line, and Cloudflare's terms for video on the free plan. `stories(id, user_id, image_key?, text?,
@@ -1055,7 +1055,13 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   posts, every route that reads one by id, activities, notifications and tag counts. Followers
   from before stay; opening the account lets in everyone waiting. Nobody reposts or quotes a
   private account's post. R19's lists and R26's cards follow the same rule, being under a post.
-- **F8 Stories · L (API, then web).** As §7 describes it, read through C4's rule.
+- **F8 Stories · L (API, then web)** (ADR 0026). As §7 describes it, read through C4's rule.
+  **API ✅ 2026-12-08:** `stories` and `story_views`, the upload kind `story` (9:16), the routes
+  of §7, a day's life with the content cleared by the frequent job and the row kept for the
+  badges, answers as chat messages that cite the story, the report target, three badges, the
+  export. As built it differs from §7 in three points: the story's schemas are an entry of
+  their own (`@beso/shared/stories`), a cleared story keeps its row, and the message carries
+  the cited story whole instead of an id. The web follows in its own commit.
 - **R27 Passkeys · M · ADR.** WebAuthn through `@simplewebauthn`: add one in Settings, sign in
   with it from the sign-in page (no username needed); the password stays.
 - **R28 Sign in with Google · M · ADR.** The code flow with PKCE on the API, verified Google

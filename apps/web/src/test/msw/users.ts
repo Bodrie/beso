@@ -66,6 +66,8 @@ export const userHandlers = [
       following: [],
       followers: [],
       followRequests: { sent: [], received: [] },
+      stories: [],
+      storyViews: [],
       invite: { code: null, invitedBy: null },
       messages: [],
       uploads: [],

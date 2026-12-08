@@ -16,6 +16,10 @@
     "./pictures": {
       "types": "./dist/pictures.d.ts",
       "import": "./dist/pictures.js"
+    },
+    "./stories": {
+      "types": "./dist/stories.d.ts",
+      "import": "./dist/stories.js"
     }
   },
   "files": [

@@ -10,6 +10,7 @@ import {
 } from '../notifications/notifications.service.js';
 import { PollsService } from '../posts/polls.service.js';
 import { PushService } from '../push/push.service.js';
+import { StoriesService } from '../stories/stories.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -46,6 +47,7 @@ export class JobsService {
     achievements: AchievementsService,
     polls: PollsService,
     links: LinkPreviewsService,
+    stories: StoriesService,
   ) {
     const { warnAfterDays, deleteAfterDays } = UNVERIFIED_ACCOUNT_POLICY;
     this.jobs = [
@@ -81,6 +83,8 @@ export class JobsService {
       { name: 'ended polls', run: (now) => polls.endClosed(now) },
       // Cards whose read a restart cut short; idempotent through the row's claim (ADR 0024).
       { name: 'unfinished link cards', run: (now) => links.retryPending(now) },
+      // Stories whose day is over lose their picture, their words and who saw them (ADR 0026).
+      { name: 'ended stories', run: (now) => stories.clearExpired(now) },
     ];
   }
 

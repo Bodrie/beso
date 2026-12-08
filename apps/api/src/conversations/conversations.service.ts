@@ -405,6 +405,10 @@ export class ConversationsService {
     }
     if (input.postId !== undefined) await this.assertShareable(meId, input.postId);
     if (input.replyToId !== undefined) await this.assertAnswerable(id, input.replyToId);
+    if (input.storyId !== undefined) {
+      const other = row.kind === 'direct' ? row.members.find((m) => m.user.id !== meId) : null;
+      await this.assertCitable(meId, other?.user.id ?? null, input.storyId);
+    }
     const created = await this.prisma.$transaction(async (tx) => {
       const message = await tx.message.create({
         data: {
@@ -418,6 +422,8 @@ export class ConversationsService {
           sharesPost: input.postId !== undefined,
           replyToId: input.replyToId ?? null,
           isReply: input.replyToId !== undefined,
+          storyId: input.storyId ?? null,
+          citesStory: input.storyId !== undefined,
         },
         select: messageSelect,
       });
@@ -453,6 +459,28 @@ export class ConversationsService {
       throw badRequest('Unknown post', { postId: 'Unknown post' });
     }
     await this.visibility.assertNotBlocked(meId, post.authorId);
+  }
+
+  /**
+   * An answer to a story (ADR 0026) goes to its author, in the direct chat with them: the story
+   * must be the other member's, on show, and one the sender may read.
+   */
+  private async assertCitable(
+    meId: string,
+    otherId: string | null,
+    storyId: string,
+  ): Promise<void> {
+    const story = await this.prisma.story.findFirst({
+      where: { id: storyId, clearedAt: null, expiresAt: { gt: new Date() } },
+      select: { userId: true },
+    });
+    const problem =
+      !story || !(await this.visibility.canRead(meId, story.userId))
+        ? 'This story is no longer available'
+        : story.userId !== otherId
+          ? 'A story is answered in the chat with its author'
+          : null;
+    if (problem) throw badRequest(problem, { storyId: problem });
   }
 
   /** A reply answers a member's message of this conversation that is still there. */
@@ -496,6 +524,8 @@ export class ConversationsService {
         sharesPost: false,
         replyToId: null,
         isReply: false,
+        storyId: null,
+        citesStory: false,
       },
       select: messageSelect,
     });

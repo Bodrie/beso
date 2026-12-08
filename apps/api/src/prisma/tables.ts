@@ -2,6 +2,8 @@
 export const TABLES = [
   'notifications',
   'messages',
+  'story_views',
+  'stories',
   'conversation_members',
   'conversations',
   'refresh_tokens',

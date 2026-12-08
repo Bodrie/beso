@@ -27,6 +27,7 @@ import { AppLoggerModule } from './logging/logger.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { StoriesModule } from './stories/stories.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PushModule } from './push/push.module.js';
 import { SearchModule } from './search/search.module.js';
@@ -69,6 +70,7 @@ import { UsersModule } from './users/users.module.js';
     AccountModule,
     UploadsModule,
     PostsModule,
+    StoriesModule,
     CommentsModule,
     TagsModule,
     SearchModule,

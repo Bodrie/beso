@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { type ImageUploadKind, PROFILE_PICTURE_SIZES } from '@beso/shared';
+import { STORY_PICTURE_SIZE } from '@beso/shared/stories';
 import sharp from 'sharp';
 import { badRequest, unsupportedMedia } from '../common/errors.js';
 import type { Env } from '../config/env.js';
@@ -20,6 +21,8 @@ export const PRESETS: Record<ImageUploadKind, Preset> = {
   post: { width: 1920, height: 1920, fit: 'inside', quality: 82 },
   message: { width: 1600, height: 1600, fit: 'inside', quality: 82 },
   group: { ...PROFILE_PICTURE_SIZES.group, fit: 'cover', quality: 80 },
+  // 9:16, the frame the story composer crops to (ADR 0026).
+  story: { ...STORY_PICTURE_SIZE, fit: 'cover', quality: 82 },
 };
 
 /**

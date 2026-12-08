@@ -141,6 +141,7 @@ describe('ChatGateway', () => {
       imageUrl: null,
       sharedPost: null,
       replyTo: null,
+      story: null,
       editedAt: '2026-10-20T10:01:00.000Z',
       deletedAt: null,
       system: null,

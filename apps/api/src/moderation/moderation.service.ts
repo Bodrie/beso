@@ -205,6 +205,15 @@ export class ModerationService {
         if (!comment) throw notFound('Comment not found');
         return comment.authorId;
       }
+      // A story can be reported while it shows (ADR 0026); afterwards there is nothing to judge.
+      case 'story': {
+        const story = await this.prisma.story.findFirst({
+          where: { id, clearedAt: null, expiresAt: { gt: new Date() } },
+          select: { userId: true },
+        });
+        if (!story) throw notFound('Story not found');
+        return story.userId;
+      }
       default: {
         await this.users.assertExists(id);
         return id;

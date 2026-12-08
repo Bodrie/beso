@@ -120,6 +120,7 @@ describe('admin: the role, the queue, and what an admin may do (ADR 0016)', () =
       gone: true,
       excerpt: null,
       postId: null,
+      imageUrl: null,
       member: null,
     });
     expect(open.items[1]?.target).toMatchObject({

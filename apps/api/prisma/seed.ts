@@ -177,7 +177,7 @@ async function truncateAll(): Promise<void> {
   );
   // Generated files from previous runs are orphans once their rows are gone.
   await Promise.all(
-    ['avatar', 'cover', 'post', 'message', 'link'].map((kind) =>
+    ['avatar', 'cover', 'post', 'message', 'link', 'story'].map((kind) =>
       rm(path.join(uploadsDir, kind), { recursive: true, force: true }),
     ),
   );
@@ -829,6 +829,47 @@ async function seed(): Promise<void> {
         },
       },
     });
+  }
+
+  // --- stories (ADR 0026): today's, so the row above the feed has something for a day after
+  // a seed. Words on grounds. The follows above are left as they fell (specs rely on them), so
+  // besides the demo accounts' own stories two of the members alice follows share one: her row
+  // then shows others whoever those turned out to be.
+  const [storyAlice, storyBob, storyCarol] = users;
+  if (storyAlice && storyBob && storyCarol) {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60_000);
+    const story = (userId: string, text: string, background: string, hours: number) => ({
+      userId,
+      text,
+      background,
+      createdAt: hoursAgo(hours),
+      expiresAt: hoursAgo(hours - 24),
+    });
+    const followed = follows
+      .filter((f) => f.followerId === storyAlice.id && f.followeeId !== storyBob.id)
+      .slice(0, 2);
+    const stories = await prisma.story.createManyAndReturn({
+      data: [
+        story(storyBob.id, 'Coffee first. Then the world.', 'sunset', 2),
+        story(storyBob.id, 'Second cup. The world can wait.', 'forest', 1),
+        story(storyCarol.id, 'Rain on the roof, book on the knee.', 'plum', 3),
+        story(storyAlice.id, 'New here? Say hello.', 'ocean', 4),
+        ...followed.map((f, index) =>
+          story(
+            f.followeeId,
+            ['Long walk, no plan.', 'Somebody bring cake.'][index] ?? 'Hello.',
+            ['slate', 'sand'][index] ?? 'ocean',
+            5 + index,
+          ),
+        ),
+      ],
+      select: { id: true, userId: true },
+    });
+    // Carol has opened bob's first one already.
+    const first = stories.find((row) => row.userId === storyBob.id);
+    if (first) {
+      await prisma.storyView.create({ data: { storyId: first.id, viewerId: storyCarol.id } });
+    }
   }
 
   // --- a private account (ADR 0025). Made after everything above, so the random data keeps

@@ -95,6 +95,8 @@ model User {
   adminActions      AdminAction[]
   achievements      UserAchievement[]
   pollVotes         PollVote[]
+  stories           Story[]
+  storyViews        StoryView[]
   /// The one post the member shows first on their profile; null again once that post is deleted.
   pinnedPostId      String?              @unique @map("pinned_post_id") @db.Uuid
   pinnedPost        Post?                @relation("PinnedPost", fields: [pinnedPostId], references: [id], onDelete: SetNull)
@@ -117,6 +119,7 @@ enum AdminActionType {
   comment_deleted
   user_suspended
   user_unsuspended
+  story_deleted
 
   @@map("admin_action_type")
 }
@@ -172,6 +175,7 @@ enum ReportTargetType {
   post
   comment
   user
+  story
 
   @@map("report_target_type")
 }
@@ -572,6 +576,7 @@ enum UploadKind {
   message
   group
   voice
+  story
 
   @@map("upload_kind")
 }
@@ -596,10 +601,53 @@ model Upload {
   messageImages MessageImage[]
   voiceMessages Message[]      @relation("MessageVoice")
   conversations Conversation[]
+  stories       Story[]
 
   @@index([ownerId])
   @@index([createdAt])
   @@map("uploads")
+}
+
+/// A story (ADR 0026): a picture or a few words on a coloured ground, shown for a day to
+/// whoever may read the author's posts. After its day the frequent job takes the content away
+/// (the file, the words, who saw it) and stamps `cleared_at`; the row stays, because the story
+/// badges count rows and nothing else remembers that there was one.
+model Story {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// An own upload of kind `story`; null for words alone, and once the story was cleared.
+  imageKey   String?   @map("image_key")
+  text       String?
+  /// One of `STORY_BACKGROUNDS` (shared); only a story without a picture has one.
+  background String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  clearedAt  DateTime? @map("cleared_at") @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  image   Upload?     @relation(fields: [imageKey], references: [key], onDelete: SetNull)
+  views   StoryView[]
+  answers Message[]
+
+  @@index([userId, expiresAt])
+  @@index([clearedAt, expiresAt])
+  @@index([imageKey])
+  @@map("stories")
+}
+
+/// Who opened a story, once each; the author reads the list while the story shows.
+model StoryView {
+  storyId  String   @map("story_id") @db.Uuid
+  viewerId String   @map("viewer_id") @db.Uuid
+  viewedAt DateTime @default(now()) @map("viewed_at") @db.Timestamptz(3)
+
+  story  Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewer User  @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, viewerId])
+  @@index([storyId, viewedAt(sort: Desc), viewerId(sort: Desc)])
+  @@index([viewerId])
+  @@map("story_views")
 }
 
 /// follower_id <> followee_id is enforced by a CHECK constraint added by hand
@@ -869,6 +917,10 @@ model Message {
   replyToId      String?     @map("reply_to_id") @db.Uuid
   /// Stays true when the original is erased with its sender's account: the quote becomes a frame.
   isReply        Boolean     @default(false) @map("is_reply")
+  /// The story this message answers (ADR 0026); null again once the story was taken down.
+  storyId        String?     @map("story_id") @db.Uuid
+  /// Stays true when the story is gone, so the bubble keeps its "no longer available" frame.
+  citesStory     Boolean     @default(false) @map("cites_story")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation      @relation("ConversationMessages", fields: [conversationId], references: [id], onDelete: Cascade)
@@ -881,12 +933,14 @@ model Message {
   sharedPost   Post?             @relation("MessageSharedPost", fields: [sharedPostId], references: [id], onDelete: SetNull)
   replyTo      Message?          @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies      Message[]         @relation("MessageReplies")
+  story        Story?            @relation(fields: [storyId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt, id])
   @@index([senderId])
   @@index([voiceKey])
   @@index([sharedPostId])
   @@index([replyToId])
+  @@index([storyId])
   @@map("messages")
 }
 

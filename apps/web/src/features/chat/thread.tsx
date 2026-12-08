@@ -330,6 +330,7 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
       voiceKey: outgoing.voiceKey,
       sharedPost: null,
       replyTo: outgoing.replyTo ?? null,
+      story: null,
       editedAt: null,
       deletedAt: null,
       system: null,

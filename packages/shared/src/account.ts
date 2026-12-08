@@ -78,6 +78,21 @@ export const accountExportSchema = z.object({
     sent: z.array(followEntrySchema),
     received: z.array(followEntrySchema),
   }),
+  /**
+   * The member's stories (ADR 0026): what one shows while its day lasts; afterwards only that
+   * there was one and when, which is all that is kept. And the stories of others they opened,
+   * for as long as those show.
+   */
+  stories: z.array(
+    z.object({
+      id: z.uuid(),
+      text: z.string().nullable(),
+      imageUrl: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+      expiresAt: z.iso.datetime(),
+    }),
+  ),
+  storyViews: z.array(z.object({ storyId: z.uuid(), viewedAt: z.iso.datetime() })),
   /** The member's invite link code (if one was ever made) and whose invite they joined with. */
   invite: z.object({
     code: z.string().nullable(),

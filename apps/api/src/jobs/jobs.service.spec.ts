@@ -7,6 +7,7 @@ import type { RefreshTokensService } from '../auth/refresh-tokens.service.js';
 import type { LinkPreviewsService } from '../links/link-previews.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { PollsService } from '../posts/polls.service.js';
+import type { StoriesService } from '../stories/stories.service.js';
 import type { PushService } from '../push/push.service.js';
 import type { UploadsService } from '../uploads/uploads.service.js';
 import { JobsService } from './jobs.service.js';
@@ -23,6 +24,7 @@ describe('JobsService.runDaily', () => {
   let achievements: DeepMockProxy<AchievementsService>;
   let polls: DeepMockProxy<PollsService>;
   let links: DeepMockProxy<LinkPreviewsService>;
+  let stories: DeepMockProxy<StoriesService>;
   let service: JobsService;
 
   beforeAll(() => {
@@ -50,6 +52,8 @@ describe('JobsService.runDaily', () => {
     links = mockDeep<LinkPreviewsService>();
     links.deleteUnused.mockResolvedValue(0);
     links.retryPending.mockResolvedValue(0);
+    stories = mockDeep<StoriesService>();
+    stories.clearExpired.mockResolvedValue(0);
     service = new JobsService(
       emailTokens,
       refreshTokens,
@@ -60,6 +64,7 @@ describe('JobsService.runDaily', () => {
       achievements,
       polls,
       links,
+      stories,
     );
   });
 
@@ -116,6 +121,7 @@ describe('JobsService.runDaily', () => {
 
     expect(polls.endClosed).toHaveBeenCalledWith(now);
     expect(links.retryPending).toHaveBeenCalledWith(now);
+    expect(stories.clearExpired).toHaveBeenCalledWith(now);
     expect(uploads.deleteOrphans).not.toHaveBeenCalled();
   });
 });

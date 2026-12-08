@@ -114,6 +114,14 @@ export class AccountService {
           select: { createdAt: true, requester: { select: { id: true, username: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        stories: {
+          select: { id: true, text: true, imageKey: true, createdAt: true, expiresAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        storyViews: {
+          select: { storyId: true, viewedAt: true },
+          orderBy: { viewedAt: 'asc' },
+        },
         inviteCode: true,
         invitedBy: { select: { id: true, username: true } },
         achievements: {
@@ -221,6 +229,17 @@ export class AccountService {
           since: iso(request.createdAt),
         })),
       },
+      stories: user.stories.map((story) => ({
+        id: story.id,
+        text: story.text,
+        imageUrl: this.assets.maybeUrl(story.imageKey),
+        createdAt: iso(story.createdAt),
+        expiresAt: iso(story.expiresAt),
+      })),
+      storyViews: user.storyViews.map((view) => ({
+        storyId: view.storyId,
+        viewedAt: iso(view.viewedAt),
+      })),
       invite: {
         code: user.inviteCode,
         invitedBy: user.invitedBy

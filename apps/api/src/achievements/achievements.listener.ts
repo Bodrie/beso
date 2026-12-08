@@ -17,6 +17,7 @@ import {
   PostQuotedEvent,
   PostRepostedEvent,
 } from '../events/post.events.js';
+import { StoryCreatedEvent, StoryViewedEvent } from '../events/story.events.js';
 import {
   ProfileUpdatedEvent,
   PushSubscribedEvent,
@@ -118,6 +119,16 @@ export class AchievementsListener {
   async onPollVoted(event: PollVotedEvent): Promise<void> {
     await this.check(event.voterId, ['poll-votes']);
     await this.check(event.authorId, ['top-poll-votes']);
+  }
+
+  @OnEvent(StoryCreatedEvent.EVENT)
+  onStoryCreated(event: StoryCreatedEvent): Promise<void> {
+    return this.check(event.authorId, ['stories']);
+  }
+
+  @OnEvent(StoryViewedEvent.EVENT)
+  onStoryViewed(event: StoryViewedEvent): Promise<void> {
+    return this.check(event.authorId, ['top-story-views']);
   }
 
   @OnEvent(PostLikedEvent.EVENT)

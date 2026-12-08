@@ -46,6 +46,8 @@ export const mockDb = {
   refreshable: false,
   users: [] as UserPrivate[],
   follows: [] as Follow[],
+  /** Requests to follow a private account that still wait (ADR 0025). */
+  followRequests: [] as { requesterId: string; targetId: string }[],
   blocks: [] as { blockerId: string; blockedId: string }[],
   mutes: [] as { muterId: string; mutedId: string }[],
   reports: [] as (Report & { reporterId: string })[],
@@ -116,6 +118,7 @@ export function resetMockDb(): void {
   mockDb.refreshable = false;
   mockDb.users = [alice, bob, carol].map(clone);
   mockDb.follows = [];
+  mockDb.followRequests = [];
   mockDb.blocks = [];
   mockDb.mutes = [];
   mockDb.reports = [];
@@ -264,6 +267,8 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
       counts: { posts: 0, followers: 0, following: 0 },
       followedByMe: false,
       followsMe: false,
+      isPrivate: user.isPrivate,
+      requestedByMe: false,
       blocked,
       blockedMe,
       muted,
@@ -273,6 +278,11 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
       canMessage: false,
     };
   }
+  const followedByMe = follows.some(
+    (follow) => follow.followerId === viewerId && follow.followingId === user.id,
+  );
+  // Like the API (ADR 0025): a private account keeps what leads under its header from strangers.
+  const closed = user.isPrivate && user.id !== viewerId && !followedByMe;
   return {
     id: user.id,
     username: user.username,
@@ -288,18 +298,20 @@ export function toPublic(user: UserPrivate, viewerId: string | null): UserPublic
       followers: follows.filter((follow) => follow.followingId === user.id).length,
       following: follows.filter((follow) => follow.followerId === user.id).length,
     },
-    followedByMe: viewerId
-      ? follows.some((follow) => follow.followerId === viewerId && follow.followingId === user.id)
-      : false,
+    followedByMe,
     followsMe: viewerId
       ? follows.some((follow) => follow.followerId === user.id && follow.followingId === viewerId)
       : false,
+    isPrivate: user.isPrivate,
+    requestedByMe: mockDb.followRequests.some(
+      (request) => request.requesterId === viewerId && request.targetId === user.id,
+    ),
     blocked: false,
     blockedMe: false,
     muted,
-    pinnedPostId: user.pinnedPostId,
+    pinnedPostId: closed ? null : user.pinnedPostId,
     ring: user.ring,
-    featuredBadges: user.settings.showAchievements ? user.featuredBadges : [],
+    featuredBadges: user.settings.showAchievements && !closed ? user.featuredBadges : [],
     // Their rule as it applies to the viewer (R23): "following" lets in whom they follow.
     canMessage:
       user.settings.messagesFrom === 'everyone' ||

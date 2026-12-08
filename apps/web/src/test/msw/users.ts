@@ -65,6 +65,7 @@ export const userHandlers = [
       pollVotes: [],
       following: [],
       followers: [],
+      followRequests: { sent: [], received: [] },
       invite: { code: null, invitedBy: null },
       messages: [],
       uploads: [],
@@ -172,6 +173,61 @@ export const userHandlers = [
     });
   }),
 
+  /** Who asked to follow the signed-in member and still waits (ADR 0025), newest first. */
+  http.get(`${API}/users/me/follow-requests/count`, () => {
+    if (!mockDb.user) return unauthorized();
+    const viewerId = mockDb.user.id;
+    return HttpResponse.json({
+      count: mockDb.followRequests.filter((r) => r.targetId === viewerId).length,
+    });
+  }),
+
+  http.get(`${API}/users/me/follow-requests`, ({ request }) => {
+    if (!mockDb.user) return unauthorized();
+    const viewerId = mockDb.user.id;
+    const asking = mockDb.followRequests
+      .filter((r) => r.targetId === viewerId)
+      .toReversed()
+      .flatMap((r) => mockDb.users.filter((u) => u.id === r.requesterId))
+      .map((u) => toPublic(u, viewerId));
+    return HttpResponse.json(paginate(asking, new URL(request.url)));
+  }),
+
+  http.put(`${API}/users/me/private`, () => {
+    if (!mockDb.user) return unauthorized();
+    mockDb.user.isPrivate = true;
+    return HttpResponse.json({ user: mockDb.user });
+  }),
+
+  /** Open again: whoever was waiting follows now. */
+  http.delete(`${API}/users/me/private`, () => {
+    if (!mockDb.user) return unauthorized();
+    const viewerId = mockDb.user.id;
+    mockDb.user.isPrivate = false;
+    const waiting = mockDb.followRequests.filter((r) => r.targetId === viewerId);
+    for (const r of waiting) {
+      mockDb.follows.push({ followerId: r.requesterId, followingId: viewerId });
+    }
+    mockDb.followRequests = mockDb.followRequests.filter((r) => r.targetId !== viewerId);
+    mockDb.user.counts.followers += waiting.length;
+    return HttpResponse.json({ user: mockDb.user });
+  }),
+
+  /** The answer "yes" to a request. */
+  http.put(`${API}/users/:userId/follower`, ({ params }) => {
+    if (!mockDb.user) return unauthorized();
+    const viewerId = mockDb.user.id;
+    const userId = param(params.userId);
+    const asked = (r: { requesterId: string; targetId: string }) =>
+      r.requesterId === userId && r.targetId === viewerId;
+    if (!mockDb.followRequests.some(asked)) {
+      return apiError(404, 'NOT_FOUND', 'This member is not asking to follow you');
+    }
+    mockDb.followRequests = mockDb.followRequests.filter((r) => !asked(r));
+    mockDb.follows.push({ followerId: userId, followingId: viewerId });
+    return noContent();
+  }),
+
   http.delete(`${API}/users/:userId/follower`, ({ params }) => {
     if (!mockDb.user) return unauthorized();
     const viewerId = mockDb.user.id;
@@ -179,6 +235,9 @@ export const userHandlers = [
     if (!mockDb.users.some((u) => u.id === userId)) return notFound();
     mockDb.follows = mockDb.follows.filter(
       (f) => !(f.followerId === userId && f.followingId === viewerId),
+    );
+    mockDb.followRequests = mockDb.followRequests.filter(
+      (r) => !(r.requesterId === userId && r.targetId === viewerId),
     );
     return noContent();
   }),
@@ -214,11 +273,20 @@ export const userHandlers = [
     const viewer = mockDb.user;
     const userId = param(params.userId);
     if (userId === viewer.id) return apiError(400, 'BAD_REQUEST', 'You cannot follow yourself');
-    if (!mockDb.users.some((u) => u.id === userId)) return notFound();
-    if (!mockDb.follows.some((f) => f.followerId === viewer.id && f.followingId === userId)) {
-      mockDb.follows.push({ followerId: viewer.id, followingId: userId });
+    const target = mockDb.users.find((u) => u.id === userId);
+    if (!target) return notFound();
+    if (follows(viewer.id, userId)) return HttpResponse.json({ following: true, requested: false });
+    // A private account is asked first (ADR 0025).
+    if (target.isPrivate) {
+      if (
+        !mockDb.followRequests.some((r) => r.requesterId === viewer.id && r.targetId === userId)
+      ) {
+        mockDb.followRequests.push({ requesterId: viewer.id, targetId: userId });
+      }
+      return HttpResponse.json({ following: false, requested: true });
     }
-    return noContent();
+    mockDb.follows.push({ followerId: viewer.id, followingId: userId });
+    return HttpResponse.json({ following: true, requested: false });
   }),
 
   http.delete(`${API}/users/:userId/follow`, ({ params }) => {
@@ -227,6 +295,9 @@ export const userHandlers = [
     const userId = param(params.userId);
     mockDb.follows = mockDb.follows.filter(
       (f) => !(f.followerId === viewer.id && f.followingId === userId),
+    );
+    mockDb.followRequests = mockDb.followRequests.filter(
+      (r) => !(r.requesterId === viewer.id && r.targetId === userId),
     );
     return noContent();
   }),

@@ -23,6 +23,7 @@ const row: PostRow = {
     avatarKey: null,
     avatarPreset: null,
     ring: null,
+    isPrivate: false,
   },
   _count: { likes: 3, comments: 2 },
   likes: [{ userId: 'viewer' }],

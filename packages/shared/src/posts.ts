@@ -130,6 +130,11 @@ export const postSchema = z.object({
    * one, and only once the page was read. Absent from an API older than the cards.
    */
   link: linkCardSchema.nullable().default(null),
+  /**
+   * The author's account is private (ADR 0025): only their followers read the post, and nobody
+   * else reposts or quotes it.
+   */
+  followersOnly: z.boolean().default(false),
   /** On feed and profile items only: who reposted it and when; null when the item is the post itself. */
   repost: z.object({ by: userSummarySchema, at: z.iso.datetime() }).nullable(),
   /** Null until the first edit. */

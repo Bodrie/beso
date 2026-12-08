@@ -42,7 +42,7 @@ export class PollsService {
       throw notFound('This post has no poll');
     }
     const authorId = poll.post.authorId;
-    await this.visibility.assertNotBlocked(viewerId, authorId);
+    await this.visibility.assertMayReach(viewerId, authorId);
     if (authorId === viewerId) throw forbidden('You cannot vote in your own poll');
     if (poll.closesAt <= now) throw conflict('This poll has closed');
     if (poll.votes.length > 0) throw conflict('You have voted in this poll already');

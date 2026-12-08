@@ -181,7 +181,7 @@ describe('web push', () => {
       .send({ pushSocial: false })
       .expect(200);
     await bobSession.agent.delete(`/api/v1/posts/${post.id}/like`).expect(204);
-    await bobSession.agent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await bobSession.agent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
     await settle();
     expect(sent.filter((p) => p.endpoint === endpoint('social-alice'))).toHaveLength(1);
   });
@@ -293,7 +293,7 @@ describe('web push', () => {
     await subscribe(aliceSession.agent, 'gone-alice');
     gone.add(endpoint('gone-alice'));
 
-    await bobSession.agent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await bobSession.agent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
     await pushesTo('gone-alice');
     await vi.waitFor(async () => expect(await devicesOf(alice.id)).toEqual([]));
   });

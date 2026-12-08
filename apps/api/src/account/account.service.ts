@@ -106,6 +106,14 @@ export class AccountService {
           select: { createdAt: true, follower: { select: { id: true, username: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        followRequests: {
+          select: { createdAt: true, target: { select: { id: true, username: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+        followRequestedBy: {
+          select: { createdAt: true, requester: { select: { id: true, username: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
         inviteCode: true,
         invitedBy: { select: { id: true, username: true } },
         achievements: {
@@ -201,6 +209,18 @@ export class AccountService {
         username: follow.follower.username,
         since: iso(follow.createdAt),
       })),
+      followRequests: {
+        sent: user.followRequests.map((request) => ({
+          userId: request.target.id,
+          username: request.target.username,
+          since: iso(request.createdAt),
+        })),
+        received: user.followRequestedBy.map((request) => ({
+          userId: request.requester.id,
+          username: request.requester.username,
+          since: iso(request.createdAt),
+        })),
+      },
       invite: {
         code: user.inviteCode,
         invitedBy: user.invitedBy

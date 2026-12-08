@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { UserAvatar } from '@/components/user-avatar';
 import { Medallion } from '@/features/achievements/medallion';
 import { FollowButton } from '@/features/users/follow-button';
+import { FollowRequestAnswer } from '@/features/users/follow-request-answer';
 import { useProfile } from '@/features/users/use-users';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { NotificationText } from './notification-text';
@@ -44,6 +45,10 @@ export function NotificationItem({ notification, className }: NotificationItemPr
           {formatRelativeTime(notification.createdAt)}
           <span className="sr-only"> ({formatDateTime(notification.createdAt)})</span>
         </time>
+        {/* The row is there while the request waits (ADR 0025), so it carries the answer. */}
+        {notification.type === 'FOLLOW_REQUESTED' && notification.actor ? (
+          <FollowRequestAnswer user={notification.actor} className="mt-2" />
+        ) : null}
       </div>
       {notification.type === 'INVITE_JOINED' && notification.actor ? (
         <FollowBack username={notification.actor.username} />

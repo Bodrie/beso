@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { Preference } from '@/features/settings/preference';
 import { useUpdateSettings } from '@/features/settings/use-settings';
+import { useFollowRequestCount, useSetPrivateAccount } from '@/features/users/use-follow-requests';
 import { type Pages, flattenPages } from '@/lib/infinite';
 import { useBlockedMembers, useMutedMembers, useUnblock, useUnmute } from './use-moderation';
 
@@ -80,13 +81,16 @@ const WHO_MAY_WRITE = {
 } as const;
 
 /**
- * Settings → Privacy: who may write to the member and what others see of them in chats (R23),
- * whether others see their badges (F2), and whom they blocked and muted, with the way back
- * (ADR 0016).
+ * Settings → Privacy: whether the account is private (ADR 0025), who may write to the member
+ * and what others see of them in chats (R23), whether others see their badges (F2), and whom
+ * they blocked and muted, with the way back (ADR 0016).
  */
 export function PrivacyCard() {
   const me = useCurrentUser();
   const update = useUpdateSettings();
+  const setPrivate = useSetPrivateAccount();
+  const waiting = useFollowRequestCount();
+  const privateId = useId();
   const badgesId = useId();
   const ringId = useId();
   const whoId = useId();
@@ -103,11 +107,31 @@ export function PrivacyCard() {
           <h2>Privacy</h2>
         </CardTitle>
         <CardDescription>
-          Who may write to you and what others see of you. Blocked members cannot see you, nor you
-          them; muted members simply leave your feeds.
+          Who reads your posts, who may write to you and what others see of you. Blocked members
+          cannot see you, nor you them; muted members simply leave your feeds.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        <div className="space-y-2">
+          <Preference
+            id={privateId}
+            label="Private account"
+            description="Only followers you accept see your posts, your badges and who follows you. The followers you have now stay; switching it off lets in everyone who is waiting."
+            checked={me.isPrivate}
+            disabled={setPrivate.isPending}
+            onCheckedChange={(checked) => setPrivate.mutate(checked)}
+          />
+          {me.isPrivate ? (
+            <p className="text-sm">
+              <Link to="/follow-requests" className="text-primary font-medium hover:underline">
+                Follow requests
+              </Link>
+              <span className="text-muted-foreground">
+                {waiting === 0 ? ': nobody is waiting' : `: ${waiting} waiting`}
+              </span>
+            </p>
+          ) : null}
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor={whoId}>Who can start a chat with you</Label>
           <select

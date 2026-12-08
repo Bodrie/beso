@@ -63,7 +63,14 @@ import path from 'node:path';
 // R26 (link cards): the card's shape in the post schema, the push that brings it to the author
 // and its frame on the post while the chunk loads are on the first paint, about 0.21 kB; the
 // card itself is a lazy chunk; measured 261.67 kB, 0.33 under.
-const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
+// 262 → 263 (C4, private accounts): `isPrivate` and `requestedByMe` on every public profile,
+// `followersOnly` on every post, the follow route's answer and two notification types are
+// shared schema, and the follow button's third state ("Requested") with the hook that settles
+// it, the lock on a followers-only post and what a pushed answer refreshes are on the feed and
+// in the right bar; about 0.6 kB together. The requests page, the closed profile, the settings
+// switch and their fetchers are lazy; measured 262.34 kB. As with R23 there was nothing left
+// to move out: E1 (`zod/mini`) remains the way back.
+const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 263);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');
 const initial = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map(

@@ -1,8 +1,10 @@
 import {
+  FOLLOW_REQUESTS_PATH,
   NOTIFICATION_PHRASES,
   NOTIFICATION_TYPES,
   type Notification,
   notificationGroupKey,
+  notificationLink,
   notificationSchema,
 } from './notifications.js';
 import { NOTIFICATION_KINDS, userSettingsSchema } from './users.js';
@@ -93,5 +95,29 @@ describe('notification kinds', () => {
     expect(others).toBe(0);
     expect(otherActors).toEqual([]);
     expect(notificationSchema.parse(single)).toMatchObject({ others: 0, otherActors: [] });
+  });
+});
+
+describe('requests to follow a private account (ADR 0025)', () => {
+  const bob = {
+    id: '01a13ed6-d3ec-71cb-b39f-fbc256a293b7',
+    username: 'bob',
+    name: 'Bob Brown',
+    avatarUrl: null,
+    ring: null,
+  };
+  const request = notification({ type: 'FOLLOW_REQUESTED', actor: bob, post: null });
+  const answer = notification({ type: 'FOLLOW_ACCEPTED', actor: bob, post: null });
+
+  it('leads a request to where it is answered, and a yes to who gave it', () => {
+    expect(notificationLink(request)).toBe(FOLLOW_REQUESTS_PATH);
+    expect(notificationLink(answer)).toBe('/u/bob');
+  });
+
+  it('keeps each request an item of its own (it carries its own answer), in the kind of follows', () => {
+    const other = notification({ type: 'FOLLOW_REQUESTED', actor: bob, post: null });
+    expect(notificationGroupKey(request)).not.toBe(notificationGroupKey(other));
+    expect(NOTIFICATION_PHRASES.FOLLOW_REQUESTED.kind).toBe('follows');
+    expect(NOTIFICATION_PHRASES.FOLLOW_ACCEPTED.kind).toBe('follows');
   });
 });

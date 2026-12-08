@@ -22,6 +22,12 @@ export const queryKeys = {
     /** Who liked a post and who reposted it (R19): lists of people, so follows reach them. */
     postLikes: (postId: string) => ['users', 'list', 'post-likes', postId] as const,
     postReposts: (postId: string) => ['users', 'list', 'post-reposts', postId] as const,
+    /**
+     * Who asked to follow the viewer's private account (ADR 0025): a list of people like the
+     * others, and beside it how many there are.
+     */
+    followRequests: ['users', 'list', 'follow-requests'] as const,
+    followRequestCount: ['users', 'follow-request-count'] as const,
     /** Which of a member's followers the viewer follows (R20); prefix `known`. */
     known: ['users', 'known'] as const,
     knownFollowers: (userId: string) => ['users', 'known', userId] as const,

@@ -90,7 +90,8 @@ describe('ActivitiesListener', () => {
     expect(prisma.follow.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { followeeId: 'bob' }, take: ACTIVITY_PUSH_AUDIENCE }),
     );
-    expect(visibility.viewersOf).toHaveBeenCalledWith(['alice', 'dave'], ['bob', 'carol']);
+    // The post's author is named apart: a private one narrows the audience (ADR 0025).
+    expect(visibility.viewersOf).toHaveBeenCalledWith(['alice', 'dave'], ['bob', 'carol'], 'carol');
     const [name, event] = events.emitAsync.mock.calls[0] ?? [];
     expect(name).toBe(ActivityRecordedEvent.EVENT);
     expect(event).toBeInstanceOf(ActivityRecordedEvent);

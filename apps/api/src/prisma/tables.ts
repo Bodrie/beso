@@ -11,6 +11,7 @@ export const TABLES = [
   'reports',
   'blocks',
   'mutes',
+  'follow_requests',
   'follows',
   'comment_reactions',
   'comment_revisions',

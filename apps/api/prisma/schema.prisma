@@ -29,6 +29,9 @@ model User {
   role                  UserRole  @default(member)
   /// A suspended member cannot sign in and their content is hidden; the rows stay for the way back.
   suspendedAt           DateTime? @map("suspended_at") @db.Timestamptz(3)
+  /// A private account (ADR 0025): its posts are read by the member and their followers only,
+  /// and following it takes the member's yes (`follow_requests`).
+  isPrivate             Boolean   @default(false) @map("is_private")
   name                  String
   bio                   String?
   city                  String?
@@ -62,6 +65,8 @@ model User {
   postLikes         PostLike[]
   following         Follow[]             @relation("FollowFollower")
   followers         Follow[]             @relation("FollowFollowee")
+  followRequests    FollowRequest[]      @relation("FollowRequestRequester")
+  followRequestedBy FollowRequest[]      @relation("FollowRequestTarget")
   activities        Activity[]           @relation("ActivityActor")
   targetedBy        Activity[]           @relation("ActivityTargetUser")
   refreshTokens     RefreshToken[]
@@ -613,6 +618,22 @@ model Follow {
   @@map("follows")
 }
 
+/// Someone asking to follow a private account (ADR 0025): one row per pair while the member has
+/// not answered. Accepted, it becomes a `follows` row; declined or taken back, it is deleted.
+/// requester_id <> target_id is a hand-written CHECK in the migration, as for `follows`.
+model FollowRequest {
+  requesterId String   @map("requester_id") @db.Uuid
+  targetId    String   @map("target_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  requester User @relation("FollowRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  target    User @relation("FollowRequestTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@id([requesterId, targetId])
+  @@index([targetId, createdAt(sort: Desc), requesterId(sort: Desc)])
+  @@map("follow_requests")
+}
+
 enum ActivityType {
   POST_CREATED
   COMMENT_CREATED
@@ -660,6 +681,8 @@ enum NotificationType {
   INVITE_JOINED
   ACHIEVEMENT_EARNED
   POLL_ENDED
+  FOLLOW_REQUESTED
+  FOLLOW_ACCEPTED
 
   @@map("notification_type")
 }

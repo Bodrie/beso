@@ -382,11 +382,11 @@ a pointer. That is the Twitter model and keeps every existing list, cache and ma
 - Web: repost button on the card between like and comment (count, filled when `repostedByMe`); the popover with the optional text and the embedded card preview; plain repost optimistic via `withRepost`, a quote goes through the normal create-post path and is prepended to the feed; "🔁 Bob reposted" header line on feed items with `repost`, the reposter's name links to the profile; `QuotedPostCard` embed (author, text, picture, timestamp, links to `/p/:id`, "This post is unavailable" state). `post-cache.ts` helpers match items by `post.id`, so a like on a reposted item updates its original wherever shown; a like on a quote updates the quote only. Hashtags, search and bookmarks index originals and quotes; nothing indexes plain reposts. B5a hides embeds of blocked authors behind the unavailable state.
 - Seed: a few reposts and one quote between the fixed accounts. Tests: int (toggle, own-post refusal, quote creation with and without a valid original, feed union and dedupe, cursor stability when a repost is removed mid-page, profile include, counts, deleted-original embed, events), web (popover both outcomes, header line, embed states, optimistic rollback), e2e (bob reposts alice's post → it appears in carol's feed, who follows only bob; bob quotes it → the quote shows the embed).
 
-### C4. Private accounts and follow requests · L · deferred
+### C4. Private accounts and follow requests · L · ✅ 2026-12-08 (ADR 0025)
 
-Needs the same visibility layer as B5 plus a request state on follows and rules for existing
-followers when a profile turns private. Parked in `BACKLOG.md` with that note; nothing in B5 should
-make it harder.
+Needed the same visibility layer as B5 plus a request state on follows and rules for existing
+followers when a profile turns private. Deferred on 2026-10-19, taken up with the everyday
+features (§7a), where it is described as built.
 
 ### C5. Chat extras · M–L · ADR 0009 amendment 3 · ✅ 2026-10-20
 
@@ -1049,9 +1049,12 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   row per address shared by every post that carries it; the author's tabs get the card by push.
   As built it has a switch, `LINK_PREVIEWS`, off in production unless set: reading a page shows
   the box's own address to the linked site, which the tunnel otherwise hides.
-- **C4 Private accounts and follow requests · L · ADR.** As §4 describes it: a request state on
-  follows, `VisibilityService` learning "may read the posts of", every list that shows posts,
-  and the rules for existing followers. R19's lists and R26's cards follow the same rule.
+- **C4 Private accounts and follow requests · L · ✅ 2026-12-08** (ADR 0025). A switch on the
+  account (`users.is_private`), a request before the follow (`follow_requests`: accept, decline,
+  take back), and `VisibilityService` learning "may read the posts of": every list that shows
+  posts, every route that reads one by id, activities, notifications and tag counts. Followers
+  from before stay; opening the account lets in everyone waiting. Nobody reposts or quotes a
+  private account's post. R19's lists and R26's cards follow the same rule, being under a post.
 - **F8 Stories · L (API, then web).** As §7 describes it, read through C4's rule.
 - **R27 Passkeys · M · ADR.** WebAuthn through `@simplewebauthn`: add one in Settings, sign in
   with it from the sign-in page (no username needed); the password stays.

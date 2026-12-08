@@ -20,6 +20,6 @@ async function storeSession(browser: Browser, user: SeededUser): Promise<void> {
 
 setup('sign in as the seeded members', async ({ browser }) => {
   await Promise.all(
-    (['alice', 'bob', 'carol'] as const).map((user) => storeSession(browser, user)),
+    (['alice', 'bob', 'carol', 'dana'] as const).map((user) => storeSession(browser, user)),
   );
 });

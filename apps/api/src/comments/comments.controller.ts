@@ -94,10 +94,11 @@ export class CommentsController {
   @Get(':id/revisions')
   @ZodResponse({ status: 200, type: RevisionListDto })
   revisions(
+    @CurrentUser() user: AuthUser,
     @Param() params: IdParamDto,
     @Query() query: CursorQueryDto,
   ): Promise<Paginated<Revision>> {
-    return this.comments.revisions(params.id, query);
+    return this.comments.revisions(user.id, params.id, query);
   }
 
   /** Sets or switches the caller's reaction; answers with the fresh summary. */

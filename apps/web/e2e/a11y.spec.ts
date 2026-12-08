@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import { type Page, expect, test } from '@playwright/test';
-import { ANONYMOUS, animationsDone, openHome } from './helpers.js';
+import { ANONYMOUS, USERS, animationsDone, contextAs, openHome } from './helpers.js';
 
 const PHOTO = path.join(import.meta.dirname, 'fixtures', 'photo.png');
 
@@ -276,6 +276,10 @@ test.describe('accessibility (signed in)', () => {
         .or(page.getByRole('heading', { name: 'No quotes yet' })),
     ).toBeVisible();
     await audit(page, '/p/:id/quotes');
+    // A private account as someone who does not follow it sees it (ADR 0025).
+    await page.goto(`/u/${USERS.dana.username}`);
+    await expect(page.getByRole('heading', { name: 'This account is private' })).toBeVisible();
+    await audit(page, '/u/:username (private)');
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     await audit(page, '/settings');
@@ -283,6 +287,32 @@ test.describe('accessibility (signed in)', () => {
     await expect(page.getByRole('dialog', { name: 'Delete your account?' })).toBeVisible();
     await audit(page, 'delete account dialog');
     await page.keyboard.press('Escape');
+  });
+
+  test('follow requests of a private account, light and dark', async ({ browser }) => {
+    const context = await contextAs(browser, 'dana');
+    const dana = await context.newPage();
+    await dana.goto('/follow-requests');
+    const requests = dana.getByRole('list', { name: 'Follow requests' });
+    await expect(requests.getByRole('button', { name: /^Accept / }).first()).toBeVisible();
+    await audit(dana, '/follow-requests');
+    // The same requests where they were announced, each row with its answer.
+    await dana.goto('/notifications');
+    await expect(
+      dana
+        .getByRole('list', { name: 'Notifications' })
+        .getByRole('button', { name: /^Decline / })
+        .first(),
+    ).toBeVisible();
+    await expect(dana.getByRole('link', { name: /^Follow requests/ })).toBeVisible();
+    await audit(dana, '/notifications (requests)');
+    await dana.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(dana.locator('html')).toHaveClass(/dark/);
+    await audit(dana, '/notifications (requests, dark)');
+    await dana.goto('/follow-requests');
+    await expect(requests.getByRole('button', { name: /^Accept / }).first()).toBeVisible();
+    await audit(dana, '/follow-requests (dark)');
+    await context.close();
   });
 
   test('messages and the edit profile dialog', async ({ page }) => {

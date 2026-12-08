@@ -13,6 +13,13 @@ export const USERS = {
   },
   bob: { username: 'bob', email: 'bob@example.com', name: 'Bob Brown', password: PASSWORD },
   carol: { username: 'carol', email: 'carol@example.com', name: 'Carol Clark', password: PASSWORD },
+  /** A private account (ADR 0025): bob follows her, two members wait for her answer. */
+  dana: {
+    username: 'dana',
+    email: 'dana@example.com',
+    name: 'Dana Dimitrova',
+    password: PASSWORD,
+  },
 } as const;
 export type SeededUser = keyof typeof USERS;
 

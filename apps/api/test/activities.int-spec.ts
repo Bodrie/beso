@@ -44,7 +44,7 @@ describe('activities', () => {
     myAgent = await agentFor(t, me);
     friendAgent = await agentFor(t, friend);
     strangerAgent = await agentFor(t, stranger);
-    await myAgent.put(`/api/v1/users/${friend.id}/follow`).expect(204);
+    await myAgent.put(`/api/v1/users/${friend.id}/follow`).expect(200);
   });
 
   afterAll(async () => {
@@ -78,7 +78,7 @@ describe('activities', () => {
       ).body,
     );
     await friendAgent.put(`/api/v1/posts/${strangerPost.id}/like`).expect(204);
-    await friendAgent.put(`/api/v1/users/${stranger.id}/follow`).expect(204);
+    await friendAgent.put(`/api/v1/users/${stranger.id}/follow`).expect(200);
 
     const activities = await feed(myAgent);
     expect(activities.items.map((a) => a.type)).toEqual([
@@ -138,7 +138,7 @@ describe('activities', () => {
       })
       .expect(201);
     const newcomerId = newcomer.body.user.id as string;
-    await myAgent.put(`/api/v1/users/${newcomerId}/follow`).expect(204);
+    await myAgent.put(`/api/v1/users/${newcomerId}/follow`).expect(200);
 
     const types = (await feed(myAgent)).items
       .filter((a) => a.actor.id === newcomerId)
@@ -234,7 +234,7 @@ describe('activity pushes (C7)', () => {
     const stranger = await member();
     for (const follower of [alice, dave, erin, gina]) {
       // oxlint-disable-next-line no-await-in-loop -- a handful of setup calls
-      await follower.agent.put(`/api/v1/users/${bob.user.id}/follow`).expect(204);
+      await follower.agent.put(`/api/v1/users/${bob.user.id}/follow`).expect(200);
     }
     await dave.agent.put(`/api/v1/users/${bob.user.id}/mute`).expect(204);
     await erin.agent.put(`/api/v1/users/${carol.user.id}/block`).expect(204);

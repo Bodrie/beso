@@ -56,9 +56,9 @@ describe('reposts and quotes', () => {
     carolAgent = await agentFor(t, carol);
     daveAgent = await agentFor(t, dave);
     // carol follows bob only; dave follows alice and bob.
-    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(204);
-    await daveAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
-    await daveAgent.put(`/api/v1/users/${bob.id}/follow`).expect(204);
+    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(200);
+    await daveAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
+    await daveAgent.put(`/api/v1/users/${bob.id}/follow`).expect(200);
   });
 
   afterAll(async () => {

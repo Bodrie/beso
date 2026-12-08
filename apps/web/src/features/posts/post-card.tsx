@@ -1,6 +1,13 @@
 import { type CommentSort, POST_MAX_LENGTH, type Post } from '@beso/shared';
 import { cn } from 'cn';
-import { BookmarkIcon, HeartIcon, MessageCircleIcon, PinIcon, Repeat2Icon } from 'lucide-react';
+import {
+  BookmarkIcon,
+  HeartIcon,
+  LockIcon,
+  MessageCircleIcon,
+  PinIcon,
+  Repeat2Icon,
+} from 'lucide-react';
 import { type ReactNode, Suspense, lazy, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -121,6 +128,14 @@ export function PostCard({
               </time>
               <span className="sr-only">, {formatDateTime(post.createdAt)}, open post</span>
             </Link>
+            {post.followersOnly ? (
+              // A private account's post (ADR 0025): read by its followers, carried on by nobody.
+              <>
+                {' '}
+                <LockIcon className="inline size-3 align-[-1px]" aria-hidden="true" />
+                <span className="sr-only">Only followers can see this</span>
+              </>
+            ) : null}
             {post.editedAt ? (
               <>
                 {' · '}

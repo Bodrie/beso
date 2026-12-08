@@ -73,6 +73,22 @@ export class PostsService {
     if (count === 0) throw notFound('Post not found');
   }
 
+  /**
+   * 404 unless the viewer may open the post: it exists, no block or suspension keeps its author
+   * from them (ADR 0016), and a private author is someone they follow (ADR 0025). Everything
+   * that reads a post or what sits under it (comments, revisions, who liked it) asks here.
+   */
+  async assertReadable(viewerId: string, postId: string): Promise<{ authorId: string }> {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { authorId: true },
+    });
+    if (!post || !(await this.visibility.canRead(viewerId, post.authorId))) {
+      throw notFound('Post not found');
+    }
+    return post;
+  }
+
   async create(authorId: string, input: CreatePostData): Promise<Post> {
     // A tab opened before D2 sends its one picture as `imageKey`.
     const field = input.imageKeys ? 'imageKeys' : 'imageKey';
@@ -82,12 +98,20 @@ export class PostsService {
     // later it may go and leave the frame behind.
     let quoted: { id: string; authorId: string } | null = null;
     if (input.quotedPostId) {
-      quoted = await this.prisma.post.findUnique({
+      const original = await this.prisma.post.findUnique({
         where: { id: input.quotedPostId },
-        select: { id: true, authorId: true },
+        select: { id: true, authorId: true, author: { select: { isPrivate: true } } },
       });
-      if (!quoted) throw badRequest('Unknown post', { quotedPostId: 'Unknown post' });
-      await this.visibility.assertNotBlocked(authorId, quoted.authorId);
+      // A private account's post the author cannot read is no post to them (ADR 0025).
+      if (!original || (await this.visibility.isClosedTo(authorId, original.authorId))) {
+        throw badRequest('Unknown post', { quotedPostId: 'Unknown post' });
+      }
+      await this.visibility.assertNotBlocked(authorId, original.authorId);
+      // What a private account posts stays with its followers: nobody else carries it further.
+      if (original.author.isPrivate && original.authorId !== authorId) {
+        throw forbidden('Posts of a private account cannot be quoted');
+      }
+      quoted = { id: original.id, authorId: original.authorId };
     }
     // A shared badge must be the author's (ADR 0021, "Rewards"); hidden ones may be shown off too.
     if (input.achievementKey) {
@@ -161,15 +185,16 @@ export class PostsService {
     return toPost(row, this.assets.base, authorId);
   }
 
-  /** A post of someone on either side of a block with the viewer does not exist for them (ADR 0016). */
+  /**
+   * A post of someone on either side of a block with the viewer does not exist for them
+   * (ADR 0016), nor does one of a private account they do not follow (ADR 0025).
+   */
   async getById(viewerId: string, postId: string): Promise<Post> {
     const row = await this.prisma.post.findUnique({
       where: { id: postId },
       select: postSelect(viewerId),
     });
-    if (!row) throw notFound('Post not found');
-    const blocked = await this.visibility.blockedIds(viewerId);
-    if (row.author.id !== viewerId && blocked.includes(row.author.id)) {
+    if (!row || !(await this.visibility.canRead(viewerId, row.author.id))) {
       throw notFound('Post not found');
     }
     return toPost(row, this.assets.base, viewerId, { hidden: await this.hiddenFor(viewerId) });
@@ -237,8 +262,12 @@ export class PostsService {
   }
 
   /** Previous versions, most recently replaced first. Visible to anyone who can see the post. */
-  async revisions(postId: string, query: CursorQuery): Promise<Paginated<Revision>> {
-    await this.assertExists(postId);
+  async revisions(
+    viewerId: string,
+    postId: string,
+    query: CursorQuery,
+  ): Promise<Paginated<Revision>> {
+    await this.assertReadable(viewerId, postId);
     const rows = await this.prisma.postRevision.findMany({
       where: { postId, ...revisionsAfter(decodeCursor(query.cursor)) },
       orderBy: [{ editedAt: 'desc' }, { id: 'desc' }],
@@ -262,8 +291,9 @@ export class PostsService {
 
   /**
    * A member's posts, with their plain reposts in between (the profile) or alone. Across a
-   * block the list is empty; a muted member's own page still shows their posts (the viewer
-   * went there), only what they reposted of people the viewer blocked is left out.
+   * block the list is empty, as is a private account's to someone who does not follow it; a
+   * muted member's own page still shows their posts (the viewer went there), only what they
+   * reposted of people the viewer cannot read is left out.
    */
   async byAuthor(
     viewerId: string,
@@ -271,7 +301,7 @@ export class PostsService {
     query: UserPostsQuery,
   ): Promise<Paginated<Post>> {
     await this.users.assertExists(authorId);
-    const hidden = await this.visibility.blockedIds(viewerId);
+    const hidden = await this.visibility.unreadableAuthorIds(viewerId);
     if (authorId !== viewerId && hidden.includes(authorId)) return { items: [], nextCursor: null };
     if (query.include === 'own') return this.list(viewerId, query, { authorId }, hidden);
     return this.union(viewerId, Prisma.sql`SELECT ${authorId}::uuid AS id`, query, hidden);
@@ -484,11 +514,13 @@ export class PostsService {
   async repost(viewerId: string, postId: string): Promise<void> {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
-      select: { authorId: true },
+      select: { authorId: true, author: { select: { isPrivate: true } } },
     });
     if (!post) throw notFound('Post not found');
     if (post.authorId === viewerId) throw badRequest('You cannot repost your own post');
-    await this.visibility.assertNotBlocked(viewerId, post.authorId);
+    await this.visibility.assertMayReach(viewerId, post.authorId);
+    // What a private account posts stays with its followers (ADR 0025), a follower's repost too.
+    if (post.author.isPrivate) throw forbidden('Posts of a private account cannot be reposted');
     const created = await this.prisma.$transaction(async (tx) => {
       const result = await tx.repost.createMany({
         data: { userId: viewerId, postId },
@@ -531,7 +563,7 @@ export class PostsService {
       select: { authorId: true },
     });
     if (!post) throw notFound('Post not found');
-    await this.visibility.assertNotBlocked(viewerId, post.authorId);
+    await this.visibility.assertMayReach(viewerId, post.authorId);
     const result = await this.prisma.postLike.createMany({
       data: { userId: viewerId, postId },
       skipDuplicates: true,
@@ -599,7 +631,7 @@ export class PostsService {
       rows,
       query.limit,
       (row) => ({ createdAt: row.createdAt, id: row.userId }),
-      (row) => toUserPublic(row.user, this.assets.base),
+      (row) => toUserPublic(row.user, this.assets.base, viewerId),
     );
   }
 
@@ -626,7 +658,7 @@ export class PostsService {
       rows,
       query.limit,
       (row) => ({ createdAt: row.createdAt, id: row.userId }),
-      (row) => toUserPublic(row.user, this.assets.base),
+      (row) => toUserPublic(row.user, this.assets.base, viewerId),
     );
   }
 
@@ -642,25 +674,18 @@ export class PostsService {
   }
 
   /**
-   * 404 unless the viewer can open the post (it exists and its author is not across a block,
-   * as `getById` answers); gives the viewer's blocked set for the list that follows.
+   * 404 unless the viewer can open the post (as `getById` answers); gives the viewer's blocked
+   * set for the list of people that follows. Whoever liked or reposted a post did it where
+   * its readers see it, a private account as much as any other.
    */
   private async blockedForReaderOf(viewerId: string, postId: string): Promise<string[]> {
-    const post = await this.prisma.post.findUnique({
-      where: { id: postId },
-      select: { authorId: true },
-    });
-    if (!post) throw notFound('Post not found');
-    const blocked = await this.visibility.blockedIds(viewerId);
-    if (post.authorId !== viewerId && blocked.includes(post.authorId)) {
-      throw notFound('Post not found');
-    }
-    return blocked;
+    await this.assertReadable(viewerId, postId);
+    return this.visibility.blockedIds(viewerId);
   }
 
   /** A private save-for-later (C3a): idempotent, no count on the post, no event, nobody told. */
   async bookmark(viewerId: string, postId: string): Promise<void> {
-    await this.assertExists(postId);
+    await this.assertReadable(viewerId, postId);
     const { count } = await this.prisma.bookmark.createMany({
       data: { userId: viewerId, postId },
       skipDuplicates: true,

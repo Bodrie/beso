@@ -156,6 +156,7 @@ export class ActivitiesListener {
     const recipients = await this.visibility.viewersOf(
       follows.map((follow) => follow.followerId),
       subjects,
+      row.post?.authorId,
     );
     if (recipients.length === 0) return;
     await this.events.emitAsync(

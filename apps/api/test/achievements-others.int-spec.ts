@@ -77,7 +77,7 @@ describe('achievements that need other people', () => {
     await t.prisma.follow.createMany({
       data: others.map((user) => ({ followerId: user.id, followeeId: author.user.id })),
     });
-    await fan.agent.put(`/api/v1/users/${author.user.id}/follow`).expect(204);
+    await fan.agent.put(`/api/v1/users/${author.user.id}/follow`).expect(200);
 
     // The author's own comments do not make a conversation.
     await t.prisma.comment.createMany({
@@ -173,7 +173,7 @@ describe('achievements that need other people', () => {
       .post(`/api/v1/posts/${fresh.id}/comments`)
       .send({ content: 'Welcome!' })
       .expect(201);
-    await regular.agent.put(`/api/v1/users/${veteran.user.id}/follow`).expect(204);
+    await regular.agent.put(`/api/v1/users/${veteran.user.id}/follow`).expect(200);
     await regular.agent
       .post(`/api/v1/posts/${old.id}/comments`)
       .send({ content: 'First!' })
@@ -193,7 +193,7 @@ describe('achievements that need other people', () => {
       ]),
     });
     expect(await keysOf(regular.user.id)).not.toContain('mutual-follows-5');
-    await regular.agent.put(`/api/v1/users/${friends[4]?.id ?? ''}/follow`).expect(204);
+    await regular.agent.put(`/api/v1/users/${friends[4]?.id ?? ''}/follow`).expect(200);
     expect(await keysOf(regular.user.id)).toContain('mutual-follows-5');
   });
 

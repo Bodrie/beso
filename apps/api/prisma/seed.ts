@@ -33,6 +33,18 @@ const FIXED_USERS = [
   { email: 'carol@example.com', username: 'carol', name: 'Carol Clark', city: 'Varna' },
 ] as const;
 
+/**
+ * A private account (ADR 0025), for the demo and the end-to-end checks: bob follows her, two
+ * members wait for her answer, and alice has no tie to her and sees the header only.
+ */
+const PRIVATE_USER = {
+  email: 'dana@example.com',
+  username: 'dana',
+  name: 'Dana Dimitrova',
+  city: 'Burgas',
+  bio: 'Sea swims, slow mornings. Friends only.',
+};
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error('DATABASE_URL is not set');
@@ -178,7 +190,10 @@ async function seed(): Promise<void> {
   await truncateAll();
 
   // --- users -------------------------------------------------------------
-  const takenUsernames = new Set<string>(FIXED_USERS.map((u) => u.username));
+  const takenUsernames = new Set<string>([
+    ...FIXED_USERS.map((u) => u.username),
+    PRIVATE_USER.username,
+  ]);
   const fakeUsers = Array.from({ length: FAKE_USER_COUNT }, () => {
     const firstName = faker.person.firstName();
     const lastName = faker.person.lastName();
@@ -816,8 +831,69 @@ async function seed(): Promise<void> {
     });
   }
 
+  // --- a private account (ADR 0025). Made after everything above, so the random data keeps
+  // its shape, and dated before everyone else, so the lists of people (newest first) keep
+  // their order and their first pages.
+  const [, , , ...others] = users;
+  const dana = await prisma.user.create({
+    data: {
+      ...PRIVATE_USER,
+      website: null,
+      passwordHash,
+      emailVerifiedAt: new Date(),
+      achievementsCheckedAt: null,
+      isPrivate: true,
+      createdAt: new Date(Date.now() - 400 * 24 * 60 * 60_000),
+    },
+    select: { id: true, username: true },
+  });
+  await prisma.user.update({
+    where: { id: dana.id },
+    data: {
+      avatarKey: await seedFile('avatar', dana.id, await placeholderAvatar(dana.username, dana.id)),
+    },
+  });
+  await prisma.post.createMany({
+    data: [
+      {
+        authorId: dana.id,
+        content: 'First swim of the season. The water has not heard that it is spring.',
+        createdAt: new Date(Date.now() - 6 * 24 * 60 * 60_000),
+      },
+      {
+        authorId: dana.id,
+        content: 'Only the people I let in read this, which makes it easier to write.',
+        createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000),
+      },
+    ],
+  });
+  const asking = others.slice(4, 6);
+  if (seedBob) {
+    await prisma.follow.createMany({
+      data: [
+        { followerId: seedBob.id, followeeId: dana.id },
+        { followerId: dana.id, followeeId: seedBob.id },
+      ],
+    });
+  }
+  await prisma.followRequest.createMany({
+    data: asking.map((user, index) => ({
+      requesterId: user.id,
+      targetId: dana.id,
+      createdAt: new Date(Date.now() - (index + 1) * 60 * 60_000),
+    })),
+  });
+  await prisma.notification.createMany({
+    data: asking.map((user, index) => ({
+      userId: dana.id,
+      type: NotificationType.FOLLOW_REQUESTED,
+      actorId: user.id,
+      createdAt: new Date(Date.now() - (index + 1) * 60 * 60_000),
+    })),
+  });
+
   console.log(
-    `Seeded ${users.length} users (avatars in ${uploadsDir}), ${follows.length} follows, ${posts.length} posts, ${likes.length} likes, ${comments.length} comments, ${reactions.length} reactions.`,
+    `Seeded ${users.length + 1} users (avatars in ${uploadsDir}), ${follows.length} follows, ${posts.length} posts, ${likes.length} likes, ${comments.length} comments, ${reactions.length} reactions.`,
   );
 }
 

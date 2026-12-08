@@ -90,7 +90,7 @@ describe('notifications', () => {
     await bobAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
     const bobsComment = await comment(bobAgent, post.id, 'Bob comments');
     await aliceAgent.put(`/api/v1/comments/${bobsComment.id}/reaction`).send({ type: 'LOVE' });
-    await bobAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await bobAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
     await createPost(bobAgent, 'Hey @alice look');
     await comment(aliceAgent, post.id, 'Thanks @bob');
 
@@ -138,7 +138,7 @@ describe('notifications', () => {
     expect(reacted[0]?.readAt).toBeNull();
 
     await carolAgent.put(`/api/v1/posts/${post.id}/like`).expect(204);
-    await carolAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await carolAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
     const before = await list(aliceAgent);
     expect(before.filter((n) => n.actor?.username === 'carol').map((n) => n.type)).toEqual([
       'USER_FOLLOWED',
@@ -280,9 +280,9 @@ describe('notifications', () => {
     expect(fresh[0]?.comment?.id).toBe(newest.id);
 
     // New followers fold by the day; a mention is always its own item.
-    await one.put(`/api/v1/users/${owner.id}/follow`).expect(204);
-    await two.put(`/api/v1/users/${owner.id}/follow`).expect(204);
-    await three.put(`/api/v1/users/${owner.id}/follow`).expect(204);
+    await one.put(`/api/v1/users/${owner.id}/follow`).expect(200);
+    await two.put(`/api/v1/users/${owner.id}/follow`).expect(200);
+    await three.put(`/api/v1/users/${owner.id}/follow`).expect(200);
     await dated('USER_FOLLOWED', 1, 40);
     await dated('USER_FOLLOWED', 2, 41);
     await t.prisma.notification.updateMany({

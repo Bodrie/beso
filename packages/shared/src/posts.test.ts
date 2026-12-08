@@ -100,6 +100,7 @@ describe('postSchema', () => {
       poll: null,
       achievement: null,
       link: null,
+      followersOnly: false,
       repost: null,
       editedAt: null,
       mentions: [],
@@ -123,5 +124,9 @@ describe('postSchema', () => {
     // An API from before the cards says nothing about them: no card, not a broken feed.
     const { link: _, ...older } = post;
     expect(postSchema.parse(older).link).toBeNull();
+    // Nor about private accounts (ADR 0025): a post without the mark is for everyone.
+    const { followersOnly: __, ...open } = post;
+    expect(postSchema.parse(open).followersOnly).toBe(false);
+    expect(postSchema.parse({ ...post, followersOnly: true }).followersOnly).toBe(true);
   });
 });

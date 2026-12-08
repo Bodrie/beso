@@ -440,14 +440,18 @@ export class ConversationsService {
   /**
    * A post goes to a chat on the rules of a quote (ADR 0017): it must exist, and nobody sends
    * what a block between them and its author keeps from them. The members each load it through
-   * `GET /posts/:id`, so their own blocks apply when they look (ADR 0009 amendment 4).
+   * `GET /posts/:id`, so their own blocks apply when they look (ADR 0009 amendment 4), and a
+   * private account's post is the empty frame to whoever does not follow it (ADR 0025).
    */
   private async assertShareable(meId: string, postId: string): Promise<void> {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
       select: { authorId: true },
     });
-    if (!post) throw badRequest('Unknown post', { postId: 'Unknown post' });
+    // A private account's post the sender cannot read is no post to them (ADR 0025).
+    if (!post || (await this.visibility.isClosedTo(meId, post.authorId))) {
+      throw badRequest('Unknown post', { postId: 'Unknown post' });
+    }
     await this.visibility.assertNotBlocked(meId, post.authorId);
   }
 

@@ -53,8 +53,8 @@ describe('who liked, reposted and quoted a post', () => {
     carolAgent = await agentFor(t, carol);
     daveAgent = await agentFor(t, dave);
     // carol follows bob; dave follows alice.
-    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(204);
-    await daveAgent.put(`/api/v1/users/${alice.id}/follow`).expect(204);
+    await carolAgent.put(`/api/v1/users/${bob.id}/follow`).expect(200);
+    await daveAgent.put(`/api/v1/users/${alice.id}/follow`).expect(200);
   });
 
   afterAll(async () => {

@@ -26,6 +26,13 @@ export const NOTIFICATION_TYPES = [
    * without one (nobody is told about their own doing). `post` is the poll.
    */
   'POLL_ENDED',
+  /**
+   * The actor asked to follow the member's private account (ADR 0025). The row is there while
+   * the request waits: accepted, it reads on as `USER_FOLLOWED`; declined or taken back, it goes.
+   */
+  'FOLLOW_REQUESTED',
+  /** The actor let the member follow their private account. */
+  'FOLLOW_ACCEPTED',
 ] as const;
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
@@ -106,14 +113,21 @@ export const NOTIFICATION_PHRASES: Record<
     kind: 'polls',
     own: 'The results of your poll are in',
   },
+  FOLLOW_REQUESTED: { phrase: 'asked to follow you', quotes: null, kind: 'follows' },
+  FOLLOW_ACCEPTED: { phrase: 'accepted your follow request', quotes: null, kind: 'follows' },
 };
+
+/** Where the member answers the people who asked to follow them (ADR 0025). */
+export const FOLLOW_REQUESTS_PATH = '/follow-requests';
 
 /**
  * Where a notification leads: the post (at the comment, for comment types), the actor, or the
- * member's own badges (`/badges` redirects to the profile tab).
+ * member's own badges (`/badges` redirects to the profile tab). A request to follow leads to
+ * where it is answered.
  */
 export function notificationLink(notification: Notification): string {
   const { post, comment, actor } = notification;
+  if (notification.type === 'FOLLOW_REQUESTED') return FOLLOW_REQUESTS_PATH;
   if (post && comment) return `/p/${post.id}?comment=${comment.id}`;
   if (post) return `/p/${post.id}`;
   if (actor) return `/u/${actor.username}`;

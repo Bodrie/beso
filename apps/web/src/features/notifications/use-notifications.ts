@@ -57,6 +57,14 @@ export function receiveNotification(queryClient: QueryClient, notification: Noti
   if (notification.type === 'ACHIEVEMENT_EARNED') {
     void queryClient.invalidateQueries({ queryKey: queryKeys.achievements.all });
   }
+  // A private account asked, or answered (ADR 0025): who waits, who follows whom, and, once
+  // the viewer was let in, the posts that opened to them.
+  if (notification.type === 'FOLLOW_REQUESTED' || notification.type === 'FOLLOW_ACCEPTED') {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
+    if (notification.type === 'FOLLOW_ACCEPTED') {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.posts.lists });
+    }
+  }
   const pages = queryClient.getQueryData<Pages<Notification>>(queryKeys.notifications.list);
   const key = notificationGroupKey(notification);
   const previous =

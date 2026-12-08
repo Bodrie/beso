@@ -75,6 +75,14 @@ export const userPublicSchema = userSummarySchema.extend({
   /** This user follows the requesting user. */
   followsMe: z.boolean(),
   /**
+   * A private account (ADR 0025): only the member and the followers they accepted read their
+   * posts, their badges and their lists of followers and followed. Everyone else gets the
+   * header (name, pictures, bio, counts) and may ask to follow.
+   */
+  isPrivate: z.boolean().default(false),
+  /** The viewer asked to follow this private account and the member has not answered yet. */
+  requestedByMe: z.boolean().default(false),
+  /**
    * The viewer blocked this user / this user blocked the viewer (ADR 0016). Either way the
    * profile comes reduced: no bio, picture, counts or follow flags, just who it is.
    */
@@ -208,6 +216,13 @@ export const knownFollowersSchema = z.object({
   total: z.number().int().nonnegative(),
 });
 export type KnownFollowers = z.infer<typeof knownFollowersSchema>;
+
+/**
+ * What `PUT /users/:userId/follow` did (ADR 0025): a follow at once, or, of a private account,
+ * a request that waits for its owner. Never both.
+ */
+export const followStateSchema = z.object({ following: z.boolean(), requested: z.boolean() });
+export type FollowState = z.infer<typeof followStateSchema>;
 
 // --- inputs -------------------------------------------------------------
 /**

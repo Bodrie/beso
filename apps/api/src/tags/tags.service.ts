@@ -7,6 +7,11 @@ export const TRENDING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** `#` autocomplete looks further back: a tag used this season is worth offering. */
 export const SUGGEST_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 export const SUGGEST_LIMIT = 8;
+/**
+ * Both lists count what everyone can read: a tag used only on the posts of private accounts
+ * (ADR 0025) is nobody's trend, and the page behind it would be empty for most.
+ */
+const OPEN = { author: { isPrivate: false } } as const;
 
 @Injectable()
 export class TagsService {
@@ -21,7 +26,7 @@ export class TagsService {
     const since = new Date(Date.now() - SUGGEST_WINDOW_MS);
     const groups = await this.prisma.postHashtag.groupBy({
       by: ['tag'],
-      where: { tag: { startsWith: prefix }, createdAt: { gte: since } },
+      where: { tag: { startsWith: prefix }, createdAt: { gte: since }, post: OPEN },
       _count: { postId: true },
       orderBy: [{ _count: { postId: 'desc' } }, { tag: 'asc' }],
       take: SUGGEST_LIMIT,
@@ -37,7 +42,7 @@ export class TagsService {
     const since = new Date(Date.now() - TRENDING_WINDOW_MS);
     const groups = await this.prisma.postHashtag.groupBy({
       by: ['tag'],
-      where: { createdAt: { gte: since } },
+      where: { createdAt: { gte: since }, post: OPEN },
       _count: { postId: true },
       orderBy: [{ _count: { postId: 'desc' } }, { tag: 'asc' }],
       take: limit,

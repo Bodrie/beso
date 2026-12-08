@@ -77,7 +77,11 @@ export function PrivacyPage() {
             <strong>Other members</strong> see your public profile, your posts and comments, your
             reactions and follows, your badges (unless you hide them in Settings) and whether you
             are online. Messages are visible only to the members of that conversation. A vote in a
-            poll only adds to its totals: nobody, the poll's author included, sees how you voted.
+            poll only adds to its totals: nobody, the poll's author included, sees how you voted. If
+            you make your account private in Settings, only the followers you accept see your posts,
+            your badges and who follows you; your name, pictures, bio and the numbers on your
+            profile stay visible to every member, and so does what you write under other people's
+            posts.
           </li>
           <li>
             <strong>Cloudflare</strong> sits in front of the server: it terminates the encrypted

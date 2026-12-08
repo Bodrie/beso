@@ -57,6 +57,7 @@ export function userPublicSelect(viewerId: string) {
     suspendedAt: true,
     pinnedPostId: true,
     featuredBadges: true,
+    isPrivate: true,
     // For `showAchievements`, which hides the featured badges too.
     settings: true,
     _count: { select: { posts: true, followers: true, following: true } },
@@ -64,6 +65,8 @@ export function userPublicSelect(viewerId: string) {
     followers: { where: { followerId: viewerId }, select: { followerId: true } },
     // this user → viewer
     following: { where: { followeeId: viewerId }, select: { followeeId: true } },
+    // the viewer's request to follow this user, while it waits (ADR 0025)
+    followRequestedBy: { where: { requesterId: viewerId }, select: { requesterId: true } },
   } satisfies Prisma.UserSelect;
 }
 
@@ -88,12 +91,19 @@ export type UserPrivateRow = Prisma.UserGetPayload<{
 export type Relationship = { blocked: boolean; blockedMe: boolean; muted: boolean };
 const NO_RELATIONSHIP: Relationship = { blocked: false, blockedMe: false, muted: false };
 
+/**
+ * `viewerId` is whom the row was selected for (`userPublicSelect`). A private account the viewer
+ * does not follow keeps its header (ADR 0025); what leads under it (the pinned post, the badges
+ * shown by the name) is left out.
+ */
 export function toUserPublic(
   row: UserPublicRow,
   assetsBase: string,
+  viewerId: string,
   relationship: Relationship = NO_RELATIONSHIP,
 ): UserPublic {
   const settings = toUserSettings(row.settings);
+  const closed = row.isPrivate && row.id !== viewerId && row.followers.length === 0;
   return {
     ...toUserSummary(row, assetsBase),
     bio: row.bio,
@@ -108,9 +118,11 @@ export function toUserPublic(
     },
     followedByMe: row.followers.length > 0,
     followsMe: row.following.length > 0,
+    isPrivate: row.isPrivate,
+    requestedByMe: row.followRequestedBy.length > 0,
     ...relationship,
-    pinnedPostId: row.pinnedPostId,
-    featuredBadges: settings.showAchievements ? row.featuredBadges : [],
+    pinnedPostId: closed ? null : row.pinnedPostId,
+    featuredBadges: settings.showAchievements && !closed ? row.featuredBadges : [],
     // Their rule, read for this viewer (R23): `following` is "this user follows the viewer".
     canMessage:
       !relationship.blocked &&
@@ -136,6 +148,8 @@ export function toBlockedUserPublic(
     counts: { posts: 0, followers: 0, following: 0 },
     followedByMe: false,
     followsMe: false,
+    isPrivate: row.isPrivate,
+    requestedByMe: false,
     ...relationship,
     pinnedPostId: null,
     featuredBadges: [],
@@ -162,7 +176,7 @@ export function toUserSettings(stored: unknown): UserSettings {
 
 export function toUserPrivate(row: UserPrivateRow, assetsBase: string): UserPrivate {
   return {
-    ...toUserPublic(row, assetsBase),
+    ...toUserPublic(row, assetsBase, row.id),
     email: row.email,
     pendingEmail: row.pendingEmail,
     emailVerifiedAt: row.emailVerifiedAt ? row.emailVerifiedAt.toISOString() : null,

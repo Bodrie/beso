@@ -70,6 +70,14 @@ export const accountExportSchema = z.object({
   ),
   following: z.array(followEntrySchema),
   followers: z.array(followEntrySchema),
+  /**
+   * Requests to follow a private account that still wait (ADR 0025): the ones the member sent,
+   * and the ones they have not answered. `since` is when the request was made.
+   */
+  followRequests: z.object({
+    sent: z.array(followEntrySchema),
+    received: z.array(followEntrySchema),
+  }),
   /** The member's invite link code (if one was ever made) and whose invite they joined with. */
   invite: z.object({
     code: z.string().nullable(),

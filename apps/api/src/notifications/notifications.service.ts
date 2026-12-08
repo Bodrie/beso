@@ -76,7 +76,7 @@ export class NotificationsService {
    * actor-less rows (badges) always pass.
    */
   private async grouped(userId: string): Promise<Prisma.Sql> {
-    const hidden = await this.visibility.hiddenAuthorIds(userId);
+    const hidden = await this.visibility.silencedIds(userId);
     return Prisma.sql`
       SELECT n.id, n.created_at, n.read_at, n.actor_id, ${GROUP_KEY} AS group_key
       FROM notifications n
@@ -208,13 +208,22 @@ export class NotificationsService {
    * the same event (a reaction removed and put back, a mention edited out and in) refreshes
    * the one row, new and unread again, rather than adding another; the unique key covers the
    * types whose subjects are all set, this lookup the ones with a null subject. A badge and the
-   * end of one's own poll have no actor, so those two rules do not apply to them.
+   * end of one's own poll have no actor, so those two rules do not apply to them. Nobody is told
+   * about a post they cannot open either (ADR 0025): a mention in a private account's post, or a
+   * quote by one, would lead to a page that is not there.
    */
   async notify(input: NotificationInput): Promise<Notification | null> {
     if (input.actorId !== null) {
       if (input.userId === input.actorId) return null;
       // Nothing from someone the recipient blocked, who blocked them, or whom they muted (ADR 0016).
       if (await this.visibility.isSilencedFor(input.userId, input.actorId)) return null;
+    }
+    if (input.postId) {
+      const post = await this.prisma.post.findUnique({
+        where: { id: input.postId },
+        select: { authorId: true },
+      });
+      if (post && (await this.visibility.isClosedTo(input.userId, post.authorId))) return null;
     }
     // A kind the member switched off in Settings (R25) is not written, and so not pushed.
     const recipient = await this.prisma.user.findUnique({
@@ -256,6 +265,26 @@ export class NotificationsService {
     postId?: string;
   }): Promise<void> {
     await this.prisma.notification.deleteMany({ where });
+  }
+
+  /**
+   * A request to follow that the member let through reads on as the follow it became
+   * (ADR 0025): the same row where it stood, read, since it was the member's own doing. Without
+   * a row (the kind is switched off, the requester muted, the row aged out) nothing is written.
+   */
+  async requestAccepted(userId: string, actorId: string, now = new Date()): Promise<void> {
+    const request = await this.prisma.notification.findFirst({
+      where: { userId, actorId, type: 'FOLLOW_REQUESTED' },
+      select: { id: true, readAt: true },
+    });
+    if (!request) return;
+    await this.prisma.$transaction([
+      this.prisma.notification.deleteMany({ where: { userId, actorId, type: 'USER_FOLLOWED' } }),
+      this.prisma.notification.update({
+        where: { id: request.id },
+        data: { type: 'USER_FOLLOWED', readAt: request.readAt ?? now },
+      }),
+    ]);
   }
 
   /** Housekeeping (JobsService). Returns the count. */

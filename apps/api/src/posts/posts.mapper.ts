@@ -43,7 +43,8 @@ export function postSelect(viewerId: string) {
     editedAt: true,
     createdAt: true,
     updatedAt: true,
-    author: { select: userSummarySelect },
+    // `isPrivate`: the post is for the author's followers only (ADR 0025).
+    author: { select: { ...userSummarySelect, isPrivate: true } },
     _count: { select: { likes: true, comments: true } },
     likes: { where: { userId: viewerId }, select: { userId: true } },
     bookmarks: { where: { userId: viewerId }, select: { userId: true } },
@@ -77,7 +78,10 @@ function toImages(rows: { upload: StoredImageRow }[], assetsBase: string) {
   return { images, imageUrl: images[0]?.url ?? null };
 }
 
-/** `hidden` are authors the viewer must not see (ADR 0016): their original shows the frame instead. */
+/**
+ * `hidden` are authors the viewer must not see (ADR 0016) or whose private account they do not
+ * follow (ADR 0025): their original shows the frame instead.
+ */
 function toEmbed(row: PostRow, assetsBase: string, hidden?: ReadonlySet<string>): PostEmbed | null {
   if (row.quotedPost && !hidden?.has(row.quotedPost.author.id)) {
     return {
@@ -145,6 +149,7 @@ export function toPost(
     poll: toPoll(row, viewerId, now),
     achievement: row.achievementKey,
     link: toLinkCard(row.linkPreview, assetsBase),
+    followersOnly: row.author.isPrivate,
     repost,
     editedAt: row.editedAt === null ? null : row.editedAt.toISOString(),
     mentions: row.mentions.map((mention) => toUserSummary(mention.user, assetsBase)),

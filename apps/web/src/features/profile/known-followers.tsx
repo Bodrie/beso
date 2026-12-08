@@ -20,9 +20,10 @@ function names(users: UserSummary[], more: boolean) {
 /**
  * "Followed by Bob Brown, Carol Clark and 3 others you follow" on someone's profile (R20): the
  * people the viewer follows among that member's followers. Up to three are named; past that two,
- * and the rest is a number leading to the followers. Nothing when there is nobody.
+ * and the rest is a number leading to the followers (plain where the list is closed to the
+ * viewer, a private account they do not follow). Nothing when there is nobody.
  */
-export function KnownFollowers({ userId }: { userId: string }) {
+export function KnownFollowers({ userId, closed = false }: { userId: string; closed?: boolean }) {
   const { data } = useQuery({
     queryKey: queryKeys.users.knownFollowers(userId),
     queryFn: ({ signal }) => fetchKnownFollowers(userId, signal),
@@ -43,9 +44,13 @@ export function KnownFollowers({ userId }: { userId: string }) {
         {others > 0 ? (
           <>
             {' and '}
-            <Link to="followers" className="text-foreground font-semibold hover:underline">
-              {others} {others === 1 ? 'other' : 'others'}
-            </Link>{' '}
+            {closed ? (
+              `${others} ${others === 1 ? 'other' : 'others'}`
+            ) : (
+              <Link to="followers" className="text-foreground font-semibold hover:underline">
+                {others} {others === 1 ? 'other' : 'others'}
+              </Link>
+            )}{' '}
             you follow
           </>
         ) : (

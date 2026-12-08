@@ -10,6 +10,8 @@ import {
   messageSchema,
   type Notification,
   notificationSchema,
+  type PostLinkPayload,
+  postLinkPayloadSchema,
   type PresenceUpdate,
   presenceUpdateSchema,
   type SendMessageInput,
@@ -26,6 +28,7 @@ import { toast } from 'sonner';
 import { receiveActivity } from '@/features/activities/use-activities';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { receiveNotification } from '@/features/notifications/use-notifications';
+import { updatePostEverywhere } from '@/features/posts/post-cache';
 import { ApiClientError, notifySessionLost, refreshSession } from '@/lib/api/client';
 import { markReadHttp, sendMessageHttp } from '@/lib/api/conversations';
 import { queryKeys } from '@/lib/query-keys';
@@ -187,6 +190,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const onActivity = guarded(activitySchema, (activity: Activity) =>
       receiveActivity(queryClient, activity),
     );
+    // The card of a link the member just posted, read by the API after the save (ADR 0024).
+    const onPostLink = guarded(postLinkPayloadSchema, ({ postId, link }: PostLinkPayload) =>
+      updatePostEverywhere(queryClient, postId, (post) => ({ ...post, link })),
+    );
     const onMessage = guarded(messageSchema, (message: Message) => {
       // A system line (the server about a membership change or rename) is shown but is nobody's
       // unread and reads nothing.
@@ -287,6 +294,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       socket.on(SOCKET_EVENTS.typingUpdate, onTyping);
       socket.on(SOCKET_EVENTS.notificationNew, onNotification);
       socket.on(SOCKET_EVENTS.activityNew, onActivity);
+      socket.on(SOCKET_EVENTS.postLink, onPostLink);
       socket.on(SOCKET_EVENTS.exception, onException);
       socket.connect();
 
@@ -305,6 +313,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         socket.off(SOCKET_EVENTS.typingUpdate, onTyping);
         socket.off(SOCKET_EVENTS.notificationNew, onNotification);
         socket.off(SOCKET_EVENTS.activityNew, onActivity);
+        socket.off(SOCKET_EVENTS.postLink, onPostLink);
         socket.off(SOCKET_EVENTS.exception, onException);
         socket.disconnect();
         socketRef.current = null;

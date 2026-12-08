@@ -109,6 +109,11 @@ export function extractEntities(text: string): TextEntities {
   return { mentions: [...mentions], hashtags: [...hashtags] };
 }
 
+/** The first link of a text as written, or null: the one a post's card is drawn for (ADR 0024). */
+export function firstLink(text: string): string | null {
+  return tokenize(text).find((token) => token.type === 'url')?.value ?? null;
+}
+
 // --- hashtag pages -------------------------------------------------------------
 const HASHTAG_PATTERN = /^[\p{L}\p{N}_]+$/u;
 const TAG_CHARACTERS = 'A tag can only have letters, digits and underscores';

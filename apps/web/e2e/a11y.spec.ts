@@ -233,7 +233,14 @@ test.describe('accessibility (signed in)', () => {
     await expect(
       page.getByRole('feed', { name: 'Posts tagged #weekend' }).getByRole('article').first(),
     ).toBeVisible();
-    await audit(page, '/tags/weekend');
+    // A post here carries a link card (ADR 0024): it is audited with the page.
+    await expect(page.getByRole('link', { name: /Twelve long reads/ })).toBeVisible();
+    await audit(page, '/tags/weekend (light)');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audit(page, '/tags/weekend (dark)');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
     await page.goto('/search?q=weekend');
     await expect(
       page

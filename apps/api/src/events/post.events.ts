@@ -1,3 +1,5 @@
+import type { LinkCard } from '@beso/shared';
+
 export class PostCreatedEvent {
   static readonly EVENT = 'post.created';
   constructor(
@@ -67,6 +69,19 @@ export class PostEditedEvent {
   constructor(
     readonly postId: string,
     readonly authorId: string,
+  ) {}
+}
+
+/**
+ * The card of a post's first link was read after the post was saved (ADR 0024); the author's
+ * open tabs get it, everyone else at their next read.
+ */
+export class PostLinkResolvedEvent {
+  static readonly EVENT = 'post.link_resolved';
+  constructor(
+    readonly postId: string,
+    readonly authorId: string,
+    readonly link: LinkCard,
   ) {}
 }
 

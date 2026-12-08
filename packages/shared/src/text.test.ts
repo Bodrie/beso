@@ -1,4 +1,11 @@
-import { emojiCount, extractEntities, hashtagSchema, isEmojiOnly, tokenize } from './text.js';
+import {
+  firstLink,
+  emojiCount,
+  extractEntities,
+  hashtagSchema,
+  isEmojiOnly,
+  tokenize,
+} from './text.js';
 
 const types = (text: string) => tokenize(text).map((token) => `${token.type}:${token.raw}`);
 
@@ -113,6 +120,21 @@ describe('extractEntities', () => {
 
   it('is empty for plain text', () => {
     expect(extractEntities('nothing to see')).toEqual({ mentions: [], hashtags: [] });
+  });
+});
+
+describe('firstLink', () => {
+  it('is the first address of the text, without the punctuation around it', () => {
+    expect(firstLink('Read https://example.com/a, then https://example.org/b.')).toBe(
+      'https://example.com/a',
+    );
+    expect(firstLink('(see http://example.com/wiki/Thing_(disambiguation))')).toBe(
+      'http://example.com/wiki/Thing_(disambiguation)',
+    );
+  });
+
+  it('is null for a text without one', () => {
+    expect(firstLink('Hello @alice #weekend, mail me at a@example.com')).toBeNull();
   });
 });
 

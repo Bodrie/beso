@@ -5,6 +5,7 @@ import {
   storedImageSelect,
   toStoredImage,
 } from '../uploads/uploads.mapper.js';
+import { linkCardSelect, toLinkCard } from '../links/links.mapper.js';
 import { toUserSummary, userSummarySelect } from '../users/users.mapper.js';
 
 /** Mentioned members, resolved at read time so a renamed member still links to the right profile. */
@@ -62,6 +63,7 @@ export function postSelect(viewerId: string) {
     },
     poll: pollSelect(viewerId),
     achievementKey: true,
+    linkPreview: { select: linkCardSelect },
     mentions: mentionsSelect,
     hashtags: { select: { tag: true }, orderBy: { tag: 'asc' } },
   } satisfies Prisma.PostSelect;
@@ -142,6 +144,7 @@ export function toPost(
     quotedPost: toEmbed(row, assetsBase, hidden),
     poll: toPoll(row, viewerId, now),
     achievement: row.achievementKey,
+    link: toLinkCard(row.linkPreview, assetsBase),
     repost,
     editedAt: row.editedAt === null ? null : row.editedAt.toISOString(),
     mentions: row.mentions.map((mention) => toUserSummary(mention.user, assetsBase)),

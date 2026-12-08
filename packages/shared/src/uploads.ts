@@ -11,9 +11,15 @@ export type UploadKind = z.infer<typeof uploadKindSchema>;
 export const IMAGE_UPLOAD_KINDS = ['avatar', 'cover', 'post', 'message', 'group'] as const;
 export type ImageUploadKind = (typeof IMAGE_UPLOAD_KINDS)[number];
 
+/**
+ * The picture of a link card (ADR 0024): stored and served beside the uploads, but fetched by
+ * the API itself, so it is no kind a member can upload or attach and it has no `uploads` row.
+ */
+export const LINK_PICTURE_KIND = 'link';
+
 /** Storage keys are `<kind>/<uuid>.webp` (every picture is re-encoded to WebP) or `voice/<uuid>.ogg`. */
 export const UPLOAD_KEY_PATTERN =
-  /^(?:(?:avatar|cover|post|message|group)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp|voice\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ogg)$/;
+  /^(?:(?:avatar|cover|post|message|group|link)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp|voice\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ogg)$/;
 export const uploadKeySchema = z.string().regex(UPLOAD_KEY_PATTERN, 'Invalid upload key');
 
 const keyOfKind = (kind: UploadKind) =>

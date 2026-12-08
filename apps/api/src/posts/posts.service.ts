@@ -39,6 +39,7 @@ import {
   PostUnrepostedEvent,
 } from '../events/post.events.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { LinkPreviewsService } from '../links/link-previews.service.js';
 import { VisibilityService } from '../moderation/visibility.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -64,6 +65,7 @@ export class PostsService {
     private readonly events: EventEmitter2,
     private readonly assets: AssetsService,
     private readonly visibility: VisibilityService,
+    private readonly links: LinkPreviewsService,
   ) {}
 
   async assertExists(postId: string): Promise<void> {
@@ -98,6 +100,10 @@ export class PostsService {
     const createdAt = new Date();
     const entities = extractEntities(input.content);
     const mentioned = await this.users.findByUsernames(entities.mentions);
+    // The first link gets a card (ADR 0024), unless the post already shows something under its
+    // text. Only the row is named here; the page is read once the post is saved.
+    const plain = imageKeys.length === 0 && !quoted && !input.poll && !input.achievementKey;
+    const linkPreviewId = plain ? await this.links.idFor(input.content) : null;
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.post.create({
         data: {
@@ -107,6 +113,7 @@ export class PostsService {
           quotedPostId: quoted?.id ?? null,
           wasQuote: quoted !== null,
           achievementKey: input.achievementKey ?? null,
+          linkPreviewId,
           createdAt,
           mentions: { create: mentioned.map((user) => ({ userId: user.id })) },
           // The tag rows copy the post's timestamp so a tag page pages without a join.
@@ -150,6 +157,7 @@ export class PostsService {
       mentioned.map((user) => user.id),
       { postId: row.id, commentId: null },
     );
+    this.links.settle(linkPreviewId);
     return toPost(row, this.assets.base, authorId);
   }
 
@@ -185,6 +193,10 @@ export class PostsService {
         content: true,
         createdAt: true,
         mentions: { select: { userId: true } },
+        wasQuote: true,
+        achievementKey: true,
+        poll: { select: { postId: true } },
+        _count: { select: { images: true } },
       },
     });
     if (!post) throw notFound('Post not found');
@@ -192,11 +204,15 @@ export class PostsService {
     if (post.content !== input.content) {
       const entities = extractEntities(input.content);
       const mentioned = await this.users.findByUsernames(entities.mentions);
+      // The card follows the text: its first link may be another one now, or gone (ADR 0024).
+      const plain =
+        post._count.images === 0 && !post.wasQuote && !post.poll && !post.achievementKey;
+      const linkPreviewId = plain ? await this.links.idFor(input.content) : null;
       await this.prisma.$transaction([
         this.prisma.postRevision.create({ data: { postId, content: post.content } }),
         this.prisma.post.update({
           where: { id: postId },
-          data: { content: input.content, editedAt: new Date() },
+          data: { content: input.content, editedAt: new Date(), linkPreviewId },
         }),
         this.prisma.postMention.deleteMany({ where: { postId } }),
         this.prisma.postMention.createMany({
@@ -215,6 +231,7 @@ export class PostsService {
         mentioned.filter((user) => !before.has(user.id)).map((user) => user.id),
         { postId, commentId: null },
       );
+      this.links.settle(linkPreviewId);
     }
     return this.getById(viewerId, postId);
   }

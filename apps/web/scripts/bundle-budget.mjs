@@ -60,6 +60,9 @@ import path from 'node:path';
 // R25 (grouped notifications, a switch per kind): the kind of every notification type, the
 // group key and the folding of a pushed notification into its item are on the first paint
 // with the bell, about 0.33 kB; the sentence and the switches are lazy; measured 261.46 kB.
+// R26 (link cards): the card's shape in the post schema, the push that brings it to the author
+// and its frame on the post while the chunk loads are on the first paint, about 0.21 kB; the
+// card itself is a lazy chunk; measured 261.67 kB, 0.33 under.
 const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');

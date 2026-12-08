@@ -1,6 +1,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { type DeepMockProxy, mockDeep } from 'vitest-mock-extended';
+import type { LinkPreviewsService } from '../links/link-previews.service.js';
 import type { VisibilityService } from '../moderation/visibility.service.js';
 import type { AssetsService } from '../assets/assets.service.js';
 import { PostLikedEvent } from '../events/post.events.js';
@@ -28,6 +29,7 @@ describe('PostsService', () => {
       events,
       assets,
       mockDeep<VisibilityService>(),
+      mockDeep<LinkPreviewsService>(),
     );
   });
 

@@ -76,6 +76,8 @@ export default defineConfig({
         // from the preview proxy's address: a full run asks GET /auth/me ~100 times a minute,
         // and the 429s that follow leave every later page without a session.
         THROTTLE_LIMIT: '10000',
+        // No spec may send the API out on the web: the seeded card is all the suite shows.
+        LINK_PREVIEWS: 'off',
         ...VAPID_ENV,
       },
     },

@@ -41,6 +41,7 @@
     "cookie-parser": "catalog:",
     "cron": "catalog:",
     "helmet": "catalog:",
+    "htmlparser2": "catalog:",
     "multer": "catalog:",
     "nestjs-pino": "catalog:",
     "nestjs-zod": "catalog:",

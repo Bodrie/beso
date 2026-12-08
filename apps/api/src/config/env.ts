@@ -117,6 +117,12 @@ export const envSchema = z
     VAPID_SUBJECT: unsetWhenEmpty(
       z.string().regex(/^(mailto:|https:\/\/)\S+$/, 'a mailto: or https: URL'),
     ),
+    /**
+     * Link cards (ADR 0024): whether the API reads the pages members link to. Every such read
+     * shows this server's own address to a site a member chose, so it is on by default in
+     * development only; `on` is the deliberate choice everywhere else.
+     */
+    LINK_PREVIEWS: unsetWhenEmpty(z.enum(['on', 'off'])),
   })
   .superRefine((env, context) => {
     const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT];

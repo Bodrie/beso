@@ -8,7 +8,7 @@ import type { Env } from '../config/env.js';
 /** Formats sharp may decode for us. SVG is deliberately absent (scripts, external refs). */
 export const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp', 'gif', 'avif']);
 
-type Preset = { width: number; height?: number; fit: 'cover' | 'inside'; quality: number };
+export type Preset = { width: number; height?: number; fit: 'cover' | 'inside'; quality: number };
 
 /**
  * Avatars and covers come out at the shared frame sizes (the web cropper sends them at that
@@ -21,6 +21,12 @@ export const PRESETS: Record<ImageUploadKind, Preset> = {
   message: { width: 1600, height: 1600, fit: 'inside', quality: 82 },
   group: { ...PROFILE_PICTURE_SIZES.group, fit: 'cover', quality: 80 },
 };
+
+/**
+ * The picture of a link card (ADR 0024): fetched from the page by the API, shown across the
+ * card. Not an upload kind, so it is passed to `process` as a preset.
+ */
+export const LINK_PICTURE: Preset = { width: 1200, height: 1200, fit: 'inside', quality: 78 };
 
 export type ProcessedImage = {
   data: Buffer;
@@ -42,7 +48,7 @@ export class ImageProcessor {
     this.maxPixels = config.get('UPLOAD_MAX_PIXELS', { infer: true });
   }
 
-  async process(input: Buffer, kind: ImageUploadKind): Promise<ProcessedImage> {
+  async process(input: Buffer, kind: ImageUploadKind | Preset): Promise<ProcessedImage> {
     const format = await this.detectFormat(input);
     if (format === undefined || !ACCEPTED_FORMATS.has(format)) {
       throw unsupportedMedia('Unsupported image type', {
@@ -50,7 +56,7 @@ export class ImageProcessor {
       });
     }
 
-    const preset = PRESETS[kind];
+    const preset = typeof kind === 'string' ? PRESETS[kind] : kind;
     try {
       const { data, info } = await sharp(input, { limitInputPixels: this.maxPixels })
         .rotate()

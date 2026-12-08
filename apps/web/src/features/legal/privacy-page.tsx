@@ -95,6 +95,12 @@ export function PrivacyPage() {
             your browser alone, so the push service cannot read it; it sees that a notification is
             on its way to your device.
           </li>
+          <li>
+            <strong>Sites you link to.</strong> When a post contains a link, our server may open
+            that page once to show its title and picture under the post. The site sees a request
+            from our server, with nothing about you or the post in it. Readers of the post get the
+            picture from us, so the site learns nothing about them unless they follow the link.
+          </li>
         </LegalList>
         <p>
           Nobody else receives your data unless the law requires it. We do not transfer your data

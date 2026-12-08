@@ -4,6 +4,7 @@ import type { AccountService } from '../account/account.service.js';
 import type { AchievementsService } from '../achievements/achievements.service.js';
 import type { EmailTokensService } from '../auth/email-tokens.service.js';
 import type { RefreshTokensService } from '../auth/refresh-tokens.service.js';
+import type { LinkPreviewsService } from '../links/link-previews.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { PollsService } from '../posts/polls.service.js';
 import type { PushService } from '../push/push.service.js';
@@ -21,6 +22,7 @@ describe('JobsService.runDaily', () => {
   let push: DeepMockProxy<PushService>;
   let achievements: DeepMockProxy<AchievementsService>;
   let polls: DeepMockProxy<PollsService>;
+  let links: DeepMockProxy<LinkPreviewsService>;
   let service: JobsService;
 
   beforeAll(() => {
@@ -45,6 +47,9 @@ describe('JobsService.runDaily', () => {
     achievements.sweep.mockResolvedValue(0);
     polls = mockDeep<PollsService>();
     polls.endClosed.mockResolvedValue(0);
+    links = mockDeep<LinkPreviewsService>();
+    links.deleteUnused.mockResolvedValue(0);
+    links.retryPending.mockResolvedValue(0);
     service = new JobsService(
       emailTokens,
       refreshTokens,
@@ -54,6 +59,7 @@ describe('JobsService.runDaily', () => {
       push,
       achievements,
       polls,
+      links,
     );
   });
 
@@ -70,6 +76,7 @@ describe('JobsService.runDaily', () => {
     expect(notifications.deleteOlderThan).toHaveBeenCalledWith(
       new Date('2026-07-22T04:00:00.000Z'),
     );
+    expect(links.deleteUnused).toHaveBeenCalledWith(new Date('2026-10-13T04:00:00.000Z'));
   });
 
   it('goes on after a failing job', async () => {
@@ -108,6 +115,7 @@ describe('JobsService.runDaily', () => {
     await service.runFrequent(now);
 
     expect(polls.endClosed).toHaveBeenCalledWith(now);
+    expect(links.retryPending).toHaveBeenCalledWith(now);
     expect(uploads.deleteOrphans).not.toHaveBeenCalled();
   });
 });

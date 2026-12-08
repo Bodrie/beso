@@ -36,6 +36,7 @@ import { VoiceProcessor } from './voice-processor.js';
     VoiceProcessor,
     UploadsService,
   ],
-  exports: [UploadsService],
+  // The storage and the picture pipeline also serve link cards (ADR 0024), which are no uploads.
+  exports: [UploadsService, ImageProcessor, STORAGE],
 })
 export class UploadsModule {}

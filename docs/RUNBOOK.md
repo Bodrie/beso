@@ -291,6 +291,37 @@ is not opened gets nothing until then). Browsers allow push only on https (and l
 Members switch it on per device in Settings → Notifications; on iPhone and iPad only after
 "Add to Home Screen" (iOS 16.4+).
 
+### 2.9 Link cards (`LINK_PREVIEWS`)
+
+A post with a link can show a card: the page's title, a line about it and a picture (ADR 0024).
+For that the API opens the linked page itself, and **that request leaves from this box's own
+address**, not through the tunnel. Today nobody outside learns that address; with cards on,
+whoever runs a site a member links to sees it in their log (and any member can link to a
+server of their own to find it out). That is why the release leaves cards **off** until you
+decide:
+
+- **Off** (the default, `LINK_PREVIEWS=` empty or `off`): links stay plain addresses. Nothing
+  else changes.
+- **On**, accepting the above: `LINK_PREVIEWS=on` in `.env`, then `./update.sh`.
+- **On, with the address kept private:** first make the box's outgoing traffic, the
+  containers' included, leave through a VPN (not set up here; how depends on the provider).
+  Check from inside the API container which address the world sees, and set `LINK_PREVIEWS=on`
+  only when it is the VPN's:
+  `docker compose exec api node -e "fetch('https://api.ipify.org').then(r=>r.text()).then(console.log)"`
+
+```bash
+cd /opt/beso
+nano .env    # LINK_PREVIEWS=on
+./update.sh  # the .env changed: the API restarts
+docker compose logs api | grep -c 'Link cards are switched off'   # 0 since this start
+```
+
+What the API will and will not open is fixed in the code, not here: public web addresses on the
+default ports only, never this machine, the compose network or the LAN, whatever a link, a
+redirect or a DNS answer says. Pictures of cards are stored in the uploads volume under `link/`
+(the backup takes them along); cards of addresses no post carries any more are removed by the
+daily job after a week. Switching off later keeps the cards that exist and reads no new ones.
+
 ## 3. First start
 
 As `beso`:

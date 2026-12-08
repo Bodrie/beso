@@ -24,6 +24,7 @@ export const TABLES = [
   'post_hashtags',
   'post_images',
   'posts',
+  'link_previews',
   'uploads',
   'user_achievements',
   'users',

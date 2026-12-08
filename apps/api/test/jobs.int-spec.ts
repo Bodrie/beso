@@ -1,4 +1,5 @@
-import { existsSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { uploadResponseSchema } from '@beso/shared';
@@ -253,6 +254,43 @@ describe('daily jobs', () => {
     expect(await t.prisma.notification.count({ where: { type: 'ACHIEVEMENT_EARNED' } })).toBe(
       before,
     );
+  });
+
+  it('forgets link cards no post carries any more, with their pictures', async () => {
+    const author = await createUser(t.prisma);
+    const card = async (name: string, checkedAt: Date | null, createdAt = now) => {
+      const imageKey = `link/${randomUUID()}.webp`;
+      mkdirSync(path.dirname(fileOf(imageKey)), { recursive: true });
+      writeFileSync(fileOf(imageKey), name);
+      return t.prisma.linkPreview.create({
+        data: {
+          url: `https://example.org/${name}`,
+          status: 'ready',
+          site: 'example.org',
+          title: name,
+          imageKey,
+          checkedAt,
+          createdAt,
+        },
+      });
+    };
+    // Read more than a week ago: one a post still carries, one nobody does.
+    const carried = await card('carried', ago(8 * DAY));
+    const unused = await card('unused', ago(8 * DAY));
+    // Nobody's either, but read this week: the next post with it needs no read.
+    const recent = await card('recent', ago(6 * DAY));
+    // Never read at all (cards were switched off under it) and old.
+    const never = await card('never', null, ago(8 * DAY));
+    await t.prisma.post.create({
+      data: { authorId: author.id, content: carried.url, linkPreviewId: carried.id },
+    });
+
+    await jobs.runDaily(now);
+
+    const left = await t.prisma.linkPreview.findMany({ select: { url: true } });
+    expect(left.map((row) => row.url).toSorted()).toEqual([carried.url, recent.url]);
+    const kept = (row: { imageKey: string | null }) => existsSync(fileOf(row.imageKey ?? ''));
+    expect([carried, unused, recent, never].map(kept)).toEqual([true, false, true, false]);
   });
 
   describe('frequent jobs', () => {

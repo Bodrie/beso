@@ -75,6 +75,38 @@ async function seedFile(
   return key;
 }
 
+/**
+ * A link card as if the API had read the page (ADR 0024): the row, and its picture among the
+ * files, which is nobody's upload. Returns the row's id.
+ */
+async function seedLinkCard(card: {
+  url: string;
+  site: string;
+  title: string;
+  description: string;
+  picture: string;
+}): Promise<string> {
+  const imageKey = `link/${randomUUID()}.webp`;
+  const image = await placeholderPostImage(card.picture, card.url, { width: 1200, height: 630 });
+  await mkdir(path.join(uploadsDir, 'link'), { recursive: true });
+  await writeFile(path.join(uploadsDir, imageKey), image);
+  const row = await prisma.linkPreview.create({
+    data: {
+      url: card.url,
+      status: 'ready',
+      site: card.site,
+      title: card.title,
+      description: card.description,
+      imageKey,
+      imageWidth: 1200,
+      imageHeight: 630,
+      checkedAt: new Date(),
+    },
+    select: { id: true },
+  });
+  return row.id;
+}
+
 /** Pictures for a post: generated files of the author's, attached in order. */
 async function seedPostImages(
   postId: string,
@@ -133,7 +165,7 @@ async function truncateAll(): Promise<void> {
   );
   // Generated files from previous runs are orphans once their rows are gone.
   await Promise.all(
-    ['avatar', 'cover', 'post', 'message'].map((kind) =>
+    ['avatar', 'cover', 'post', 'message', 'link'].map((kind) =>
       rm(path.join(uploadsDir, kind), { recursive: true, force: true }),
     ),
   );
@@ -493,7 +525,12 @@ async function seed(): Promise<void> {
   // Dated a few days back so they sit inside the trending window without topping the feeds.
   const [alice, bob, carol] = users;
   if (alice && bob && carol) {
-    const tagged: { author: typeof alice; content: string; pictures?: string[] }[] = [
+    const tagged: {
+      author: typeof alice;
+      content: string;
+      pictures?: string[];
+      link?: Parameters<typeof seedLinkCard>[0];
+    }[] = [
       {
         author: alice,
         content: 'Who is up for a hike this #weekend? @bob @carol bring the good snacks.',
@@ -507,6 +544,14 @@ async function seed(): Promise<void> {
       {
         author: alice,
         content: 'Reading list for the #weekend: https://example.com/reading #beso',
+        link: {
+          url: 'https://example.com/reading',
+          site: 'example.com',
+          title: 'Twelve long reads for a slow weekend',
+          description:
+            'Essays on mountains, bread and lighthouses, and on the people who keep all three going.',
+          picture: 'Long reads',
+        },
       },
     ];
     const byUsername = new Map(users.map((user) => [user.username, user.id]));
@@ -517,6 +562,7 @@ async function seed(): Promise<void> {
         data: {
           authorId: item.author.id,
           content: item.content,
+          linkPreviewId: item.link ? await seedLinkCard(item.link) : null,
           createdAt,
           mentions: {
             create: entities.mentions

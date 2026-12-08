@@ -4,6 +4,7 @@ import { apiErrorSchema } from './errors.js';
 import { uuidSchema } from './common.js';
 import { tooLong } from './messages.js';
 import type { Activity } from './activities.js';
+import type { PostLinkPayload } from './links.js';
 import type { Notification } from './notifications.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import {
@@ -336,6 +337,11 @@ export const SOCKET_EVENTS = {
    * (C7). Undone likes and follows push nothing; they are gone at the next fetch.
    */
   activityNew: 'activity:new',
+  /**
+   * server → client (the author): PostLinkPayload, the card of a post's first link, read after
+   * the post was saved (ADR 0024).
+   */
+  postLink: 'post:link',
   /** server → client: an ApiError raised by a handler outside the ack flow. */
   exception: 'exception',
 } as const;
@@ -394,6 +400,7 @@ export type ServerToClientEvents = {
   [SOCKET_EVENTS.typingUpdate]: (payload: TypingUpdate) => void;
   [SOCKET_EVENTS.notificationNew]: (notification: Notification) => void;
   [SOCKET_EVENTS.activityNew]: (activity: Activity) => void;
+  [SOCKET_EVENTS.postLink]: (payload: PostLinkPayload) => void;
   [SOCKET_EVENTS.exception]: (error: z.infer<typeof apiErrorSchema>) => void;
 };
 

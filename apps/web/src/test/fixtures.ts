@@ -150,6 +150,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     quotedPost: null,
     poll: null,
     achievement: null,
+    link: null,
     repost: null,
     editedAt: null,
     mentions: [],

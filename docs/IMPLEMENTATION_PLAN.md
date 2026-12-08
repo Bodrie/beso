@@ -1041,11 +1041,14 @@ budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
   row is still one person and an undo removes exactly it; the bell counts items and reading
   one reads its whole group. A switch per kind in Settings → Notifications; a kind switched
   off writes no row and sends no push.
-- **R26 Link previews · M–L · ADR.** The first link of a post gets a card (title, description,
-  picture, site). Fetched by the API after the save, never in the request and never by the
-  reader's browser: public addresses only (the resolved address is checked, redirects too), a
-  size and time limit, HTML only; the picture is re-encoded and stored like an upload, never
-  hot-linked. One cached row per address shared by every post that carries it.
+- **R26 Link previews · M–L · ✅ 2026-12-07** (ADR 0024). The first link of a post gets a card
+  (title, description, picture, the host). Read by the API after the save, never in the request
+  and never by the reader's browser: public addresses only (the text of the address, the
+  address the socket dials and every redirect are each checked), a size and a time limit, HTML
+  only; the picture is re-encoded and stored beside the uploads, never hot-linked. One cached
+  row per address shared by every post that carries it; the author's tabs get the card by push.
+  As built it has a switch, `LINK_PREVIEWS`, off in production unless set: reading a page shows
+  the box's own address to the linked site, which the tunnel otherwise hides.
 - **C4 Private accounts and follow requests · L · ADR.** As §4 describes it: a request state on
   follows, `VisibilityService` learning "may read the posts of", every list that shows posts,
   and the rules for existing followers. R19's lists and R26's cards follow the same rule.

@@ -33,6 +33,7 @@ const row: PostRow = {
   quotedPost: null,
   poll: null,
   achievementKey: null,
+  linkPreview: null,
   mentions: [
     {
       user: {
@@ -93,6 +94,44 @@ describe('toPost', () => {
 
   it('reports likedByMe false when the viewer has no like row', () => {
     expect(toPost({ ...row, likes: [] }, 'http://assets.local', VIEWER).likedByMe).toBe(false);
+  });
+
+  describe('a link card', () => {
+    const preview: NonNullable<PostRow['linkPreview']> = {
+      url: 'https://example.com/reading',
+      status: 'ready',
+      site: 'example.com',
+      title: 'Reading list',
+      description: null,
+      imageKey: 'link/01a13ed6-d3ec-71cb-b39f-fbc256a293b4.webp',
+      imageWidth: 1200,
+      imageHeight: 630,
+    };
+
+    it('is the page as it was read, with the picture from our storage', () => {
+      const post = toPost({ ...row, linkPreview: preview }, 'http://assets.local', VIEWER);
+      expect(postSchema.parse(post)).toEqual(post);
+      expect(post.link).toEqual({
+        url: 'https://example.com/reading',
+        site: 'example.com',
+        title: 'Reading list',
+        description: null,
+        image: {
+          url: 'http://assets.local/link/01a13ed6-d3ec-71cb-b39f-fbc256a293b4.webp',
+          width: 1200,
+          height: 630,
+        },
+      });
+    });
+
+    it('is absent until the page was read, and when it gave nothing', () => {
+      const linkOf = (linkPreview: PostRow['linkPreview']) =>
+        toPost({ ...row, linkPreview }, 'http://assets.local', VIEWER).link;
+      expect(linkOf(null)).toBeNull();
+      expect(linkOf({ ...preview, status: 'pending', title: null, site: null })).toBeNull();
+      expect(linkOf({ ...preview, status: 'failed' })).toBeNull();
+      expect(linkOf({ ...preview, imageKey: null })).toMatchObject({ image: null });
+    });
   });
 
   describe('a poll', () => {

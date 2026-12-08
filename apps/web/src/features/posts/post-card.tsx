@@ -32,6 +32,9 @@ const PostBadge = lazy(async () => ({
   default: (await import('@/features/achievements/badge-card')).PostBadge,
 }));
 
+// The card of the text's first link (ADR 0024): a chunk of its own, like the badge.
+const LinkCard = lazy(async () => ({ default: (await import('./link-card')).LinkCard }));
+
 type PostCardProps = {
   post: Post;
   /** The post's own page: comments open and not collapsible, the picture taller. */
@@ -185,6 +188,19 @@ export function PostCard({
               username={post.author.username}
               className="mt-3"
             />
+          </Suspense>
+        ) : null}
+        {post.link ? (
+          // The frame of the card while its chunk loads: the picture's space, then the text's.
+          <Suspense
+            fallback={
+              <div className="mt-3 rounded-lg border">
+                {post.link.image ? <div className="aspect-[1.91/1]" /> : null}
+                <div className="h-20" />
+              </div>
+            }
+          >
+            <LinkCard link={post.link} className="mt-3" />
           </Suspense>
         ) : null}
         {post.quotedPost ? <QuotedPostCard embed={post.quotedPost} className="mt-3" /> : null}

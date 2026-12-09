@@ -32,12 +32,24 @@
 	}
 
 	# Uploaded pictures straight from the shared volume: no Node in the path. Only a file
-	# that exists is immutable; a missing one is a 404 nobody may cache (review L11).
+	# that exists is immutable; a missing one is a 404 nobody may cache (review L11). A story's
+	# picture is taken away after its day (ADR 0026), so no shared cache keeps it (`private`
+	# keeps it out of Cloudflare) and a browser only for an hour. The API's own file route says
+	# the same for setups without this server (`apps/api/src/uploads/cache-control.ts`, whose
+	# test reads the two header lines below): change both together.
 	handle_path /api/v1/uploads/* {
 		root * /srv/uploads
-		@found file
+		@story {
+			file
+			path /story/*
+		}
+		@lasting {
+			file
+			not path /story/*
+		}
 		@missing not file
-		header @found Cache-Control "public, max-age=31536000, immutable"
+		header @story Cache-Control "private, max-age=3600"
+		header @lasting Cache-Control "public, max-age=31536000, immutable"
 		header @missing Cache-Control "no-store"
 		file_server
 	}

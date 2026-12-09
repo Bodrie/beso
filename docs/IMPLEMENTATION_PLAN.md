@@ -87,7 +87,7 @@ F7  events                                                  ─┐  v2.11 (step 
 F8  stories                                                 ─┘
 F9  one-to-one calls                                           v2.12 (step 5)
 F10 store app (Android first)                                  v3.0  (step 6)
-D3  TOTP between any two milestones · E1 when performance asks · E4 emoji picker in November
+D3  TOTP between any two milestones · E1 when performance asks (E1a, zod/mini, done 2026-12-09) · E4 emoji picker in November
 ```
 
 The order inside a milestone can move; the dependencies that must hold are in §8. Moderation stays
@@ -452,7 +452,7 @@ Shipped 2026-10-21 with one deliberate departure from "no API change": the cover
 
 ## 6. Track E – polish and operations
 
-- **E1 Performance**: `zod/mini` build of `packages/shared` for the browser (tsdown second entry), font preload for the Latin Inter subset, `fetchpriority="high"` on the first feed image, route chunk prefetch on link hover, measured with Lighthouse before and after (baseline in the backlog: feed 64, profile 74 on mobile).
+- **E1 Performance**: ~~`zod/mini` build of `packages/shared` for the browser~~ (✅ 2026-12-09 as E1a, ADR 0030: one source written for `zod/mini` instead of a second entry; first paint 261.6 → 247.0 kB, the saving is 14.6 kB, not the 25 guessed here). Still open: font preload for the Latin Inter subset, `fetchpriority="high"` on the first feed image, route chunk prefetch on link hover, measured with Lighthouse before and after (baseline in the backlog: feed 64, profile 74 on mobile).
 - **E2 PWA + web push**: detailed on 2026-10-22 as step 1 of Track F (§7), where it now lives.
 - **E3 Observability**: error tracking (GlitchTip self-hosted on the box or Sentry's free tier; `@sentry/node` + `@sentry/react`, DSNs by env, request id attached), `enableShutdownHooks({ useProcessExit: true })` so pino flushes, route `ECONNRESET`/`EPIPE` through pino at debug (backlog), a status page later. *Parked by the owner on 2026-10-22 with the rest of the monitoring: `BACKLOG.md`, "Monitoring and alerting", step 3.*
 - **E4 Code structure** (backlog) · ✅ 2026-10-22 except the emoji picker line: `TokensModule`, `HttpExceptionFilter` → `ApiExceptionFilter`, event-name casing, `@ZodResponse` everywhere (started in A4), `migrate` as a one-shot image so the API image loses the Prisma CLI.
@@ -995,7 +995,8 @@ R22 → R23 → R24 → R25 → R26 → C4 → F8 → R27 → R28**, one commit 
 each slice starts from; what was built goes into its row of `REBUILD_PLAN.md` §4.12. The rules of
 §7 and §9 hold for all of them. The first paint was at 260.7 of 261 kB after R19 (262 since R23): whatever a slice
 needs on Home goes into a lazy chunk where it can, and the slice that cannot fit either raises the
-budget with its reason or waits for E1 (`zod/mini`, about 25 kB).
+budget with its reason or waits for E1 (`zod/mini`, about 25 kB). E1a came on 2026-12-09: 247.0 kB against
+a budget of 248.
 
 - **R19 Who liked, reposted and quoted a post · S · ✅ 2026-12-04.** `GET /posts/:id/likes`,
   `/reposts` (people) and `/quotes` (posts); pages `/p/:postId/likes|reposts|quotes` with tabs,

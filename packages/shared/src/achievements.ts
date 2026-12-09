@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 /**
  * Achievements (F2, ADR 0021): badges for what members do and for what others do with it.
@@ -778,10 +778,10 @@ export const FEATURED_BADGES_MAX = 3;
 
 /** `PUT /users/me/featured-badges`: badges the member holds, in the order to show them. */
 export const featuredBadgesSchema = z.object({
-  keys: z
-    .array(z.string().regex(/^[a-z0-9-]{1,64}$/))
-    .max(FEATURED_BADGES_MAX, `You can feature at most ${FEATURED_BADGES_MAX} badges`)
-    .refine((keys) => new Set(keys).size === keys.length, 'Each badge only once'),
+  keys: z.array(z.string().check(z.regex(/^[a-z0-9-]{1,64}$/))).check(
+    z.maxLength(FEATURED_BADGES_MAX, `You can feature at most ${FEATURED_BADGES_MAX} badges`),
+    z.refine((keys) => new Set(keys).size === keys.length, 'Each badge only once'),
+  ),
 });
 export type FeaturedBadgesInput = z.infer<typeof featuredBadgesSchema>;
 
@@ -805,14 +805,16 @@ export type AchievementList = z.infer<typeof achievementListSchema>;
 /** `GET /users/me/achievements`: the earned ones and the count of every series, for progress. */
 export const myAchievementsSchema = z.object({
   earned: z.array(earnedAchievementSchema),
-  progress: z.record(z.string(), z.number().int().nonnegative()),
+  progress: z.record(z.string(), z.number().check(z.int(), z.nonnegative())),
 });
 export type MyAchievements = z.infer<typeof myAchievementsSchema>;
 
 /** `GET /achievements/stats`: how many members hold each badge, for "12 % have this". */
 export const achievementStatsSchema = z.object({
-  members: z.number().int().nonnegative(),
-  items: z.array(z.object({ key: z.string(), holders: z.number().int().nonnegative() })),
+  members: z.number().check(z.int(), z.nonnegative()),
+  items: z.array(
+    z.object({ key: z.string(), holders: z.number().check(z.int(), z.nonnegative()) }),
+  ),
   nextCursor: z.null(),
 });
 export type AchievementStats = z.infer<typeof achievementStatsSchema>;

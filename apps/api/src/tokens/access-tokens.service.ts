@@ -16,7 +16,7 @@ export const accessTokenPayloadSchema = z.object({
   /** Absent on tokens signed before verification existed; those accounts were verified by migration. */
   ev: z.boolean().optional(),
   /** Absent on tokens signed before roles existed: a member. */
-  role: userRoleSchema.optional(),
+  role: z.optional(userRoleSchema),
   /** Absent on tokens signed before sign-ins had ids (they are refreshed within 15 minutes). */
   sid: z.uuid().optional(),
   exp: z.number().int().optional(),

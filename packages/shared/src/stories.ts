@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { tooLong } from './messages.js';
 import { paginatedSchema } from './pagination.js';
 import { storedImageSchema, storyKeySchema } from './uploads.js';
@@ -29,17 +29,17 @@ export const storySchema = z.object({
   id: z.uuid(),
   author: userSummarySchema,
   /** The picture, or null for words on a ground. */
-  image: storedImageSchema.nullable(),
+  image: z.nullable(storedImageSchema),
   /** The words of a text story, or the line under a picture. */
-  text: z.string().nullable(),
+  text: z.nullable(z.string()),
   /** Only a story without a picture has one. */
-  background: storyBackgroundSchema.nullable(),
+  background: z.nullable(storyBackgroundSchema),
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
   /** The viewer opened it already; one's own counts as seen. */
   seen: z.boolean(),
   /** How many members opened it: for the author's eyes only, null to everyone else. */
-  views: z.int().nonnegative().nullable(),
+  views: z.nullable(z.int().check(z.nonnegative())),
 });
 export type Story = z.infer<typeof storySchema>;
 
@@ -66,21 +66,26 @@ export type StoryFeed = z.infer<typeof storyFeedSchema>;
  */
 export const createStorySchema = z
   .object({
-    imageKey: storyKeySchema.optional(),
-    text: z
-      .string()
-      .trim()
-      .max(STORY_TEXT_MAX_LENGTH, tooLong(STORY_TEXT_MAX_LENGTH, 'Your story'))
-      .optional(),
-    background: storyBackgroundSchema.optional(),
+    imageKey: z.optional(storyKeySchema),
+    text: z.optional(
+      z
+        .string()
+        .check(
+          z.trim(),
+          z.maxLength(STORY_TEXT_MAX_LENGTH, tooLong(STORY_TEXT_MAX_LENGTH, 'Your story')),
+        ),
+    ),
+    background: z.optional(storyBackgroundSchema),
   })
-  .refine((value) => value.imageKey !== undefined || (value.text ?? '').length > 0, {
-    message: 'Add a picture or write something',
-    path: ['text'],
-  })
-  .refine((value) => value.imageKey === undefined || value.background === undefined, {
-    message: 'A picture needs no background',
-    path: ['background'],
-  });
+  .check(
+    z.refine((value) => value.imageKey !== undefined || (value.text ?? '').length > 0, {
+      message: 'Add a picture or write something',
+      path: ['text'],
+    }),
+    z.refine((value) => value.imageKey === undefined || value.background === undefined, {
+      message: 'A picture needs no background',
+      path: ['background'],
+    }),
+  );
 export type CreateStoryInput = z.input<typeof createStorySchema>;
 export type CreateStoryData = z.output<typeof createStorySchema>;

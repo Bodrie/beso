@@ -142,6 +142,15 @@ describe('API platform', () => {
         .send({ email: 'ok@example.com', age: 30 })
         .expect(201, { email: 'ok@example.com', age: 30 });
     });
+
+    it("words what a shared schema has no message for in zod's English", async () => {
+      // `@beso/shared` is built with zod/mini, which brings no wording of its own (ADR 0030).
+      const response = await request(server)
+        .post('/api/v1/auth/login')
+        .send({ email: 5, password: 'x' })
+        .expect(400);
+      expect(apiErrorSchema.parse(response.body).fields?.email).toMatch(/expected string/);
+    });
   });
 
   describe('error envelope', () => {

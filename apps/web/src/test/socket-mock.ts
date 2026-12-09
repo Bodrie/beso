@@ -11,7 +11,7 @@ import {
   SOCKET_EVENTS,
   typingUpdateSchema,
 } from '@beso/shared';
-import type { z } from 'zod';
+import type * as z from 'zod/mini';
 import { markConversationRead, storeMessage } from './msw/conversations';
 import { mockDb } from './msw/db';
 
@@ -24,7 +24,7 @@ type AckHandler = (payload: unknown) => unknown;
  */
 
 /** What each server push carries; a test that emits something else is wrong, not the app. */
-const PUSH_SCHEMAS: Record<string, z.ZodType> = {
+const PUSH_SCHEMAS: Record<string, z.ZodMiniType> = {
   [SOCKET_EVENTS.presenceUpdate]: presenceUpdateSchema,
   [SOCKET_EVENTS.messageNew]: messageSchema,
   [SOCKET_EVENTS.messageDeleted]: messageSchema,

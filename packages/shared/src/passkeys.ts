@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { currentPasswordSchema } from './auth.js';
 import { tooLong } from './messages.js';
 import { paginatedSchema } from './pagination.js';
@@ -20,7 +20,7 @@ export const passkeySchema = z.object({
   name: z.string(),
   createdAt: z.iso.datetime(),
   /** Null until it was used to sign in. */
-  lastUsedAt: z.iso.datetime().nullable(),
+  lastUsedAt: z.nullable(z.iso.datetime()),
   /** Kept in step across the member's devices by whatever stores it (a synced passkey). */
   synced: z.boolean(),
 });
@@ -41,10 +41,10 @@ export type PasskeyOptions = z.infer<typeof passkeyOptionsSchema>;
  * bounds it. Kept loose on purpose: a key dropped here would be a signature that fails.
  */
 export const passkeyCredentialSchema = z.looseObject({
-  id: z.string().min(1).max(1024),
-  rawId: z.string().min(1).max(1024),
+  id: z.string().check(z.minLength(1), z.maxLength(1024)),
+  rawId: z.string().check(z.minLength(1), z.maxLength(1024)),
   type: z.literal('public-key'),
-  response: z.looseObject({ clientDataJSON: z.string().min(1).max(8192) }),
+  response: z.looseObject({ clientDataJSON: z.string().check(z.minLength(1), z.maxLength(8192)) }),
 });
 export type PasskeyCredential = z.infer<typeof passkeyCredentialSchema>;
 
@@ -55,9 +55,11 @@ export type PasskeyOptionsRequest = z.infer<typeof passkeyOptionsRequestSchema>;
 export const addPasskeySchema = z.object({
   name: z
     .string()
-    .trim()
-    .min(1, 'Give the passkey a name')
-    .max(PASSKEY_NAME_MAX_LENGTH, tooLong(PASSKEY_NAME_MAX_LENGTH, 'The name')),
+    .check(
+      z.trim(),
+      z.minLength(1, 'Give the passkey a name'),
+      z.maxLength(PASSKEY_NAME_MAX_LENGTH, tooLong(PASSKEY_NAME_MAX_LENGTH, 'The name')),
+    ),
   response: passkeyCredentialSchema,
 });
 export type AddPasskeyInput = z.input<typeof addPasskeySchema>;

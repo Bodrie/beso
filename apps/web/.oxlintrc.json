@@ -21,6 +21,17 @@
         "roles": ["log"],
         "tags": ["ul"]
       }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "zod",
+            "message": "Import from 'zod/mini': the classic build adds about 15 kB to the first paint (ADR 0030)."
+          }
+        ]
+      }
     ]
   },
   "overrides": [

@@ -21,7 +21,8 @@ export function PostPage() {
 function PostDetail({ postId }: { postId: string }) {
   const query = usePost(postId);
   const [search, setSearch] = useSearchParams();
-  const sort = commentSortSchema.catch('newest').parse(search.get('sort') ?? 'newest');
+  const sortInUrl = commentSortSchema.safeParse(search.get('sort'));
+  const sort = sortInUrl.success ? sortInUrl.data : 'newest';
   const highlight = search.get('comment');
   const post = flattenPages(query.data)[0];
   usePageTitle(post ? `Post by ${post.author.name}` : 'Post');

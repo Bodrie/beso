@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { optionalText } from './common.js';
 import { tooLong, tooShort } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
@@ -10,30 +10,29 @@ export const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 // --- input building blocks (normalise, then validate) --------------------
 export const usernameSchema = z
   .string()
-  .trim()
-  .toLowerCase()
-  .min(3, tooShort(3, 'Your username'))
-  .max(30, tooLong(30, 'Your username'))
-  .regex(USERNAME_PATTERN, 'A username can only have lowercase letters, digits and underscores');
+  .check(
+    z.trim(),
+    z.toLowerCase(),
+    z.minLength(3, tooShort(3, 'Your username')),
+    z.maxLength(30, tooLong(30, 'Your username')),
+    z.regex(USERNAME_PATTERN, 'A username can only have lowercase letters, digits and underscores'),
+  );
 
-export const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(254, tooLong(254, 'This email address'))
-  .pipe(z.email('Enter a valid email address'));
+export const emailSchema = z.pipe(
+  z.string().check(z.trim(), z.toLowerCase(), z.maxLength(254, tooLong(254, 'This email address'))),
+  z.email('Enter a valid email address'),
+);
 
 export const nameSchema = z
   .string()
-  .trim()
-  .min(1, 'Enter your name')
-  .max(80, tooLong(80, 'Your name'));
+  .check(z.trim(), z.minLength(1, 'Enter your name'), z.maxLength(80, tooLong(80, 'Your name')));
 export const bioSchema = optionalText(300, 'Your bio');
 export const citySchema = optionalText(80, 'Your city');
 const WEBSITE_INVALID = 'Enter a web address that starts with http:// or https://';
 /** http(s) only: a `javascript:` or `data:` URL must never reach an anchor tag. */
-export const websiteSchema = optionalText(200, 'Your website address').pipe(
-  z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: WEBSITE_INVALID }).nullable(),
+export const websiteSchema = z.pipe(
+  optionalText(200, 'Your website address'),
+  z.nullable(z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: WEBSITE_INVALID })),
 );
 
 // --- outputs ------------------------------------------------------------
@@ -51,23 +50,23 @@ export const userSummarySchema = z.object({
   id: z.uuid(),
   username: z.string(),
   name: z.string(),
-  avatarUrl: z.string().nullable(),
-  ring: profileRingSchema.nullable(),
+  avatarUrl: z.nullable(z.string()),
+  ring: z.nullable(profileRingSchema),
 });
 export type UserSummary = z.infer<typeof userSummarySchema>;
 
 export const userCountsSchema = z.object({
-  posts: z.int().nonnegative(),
-  followers: z.int().nonnegative(),
-  following: z.int().nonnegative(),
+  posts: z.int().check(z.nonnegative()),
+  followers: z.int().check(z.nonnegative()),
+  following: z.int().check(z.nonnegative()),
 });
 
 /** What anyone may see about a user. */
-export const userPublicSchema = userSummarySchema.extend({
-  bio: z.string().nullable(),
-  city: z.string().nullable(),
-  website: z.string().nullable(),
-  coverUrl: z.string().nullable(),
+export const userPublicSchema = z.extend(userSummarySchema, {
+  bio: z.nullable(z.string()),
+  city: z.nullable(z.string()),
+  website: z.nullable(z.string()),
+  coverUrl: z.nullable(z.string()),
   createdAt: z.iso.datetime(),
   counts: userCountsSchema,
   /** The requesting user follows this user. */
@@ -79,9 +78,9 @@ export const userPublicSchema = userSummarySchema.extend({
    * posts, their badges and their lists of followers and followed. Everyone else gets the
    * header (name, pictures, bio, counts) and may ask to follow.
    */
-  isPrivate: z.boolean().default(false),
+  isPrivate: z._default(z.boolean(), false),
   /** The viewer asked to follow this private account and the member has not answered yet. */
-  requestedByMe: z.boolean().default(false),
+  requestedByMe: z._default(z.boolean(), false),
   /**
    * The viewer blocked this user / this user blocked the viewer (ADR 0016). Either way the
    * profile comes reduced: no bio, picture, counts or follow flags, just who it is.
@@ -91,7 +90,7 @@ export const userPublicSchema = userSummarySchema.extend({
   /** The viewer muted this user: their posts stay out of the viewer's feeds, nothing else changes. */
   muted: z.boolean(),
   /** The post the member shows first on their profile; null across a block. */
-  pinnedPostId: z.uuid().nullable(),
+  pinnedPostId: z.nullable(z.uuid()),
   /** Up to three badges the member chose to show under their name; empty when badges are off. */
   featuredBadges: z.array(z.string()),
   /**
@@ -128,56 +127,58 @@ export type MessagesFrom = (typeof MESSAGES_FROM)[number];
  */
 export const userSettingsSchema = z.object({
   /** Floating chat bubbles for messages that arrive while the viewer is elsewhere (ADR 0009). */
-  chatBubbles: z.boolean().default(true),
-  messageSound: z.boolean().default(false),
-  browserNotifications: z.boolean().default(false),
+  chatBubbles: z._default(z.boolean(), true),
+  messageSound: z._default(z.boolean(), false),
+  browserNotifications: z._default(z.boolean(), false),
   /** Web push (ADR 0022), for every device of the member that switched it on. */
-  pushMessages: z.boolean().default(true),
+  pushMessages: z._default(z.boolean(), true),
   /** Likes, comments, replies, reactions, mentions, follows, reposts and quotes. */
-  pushSocial: z.boolean().default(true),
+  pushSocial: z._default(z.boolean(), true),
   /** Whether a message's words appear in its push notification, or only "New message". */
-  pushPreviews: z.boolean().default(true),
+  pushPreviews: z._default(z.boolean(), true),
   /** Others see the member's badges (F2); off hides them from everyone but the member. */
-  showAchievements: z.boolean().default(true),
+  showAchievements: z._default(z.boolean(), true),
   /** The Collector ring around the member's avatar (ADR 0021, "Rewards"); off removes it. */
-  showRing: z.boolean().default(true),
+  showRing: z._default(z.boolean(), true),
   /** The Getting started card on the home feed was dismissed. */
-  hideGettingStarted: z.boolean().default(false),
+  hideGettingStarted: z._default(z.boolean(), false),
   /** Who may start a chat with the member: anyone, the people they follow, or nobody (R23). */
-  messagesFrom: z.enum(MESSAGES_FROM).default('everyone'),
+  messagesFrom: z._default(z.enum(MESSAGES_FROM), 'everyone'),
   /**
    * Being shown as online, and "Seen" under what the member has read (R23). Each is mutual:
    * whoever hides theirs is not shown the others'.
    */
-  showOnline: z.boolean().default(true),
-  showSeen: z.boolean().default(true),
+  showOnline: z._default(z.boolean(), true),
+  showSeen: z._default(z.boolean(), true),
   /** The kinds of notification the member switched off (R25); a list that does not read is none. */
-  notificationsOff: z.array(z.enum(NOTIFICATION_KINDS)).catch([]).default([]),
+  // oxlint-disable-next-line promise/valid-params -- zod's catch (a fallback), not a promise's
+  notificationsOff: z._default(z.catch(z.array(z.enum(NOTIFICATION_KINDS)), []), []),
   /**
    * The member's IANA time zone (F2b), set by the web from the device when missing: the
    * time-of-day badges and the weekly digest use it, nothing does without it. A name `Intl` no
    * longer knows reads as none rather than spoiling the other settings.
    */
-  timeZone: timeZoneSchema.nullable().catch(null),
+  // oxlint-disable-next-line promise/valid-params -- zod's catch (a fallback), not a promise's
+  timeZone: z.catch(z.nullable(timeZoneSchema), null),
 });
 export type UserSettings = z.infer<typeof userSettingsSchema>;
 
 /** `PATCH /users/me/settings`: any subset of the keys. */
 export const updateSettingsSchema = z.object({
-  chatBubbles: z.boolean().optional(),
-  messageSound: z.boolean().optional(),
-  browserNotifications: z.boolean().optional(),
-  pushMessages: z.boolean().optional(),
-  pushSocial: z.boolean().optional(),
-  pushPreviews: z.boolean().optional(),
-  showAchievements: z.boolean().optional(),
-  showRing: z.boolean().optional(),
-  hideGettingStarted: z.boolean().optional(),
-  messagesFrom: z.enum(MESSAGES_FROM).optional(),
-  showOnline: z.boolean().optional(),
-  showSeen: z.boolean().optional(),
-  notificationsOff: z.array(z.enum(NOTIFICATION_KINDS)).optional(),
-  timeZone: timeZoneSchema.nullable().optional(),
+  chatBubbles: z.optional(z.boolean()),
+  messageSound: z.optional(z.boolean()),
+  browserNotifications: z.optional(z.boolean()),
+  pushMessages: z.optional(z.boolean()),
+  pushSocial: z.optional(z.boolean()),
+  pushPreviews: z.optional(z.boolean()),
+  showAchievements: z.optional(z.boolean()),
+  showRing: z.optional(z.boolean()),
+  hideGettingStarted: z.optional(z.boolean()),
+  messagesFrom: z.optional(z.enum(MESSAGES_FROM)),
+  showOnline: z.optional(z.boolean()),
+  showSeen: z.optional(z.boolean()),
+  notificationsOff: z.optional(z.array(z.enum(NOTIFICATION_KINDS))),
+  timeZone: z.optional(z.nullable(timeZoneSchema)),
 });
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
 
@@ -187,24 +188,24 @@ export const USER_ROLES = ['member', 'admin'] as const;
 export const userRoleSchema = z.enum(USER_ROLES);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
-export const userPrivateSchema = userPublicSchema.extend({
+export const userPrivateSchema = z.extend(userPublicSchema, {
   email: z.string(),
   /** A new address waiting for its confirmation link (Settings → Email). */
-  pendingEmail: z.string().nullable(),
+  pendingEmail: z.nullable(z.string()),
   role: userRoleSchema,
   settings: userSettingsSchema,
   /** Null until the address was confirmed through the link we mailed; the app is closed until then. */
-  emailVerifiedAt: z.iso.datetime().nullable(),
+  emailVerifiedAt: z.nullable(z.iso.datetime()),
   /** The ready-made pictures in use, if any (their URLs are `avatarUrl` and `coverUrl`). */
-  avatarPreset: z.string().nullable(),
-  coverPreset: z.string().nullable(),
+  avatarPreset: z.nullable(z.string()),
+  coverPreset: z.nullable(z.string()),
   /**
    * False for an account made by signing in with Google that has set no password yet
    * (ADR 0028): whatever asks for the password asks such a member to set one first.
    */
-  hasPassword: z.boolean().default(true),
+  hasPassword: z._default(z.boolean(), true),
   /** The Google account connected to this one, by the address Google vouched for; or none. */
-  google: z.object({ email: z.string() }).nullable().default(null),
+  google: z._default(z.nullable(z.object({ email: z.string() })), null),
   updatedAt: z.iso.datetime(),
 });
 export type UserPrivate = z.infer<typeof userPrivateSchema>;
@@ -220,7 +221,7 @@ export type UserList = z.infer<typeof userListSchema>;
 export const KNOWN_FOLLOWERS_SHOWN = 3;
 export const knownFollowersSchema = z.object({
   items: z.array(userSummarySchema),
-  total: z.number().int().nonnegative(),
+  total: z.number().check(z.int(), z.nonnegative()),
 });
 export type KnownFollowers = z.infer<typeof knownFollowersSchema>;
 
@@ -237,36 +238,39 @@ export type FollowState = z.infer<typeof followStateSchema>;
  * does not exist yet (ADR 0011). An `email` key is dropped like any unknown key.
  */
 /** The id of a ready-made picture (`@beso/shared/pictures`); the API checks it exists and is unlocked. */
-export const presetIdSchema = z.string().regex(/^[a-z0-9-]{1,32}$/, 'Unknown picture');
+export const presetIdSchema = z.string().check(z.regex(/^[a-z0-9-]{1,32}$/, 'Unknown picture'));
 
 export const updateProfileSchema = z.object({
-  username: usernameSchema.optional(),
-  name: nameSchema.optional(),
-  bio: bioSchema.nullable().optional(),
-  city: citySchema.nullable().optional(),
-  website: websiteSchema.nullable().optional(),
+  username: z.optional(usernameSchema),
+  name: z.optional(nameSchema),
+  bio: z.optional(z.nullable(bioSchema)),
+  city: z.optional(z.nullable(citySchema)),
+  website: z.optional(z.nullable(websiteSchema)),
   /** Keys returned by POST /uploads?kind=avatar|cover; null removes the picture. */
-  avatarKey: avatarKeySchema.nullable().optional(),
-  coverKey: coverKeySchema.nullable().optional(),
+  avatarKey: z.optional(z.nullable(avatarKeySchema)),
+  coverKey: z.optional(z.nullable(coverKeySchema)),
   /** A ready-made picture instead of an upload (it replaces one, an upload replaces it). */
-  avatarPreset: presetIdSchema.nullable().optional(),
-  coverPreset: presetIdSchema.nullable().optional(),
+  avatarPreset: z.optional(z.nullable(presetIdSchema)),
+  coverPreset: z.optional(z.nullable(presetIdSchema)),
 });
 export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 export type UpdateProfileData = z.output<typeof updateProfileSchema>;
 
 export const USER_SEARCH_MAX_LENGTH = 80;
-export const listUsersQuerySchema = cursorQuerySchema.extend({
-  q: z
-    .string()
-    .trim()
-    .max(USER_SEARCH_MAX_LENGTH, tooLong(USER_SEARCH_MAX_LENGTH, 'Your search'))
-    .optional(),
+export const listUsersQuerySchema = z.extend(cursorQuerySchema, {
+  q: z.optional(
+    z
+      .string()
+      .check(
+        z.trim(),
+        z.maxLength(USER_SEARCH_MAX_LENGTH, tooLong(USER_SEARCH_MAX_LENGTH, 'Your search')),
+      ),
+  ),
 });
 export type ListUsersQuery = z.output<typeof listUsersQuerySchema>;
 
 export const suggestionsQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(20).default(5),
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(20)), 5),
 });
 export type SuggestionsQuery = z.output<typeof suggestionsQuerySchema>;
 

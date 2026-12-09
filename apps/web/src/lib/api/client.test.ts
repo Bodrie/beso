@@ -1,5 +1,5 @@
 import { HttpResponse, http } from 'msw/http';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { apiError, mockDb, unauthorized } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { ApiClientError, api, isApiClientError, onSessionLost } from './client';

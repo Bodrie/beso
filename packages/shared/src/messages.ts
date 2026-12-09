@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 const characters = (count: number): string =>
   `${count} ${count === 1 ? 'character' : 'characters'}`;
@@ -16,8 +16,9 @@ export const tooShort = (min: number, what = 'This'): string =>
 /**
  * The safety net under the messages the schemas spell out: a length limit declared without one
  * would answer in zod's developer wording ("Too big: expected string to have <=128 characters"),
- * and that sentence ends up under a form field. Every other kind of issue keeps zod's own text,
- * which is what a log and an API client want to read.
+ * and that sentence ends up under a form field. Every other kind of issue is left to the wording
+ * that is installed: zod's English in the API, which is what a log and an API client want to
+ * read, and none in the browser, where `zod/mini` answers "Invalid input" (ADR 0030).
  */
 z.config({
   customError: (issue) => {

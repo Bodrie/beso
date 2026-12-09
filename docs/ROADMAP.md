@@ -31,7 +31,7 @@ in `BACKLOG.md`.
 | Item | Notes |
 |---|---|
 | ~~**Chat follow-ups**~~ ✅ 2026-10-19 | done as B3b (ADR 0009 amendment 2): message deletion, group admins (rename, remove, promote), system lines, paginated list, "new messages" pill, unread count in the tab title, sound and browser notifications |
-| Performance | `zod/mini` browser build, image `srcset`, font preload, route prefetch on hover (E1; the first paint is at 256 of 258 kB since D2) |
+| Performance | image `srcset`, font preload, route prefetch on hover (the rest of E1; its `zod/mini` build came on 2026-12-09, ADR 0030: the first paint is at 247 of 248 kB) |
 | Two-factor authentication (TOTP) | the email flows now exist to recover a lost device; D3, between any two steps of §4 |
 | ~~PWA manifest, web push~~ → §4 step 1 | rides on the notifications work; now E2, the first step of growth and play |
 | Observability | error tracking (Sentry free tier or self-hosted GlitchTip), a small status page; parked on 2026-10-22 with uptime checks, alerts and dashboards: `BACKLOG.md`, "Monitoring and alerting" |

@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { NewPasswordField } from '@/components/new-password-field';
 import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
@@ -27,14 +27,16 @@ const formSchema = z
     newPassword: passwordSchema,
     confirmPassword: z.string(),
   })
-  .refine((value) => value.newPassword !== value.currentPassword, {
-    message: SAME_PASSWORD,
-    path: ['newPassword'],
-  })
-  .refine((value) => value.confirmPassword === value.newPassword, {
-    message: 'The passwords do not match',
-    path: ['confirmPassword'],
-  });
+  .check(
+    z.refine((value) => value.newPassword !== value.currentPassword, {
+      message: SAME_PASSWORD,
+      path: ['newPassword'],
+    }),
+    z.refine((value) => value.confirmPassword === value.newPassword, {
+      message: 'The passwords do not match',
+      path: ['confirmPassword'],
+    }),
+  );
 type FormValues = z.infer<typeof formSchema>;
 
 const EMPTY: FormValues = { currentPassword: '', newPassword: '', confirmPassword: '' };

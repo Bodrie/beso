@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 /**
  * `group` is a group chat's picture (ADR 0009 amendment "group pictures"), framed like an
@@ -29,12 +29,14 @@ export const LINK_PICTURE_KIND = 'link';
 /** Storage keys are `<kind>/<uuid>.webp` (every picture is re-encoded to WebP) or `voice/<uuid>.ogg`. */
 export const UPLOAD_KEY_PATTERN =
   /^(?:(?:avatar|cover|post|message|group|story|link)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp|voice\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ogg)$/;
-export const uploadKeySchema = z.string().regex(UPLOAD_KEY_PATTERN, 'Invalid upload key');
+export const uploadKeySchema = z.string().check(z.regex(UPLOAD_KEY_PATTERN, 'Invalid upload key'));
 
 const keyOfKind = (kind: UploadKind) =>
-  uploadKeySchema.refine((key) => key.startsWith(`${kind}/`), {
-    message: `Use an upload of kind "${kind}"`,
-  });
+  uploadKeySchema.check(
+    z.refine((key) => key.startsWith(`${kind}/`), {
+      message: `Use an upload of kind "${kind}"`,
+    }),
+  );
 
 /** Each use site only accepts keys produced with the matching `?kind=`. */
 export const avatarKeySchema = keyOfKind('avatar');
@@ -51,9 +53,9 @@ export const uploadQuerySchema = z.object({ kind: z.enum(IMAGE_UPLOAD_KINDS) });
 export const uploadResponseSchema = z.object({
   key: uploadKeySchema,
   url: z.url(),
-  width: z.int().positive(),
-  height: z.int().positive(),
-  bytes: z.int().positive(),
+  width: z.int().check(z.positive()),
+  height: z.int().check(z.positive()),
+  bytes: z.int().check(z.positive()),
 });
 export type UploadResponse = z.infer<typeof uploadResponseSchema>;
 
@@ -64,8 +66,8 @@ export type UploadResponse = z.infer<typeof uploadResponseSchema>;
  */
 export const storedImageSchema = z.object({
   url: z.string(),
-  width: z.int().positive().nullable(),
-  height: z.int().positive().nullable(),
+  width: z.nullable(z.int().check(z.positive())),
+  height: z.nullable(z.int().check(z.positive())),
 });
 export type StoredImage = z.infer<typeof storedImageSchema>;
 
@@ -102,13 +104,13 @@ export const VOICE_LIMITS = {
 } as const;
 
 export const voicePeaksSchema = z
-  .array(z.number().min(0).max(1))
-  .max(VOICE_LIMITS.maxPeaks, `At most ${VOICE_LIMITS.maxPeaks} values`);
+  .array(z.number().check(z.minimum(0), z.maximum(1)))
+  .check(z.maxLength(VOICE_LIMITS.maxPeaks, `At most ${VOICE_LIMITS.maxPeaks} values`));
 
 export const voiceUploadResponseSchema = z.object({
   key: voiceKeySchema,
   url: z.url(),
-  bytes: z.int().positive(),
-  durationMs: z.int().positive(),
+  bytes: z.int().check(z.positive()),
+  durationMs: z.int().check(z.positive()),
 });
 export type VoiceUploadResponse = z.infer<typeof voiceUploadResponseSchema>;

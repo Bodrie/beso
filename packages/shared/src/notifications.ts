@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { excerptSchema } from './activities.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { type NotificationKind, userSummarySchema } from './users.js';
@@ -46,19 +46,19 @@ export type NotificationType = z.infer<typeof notificationTypeSchema>;
 export const notificationSchema = z.object({
   id: z.uuid(),
   type: notificationTypeSchema,
-  actor: userSummarySchema.nullable(),
-  achievementKey: z.string().nullable(),
-  post: excerptSchema.nullable(),
-  comment: excerptSchema.nullable(),
-  readAt: z.iso.datetime().nullable(),
+  actor: z.nullable(userSummarySchema),
+  achievementKey: z.nullable(z.string()),
+  post: z.nullable(excerptSchema),
+  comment: z.nullable(excerptSchema),
+  readAt: z.nullable(z.iso.datetime()),
   createdAt: z.iso.datetime(),
   /**
    * The list reads several people doing the same thing to the same thing as one item (R25):
    * `actor` did it last, `others` more people did too, and `otherActors` names up to
    * `NOTIFICATION_OTHERS_NAMED` of them. A pushed notification is always one person's.
    */
-  others: z.number().int().nonnegative().default(0),
-  otherActors: z.array(userSummarySchema).default([]),
+  others: z._default(z.number().check(z.int(), z.nonnegative()), 0),
+  otherActors: z._default(z.array(userSummarySchema), []),
 });
 export type Notification = z.infer<typeof notificationSchema>;
 
@@ -139,5 +139,5 @@ export type NotificationList = z.infer<typeof notificationListSchema>;
 
 export const notificationsQuerySchema = cursorQuerySchema;
 
-export const unreadCountSchema = z.object({ count: z.number().int().nonnegative() });
+export const unreadCountSchema = z.object({ count: z.number().check(z.int(), z.nonnegative()) });
 export type UnreadCount = z.infer<typeof unreadCountSchema>;

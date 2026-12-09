@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 /**
  * Time zones (F2b): a member's `settings.timeZone` is an IANA name such as `Europe/Sofia`, set by
@@ -21,7 +21,7 @@ export function isTimeZone(name: string): boolean {
   return true;
 }
 
-export const timeZoneSchema = z.string().refine(isTimeZone, 'Not a time zone');
+export const timeZoneSchema = z.string().check(z.refine(isTimeZone, 'Not a time zone'));
 
 /** The wall clock in a zone: `weekday` 1 is Monday, 7 Sunday (ISO). */
 export type LocalTime = {

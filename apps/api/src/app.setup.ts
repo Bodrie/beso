@@ -6,6 +6,7 @@ import { Logger } from 'nestjs-pino';
 import { AppSocketIoAdapter } from './chat/socket.adapter.js';
 import { API_PREFIX } from './common/constants.js';
 import { originCheck } from './common/origin-check.js';
+import { installZodWording } from './common/zod-locale.js';
 import type { Env } from './config/env.js';
 import { setupOpenApi } from './openapi.js';
 
@@ -18,6 +19,7 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   const config = app.get(ConfigService<Env, true>);
   const isProduction = config.get('NODE_ENV', { infer: true }) === 'production';
 
+  installZodWording();
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
   app.set('trust proxy', config.get('TRUST_PROXY', { infer: true }));

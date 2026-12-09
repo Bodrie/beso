@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { SAME_PASSWORD, currentPasswordSchema, passwordSchema } from '@beso/shared';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -16,7 +16,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { useCurrentUser } from '@/features/auth/current-user';
 import { applyApiErrors } from '@/features/auth/form-errors';
+import { updateMe } from '@/features/auth/use-me';
 import { changePassword } from '@/lib/api/auth';
 
 const formSchema = z
@@ -38,6 +40,8 @@ type FormValues = z.infer<typeof formSchema>;
 const EMPTY: FormValues = { currentPassword: '', newPassword: '', confirmPassword: '' };
 
 export function PasswordForm() {
+  const me = useCurrentUser();
+  const queryClient = useQueryClient();
   const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: EMPTY });
   const change = useMutation({
     mutationFn: ({ currentPassword, newPassword }: FormValues) =>
@@ -47,7 +51,15 @@ export function PasswordForm() {
   const onSubmit = (values: FormValues) => {
     change.mutate(values, {
       onSuccess: () => {
-        toast.success('Password changed. Other devices were signed out.');
+        // Whoever asked for another address knew the old password, so the server drops a
+        // change that was waiting; the Email card must not go on showing it.
+        const cancelled = me.pendingEmail !== null;
+        if (cancelled) updateMe(queryClient, (user) => ({ ...user, pendingEmail: null }));
+        toast.success(
+          cancelled
+            ? 'Password changed. Other devices were signed out, and the change of email address that was waiting is cancelled.'
+            : 'Password changed. Other devices were signed out.',
+        );
         form.reset(EMPTY);
       },
       onError: (error) => applyApiErrors(error, form.setError, ['currentPassword', 'newPassword']),

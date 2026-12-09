@@ -68,6 +68,15 @@ describe('moderation: block, mute, report (ADR 0016)', () => {
   it('a block cuts everything between the two, both ways, until it is lifted', async () => {
     const alicePost = await createPost(aliceAgent, 'Alice here #blocktest');
     const bobPost = await createPost(bobAgent, 'Bob here #blocktest');
+    const carolPost = await createPost(carolAgent, 'Carol here');
+    const bobAtCarols = commentSchema.parse(
+      (
+        await bobAgent
+          .post(`/api/v1/posts/${carolPost.id}/comments`)
+          .send({ content: "bob was at carol's" })
+          .expect(201)
+      ).body,
+    );
     const bobsComment = commentSchema.parse(
       (
         await bobAgent
@@ -116,6 +125,25 @@ describe('moderation: block, mute, report (ADR 0016)', () => {
     expect(await postIds(aliceAgent, '/search/posts?q=blocktest')).toEqual([alicePost.id]);
     await aliceAgent.get(`/api/v1/posts/${bobPost.id}`).expect(404);
     await bobAgent.get(`/api/v1/posts/${alicePost.id}`).expect(404);
+
+    // Nor what is under a post or behind it: its comments, one of them by its id, the history
+    // of either. That holds for bob's own comment under alice's post, too.
+    await bobAgent.get(`/api/v1/posts/${alicePost.id}/comments`).expect(404);
+    await bobAgent.get(`/api/v1/posts/${alicePost.id}/revisions`).expect(404);
+    await aliceAgent.get(`/api/v1/posts/${bobPost.id}/revisions`).expect(404);
+    for (const path of ['', '/revisions', '/replies']) {
+      // oxlint-disable-next-line no-await-in-loop -- three requests, in order
+      await bobAgent.get(`/api/v1/comments/${bobsComment.id}${path}`).expect(404);
+    }
+    // And a comment the lists leave out is not there by its id either, wherever it was left.
+    for (const comment of [bobsComment, bobAtCarols]) {
+      for (const path of ['', '/revisions', '/replies']) {
+        // oxlint-disable-next-line no-await-in-loop -- a handful of requests, in order
+        await aliceAgent.get(`/api/v1/comments/${comment.id}${path}`).expect(404);
+      }
+    }
+    await carolAgent.get(`/api/v1/comments/${bobAtCarols.id}`).expect(200);
+    await bobAgent.get(`/api/v1/comments/${bobAtCarols.id}`).expect(200);
 
     // Neither can act on the other's things.
     await aliceAgent.put(`/api/v1/posts/${bobPost.id}/like`).expect(403);
@@ -176,6 +204,7 @@ describe('moderation: block, mute, report (ADR 0016)', () => {
       followsMe: false,
     });
     await aliceAgent.get(`/api/v1/posts/${bobPost.id}`).expect(200);
+    await aliceAgent.get(`/api/v1/comments/${bobAtCarols.id}`).expect(200);
     expect(await postIds(aliceAgent, `/users/${bob.id}/posts`)).toContain(bobPost.id);
     await aliceAgent.get(`/api/v1/conversations/${thread.id}`).expect(200);
   });

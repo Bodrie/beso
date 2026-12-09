@@ -171,6 +171,7 @@ export const authHandlers = [
       });
     }
     mockDb.calls.passwordChanges += 1;
+    mockDb.user.pendingEmail = null;
     return new HttpResponse(null, { status: 204 });
   }),
 

@@ -361,14 +361,19 @@ export class CommentsService {
 
   /**
    * 404 unless the viewer may open the post the comment is under (`PostsService.assertReadable`):
-   * a comment is read where its post is.
+   * a comment is read where its post is. And unless its author is someone the lists show the
+   * viewer: a comment they leave out is not there by its id either.
    */
   private async assertReadable(viewerId: string, commentId: string): Promise<void> {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
-      select: { post: { select: { authorId: true } } },
+      select: { authorId: true, post: { select: { authorId: true } } },
     });
-    if (!comment || !(await this.visibility.canRead(viewerId, comment.post.authorId))) {
+    if (
+      !comment ||
+      !(await this.visibility.canRead(viewerId, comment.post.authorId)) ||
+      (await this.visibility.isBlockedFor(viewerId, comment.authorId))
+    ) {
       throw notFound('Comment not found');
     }
   }

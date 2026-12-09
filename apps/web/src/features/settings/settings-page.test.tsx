@@ -75,6 +75,22 @@ describe('SettingsPage', () => {
     expect(screen.getByLabelText('Current password')).toHaveValue('');
   });
 
+  it('drops a change of email address that was waiting when the password changes', async () => {
+    // `signedInAs` keeps the stored copy of a known user, so the flag is set on that copy.
+    signedInAs(alice).pendingEmail = 'new-alice@example.com';
+    renderApp('/settings');
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    expect(screen.getByText(/Waiting for confirmation/)).toBeInTheDocument();
+
+    await fill(user, ['Password123!', 'NewPassword456!', 'NewPassword456!']);
+    expect(
+      await screen.findByText(/the change of email address that was waiting is cancelled/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for confirmation/)).not.toBeInTheDocument();
+    expect(mockDb.user?.pendingEmail).toBeNull();
+  });
+
   it('offers the theme choice and signing out everywhere', async () => {
     signedInAs(alice);
     renderApp('/settings');

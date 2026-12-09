@@ -233,14 +233,16 @@ export class AuthService {
       select: { passwordHash: true },
     });
     await assertPassword(user.passwordHash, input.currentPassword, 'currentPassword');
+    // A change of address asked for with the old password goes with it: the notice to the old
+    // address tells the owner that a new password cancels the request.
     await this.prisma.user.update({
       where: { id: userId },
-      data: { passwordHash: await hashPassword(input.newPassword) },
+      data: { passwordHash: await hashPassword(input.newPassword), pendingEmail: null },
     });
     // Nothing mailed earlier may still act on the account: a reset link would change the
-    // password again, a confirmation link would sign a browser in (review L1).
-    await this.emailTokens.voidAll(userId, 'password_reset');
-    await this.emailTokens.voidAll(userId, 'verify_email');
+    // password again, a confirmation link would sign a browser in (review L1), and the link of
+    // a pending change would move the account to another address.
+    await this.emailTokens.voidAll(userId, 'password_reset', 'verify_email', 'change_email');
     await this.refreshTokens.revokeOthers(userId, rawRefreshToken);
     this.notifyPasswordChanged(userId);
   }
@@ -268,7 +270,9 @@ export class AuthService {
     const signInId = rawRefreshToken
       ? await this.refreshTokens.liveSignIn(rawRefreshToken, userId)
       : null;
-    if (!signInId) return null;
+    // A suspension ends every session, so there should be none to continue; asked all the same,
+    // so that this door never depends on another one being shut.
+    if (!signInId || (await this.isSuspended(userId))) return null;
     const user = await this.users.getPrivateById(userId);
     return { user, accessToken: await this.signAccessToken(user, signInId) };
   }
@@ -310,8 +314,11 @@ export class AuthService {
 
   /**
    * Sets the new password, counts the address as verified (the link proved it), voids the
-   * other reset links, ends every existing session and opens a new one for the browser that
-   * completed the form.
+   * other mailed links, drops a change of address that was waiting, ends every existing session
+   * and signs in the browser that completed the form. The sign-in is the ordinary one
+   * (`signInAs`): a suspended member has a new password afterwards and still no session, because
+   * the reset may be how an owner takes the account back from whoever got it suspended, while the
+   * suspension is the admins' to lift.
    */
   async resetPassword(
     rawToken: string,
@@ -325,7 +332,11 @@ export class AuthService {
       // written: an account that had no password is one Google made, the owner is setting
       // their first one, and its Google account is theirs to keep.
       this.prisma.identity.deleteMany({ where: { userId, user: { passwordHash: { not: null } } } }),
-      this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      // Whoever asked to move the account to another address did it with the old password.
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash, pendingEmail: null },
+      }),
       this.prisma.user.updateMany({
         where: { id: userId, emailVerifiedAt: null },
         data: { emailVerifiedAt: new Date() },
@@ -335,11 +346,10 @@ export class AuthService {
       this.prisma.passkey.deleteMany({ where: { userId } }),
     ]);
     if (confirmed.count === 1) await this.opened(userId);
-    await this.emailTokens.voidAll(userId, 'password_reset');
-    await this.emailTokens.voidAll(userId, 'verify_email');
+    await this.emailTokens.voidAll(userId, 'password_reset', 'verify_email', 'change_email');
     await this.refreshTokens.revokeAll(userId);
     this.notifyPasswordChanged(userId);
-    return this.session(userId, meta);
+    return this.signInAs(userId, meta);
   }
 
   /** The caller's profile for GET /auth/me; a token for a deleted account is treated as no session. */
@@ -352,11 +362,15 @@ export class AuthService {
 
   /** A suspension ends the session wherever it is checked: sign-in, refresh and `me` (ADR 0016). */
   private async assertNotSuspended(userId: string): Promise<void> {
+    if (await this.isSuspended(userId)) throw suspended();
+  }
+
+  private async isSuspended(userId: string): Promise<boolean> {
     const row = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { suspendedAt: true },
     });
-    if (row?.suspendedAt) throw suspended();
+    return row?.suspendedAt != null;
   }
 
   /**
@@ -441,7 +455,9 @@ export class AuthService {
       where: { id: userId },
       data: { email: newEmail, pendingEmail: null, emailVerifiedAt: new Date() },
     });
-    await this.emailTokens.voidAll(userId, 'change_email');
+    // What was mailed to the address the account just left must not act on it any more: a reset
+    // link there would hand the account to whoever reads that inbox.
+    await this.emailTokens.voidAll(userId, 'change_email', 'password_reset', 'verify_email');
     if (user.emailVerifiedAt === null) await this.opened(userId);
     void this.email
       .sendEmailChanged({ email: user.email, name: user.name }, newEmail)

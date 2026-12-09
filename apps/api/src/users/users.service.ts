@@ -278,11 +278,13 @@ export class UsersService {
         }
       : {};
 
-    // Neither side of a block finds the other (ADR 0016).
+    // Neither side of a block finds the other (ADR 0016), and nobody finds an account whose
+    // address was never confirmed: it can do nothing yet, and anyone can make as many as they like.
     const rows = await this.prisma.user.findMany({
       where: {
         AND: [
           search,
+          { emailVerifiedAt: { not: null } },
           { id: { notIn: await this.visibility.blockedIds(viewerId) } },
           cursor ? keysetAfter(cursor, (userId) => ({ id: { lt: userId } })) : {},
         ],
@@ -296,12 +298,14 @@ export class UsersService {
 
   /**
    * Users the viewer neither follows nor is followed by, nor blocked or muted, nor already asked
-   * (a private account that has not answered yet, ADR 0025).
+   * (a private account that has not answered yet, ADR 0025). Confirmed accounts only: the newest
+   * come first, and that place is not for whoever just filled in the form.
    */
   async suggestions(viewerId: string, limit: number): Promise<Paginated<UserPublic>> {
     const rows = await this.prisma.user.findMany({
       where: {
         id: { not: viewerId, notIn: await this.visibility.silencedIds(viewerId) },
+        emailVerifiedAt: { not: null },
         followers: { none: { followerId: viewerId } },
         following: { none: { followeeId: viewerId } },
         followRequestedBy: { none: { requesterId: viewerId } },

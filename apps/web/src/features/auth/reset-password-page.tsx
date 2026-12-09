@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type ResetPasswordFormInput, resetPasswordFormSchema } from '@beso/shared';
-import { Loader2Icon, MailWarningIcon } from 'lucide-react';
+import { Loader2Icon, LockIcon, MailWarningIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -40,6 +40,7 @@ export function ResetPasswordPage() {
   const [linkError, setLinkError] = useState<string | null>(
     token ? null : 'This link is incomplete.',
   );
+  const [suspended, setSuspended] = useState(false);
   const form = useForm<ResetPasswordFormInput>({
     resolver: zodResolver(resetPasswordFormSchema),
     defaultValues: { token, newPassword: '', confirmPassword: '' },
@@ -52,11 +53,32 @@ export function ResetPasswordPage() {
         onSuccess: () => void navigate('/', { replace: true }),
         onError: (error) => {
           if (isApiClientError(error) && error.fields.token) setLinkError(error.fields.token);
+          // The server saves the password and then refuses the sign-in, in that order.
+          else if (isApiClientError(error) && error.error.code === 'SUSPENDED') setSuspended(true);
           else applyApiErrors(error, form.setError, ['newPassword']);
         },
       },
     );
   };
+
+  if (suspended) {
+    return (
+      <AuthLayout
+        title="Your new password is saved"
+        subtitle="This account is suspended, so nobody can sign in to it for now."
+        footer={
+          <Link to="/login" className="text-foreground font-medium underline underline-offset-4">
+            Back to sign in
+          </Link>
+        }
+      >
+        <div className="bg-muted text-muted-foreground flex items-start gap-3 rounded-lg p-4 text-sm">
+          <LockIcon className="text-foreground mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <p>If the suspension is lifted, sign in with the password you just chose.</p>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   if (linkError) {
     return (

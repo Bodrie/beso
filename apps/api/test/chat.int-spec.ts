@@ -1392,6 +1392,63 @@ describe('chat privacy over the socket (R23)', () => {
     }
   });
 
+  it('shows neither side of a block the other as online, whenever the block is set or lifted', async () => {
+    const people = await Promise.all([1, 2, 3].map(() => createUser(t.prisma)));
+    const [dora, eli, fay] = people as [CreatedUser, CreatedUser, CreatedUser];
+    const [doraSession, eliSession, faySession] = await Promise.all(
+      people.map((person) => sessionFor(t, person)),
+    );
+    if (!doraSession || !eliSession || !faySession) throw new Error('three sessions expected');
+    await doraSession.agent.put(`/api/v1/users/${eli.id}/block`).expect(204);
+
+    const [doraSocket, eliSocket, faySocket] = [doraSession, eliSession, faySession].map(
+      (session) => connect(t, { token: session.token }),
+    ) as [Socket, Socket, Socket];
+    sockets.push(doraSocket, eliSocket, faySocket);
+    // Every list each of the two ever gets, to show the other is in none of them.
+    const seen = { dora: [] as string[], eli: [] as string[] };
+    doraSocket.on(SOCKET_EVENTS.presenceUpdate, (p: unknown) => seen.dora.push(...presenceIds(p)));
+    eliSocket.on(SOCKET_EVENTS.presenceUpdate, (p: unknown) => seen.eli.push(...presenceIds(p)));
+    const shows = (socket: Socket, ...expected: CreatedUser[]) => {
+      const ids = expected.map((person) => person.id).toSorted();
+      return waitFor<unknown>(
+        socket,
+        SOCKET_EVENTS.presenceUpdate,
+        (p) => presenceIds(p).join() === ids.join(),
+      );
+    };
+
+    const settled = [
+      shows(doraSocket, dora, fay),
+      shows(eliSocket, eli, fay),
+      shows(faySocket, dora, eli, fay),
+    ];
+    await Promise.all([connected(doraSocket), connected(eliSocket), connected(faySocket)]);
+    await Promise.all(settled);
+    // A second tab is answered alone, by the same rule.
+    const doraTab = connect(t, { token: doraSession.token });
+    sockets.push(doraTab);
+    const tabList = shows(doraTab, dora, fay);
+    await connected(doraTab);
+    await tabList;
+    expect(seen.dora).not.toContain(eli.id);
+    expect(seen.eli).not.toContain(dora.id);
+
+    // Lifted while both are online: each is in the other's list again, without a reconnect.
+    const together = [shows(doraSocket, dora, eli, fay), shows(eliSocket, dora, eli, fay)];
+    await doraSession.agent.delete(`/api/v1/users/${eli.id}/block`).expect(204);
+    await Promise.all(together);
+
+    // And set from the other side: gone from both lists, still in everybody else's.
+    const apart = [
+      shows(doraSocket, dora, fay),
+      shows(eliSocket, eli, fay),
+      shows(faySocket, dora, eli, fay),
+    ];
+    await eliSession.agent.put(`/api/v1/users/${dora.id}/block`).expect(204);
+    await Promise.all(apart);
+  });
+
   it('tells of a read only as far as "Seen" is shown between the two (R23)', async () => {
     const showSeen = (value: boolean) =>
       bobSession.agent.patch('/api/v1/users/me/settings').send({ showSeen: value }).expect(200);

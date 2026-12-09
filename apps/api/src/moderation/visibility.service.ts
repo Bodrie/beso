@@ -12,7 +12,8 @@ export type Relationship = { blocked: boolean; blockedMe: boolean; muted: boolea
  * id lists and put them into their `where`s, so every list answers the same question the same
  * way. Which list a query wants:
  *
- * - people (search, lists of people): `blockedIds`;
+ * - people (search, lists of people): `blockedIds` (`isBlockedFor` for one of them,
+ *   `blockedAmong` for a list every one of them gets);
  * - people whose doings the viewer does not want (suggestions, who a notification or an activity
  *   is from): `silencedIds`;
  * - authors in a list of posts or an embed: `hiddenAuthorIds`;
@@ -44,6 +45,49 @@ export class VisibilityService {
         ...suspended.map((row) => row.id),
       ]),
     ];
+  }
+
+  /**
+   * `blockedIds` asked about one member: whether nothing of `otherId` reaches the viewer (a block
+   * either way, or a suspension). For what is read by id and would be left out of a list.
+   */
+  async isBlockedFor(viewerId: string, otherId: string): Promise<boolean> {
+    if (viewerId === otherId) return false;
+    const count = await this.prisma.user.count({
+      where: {
+        id: otherId,
+        OR: [
+          { suspendedAt: { not: null } },
+          { blocking: { some: { blockedId: viewerId } } },
+          { blockedBy: { some: { blockerId: viewerId } } },
+        ],
+      },
+    });
+    return count > 0;
+  }
+
+  /**
+   * Among `userIds`, who must not be shown whom: for every member on either side of a block
+   * with another one of them, the ids across it. One query however many there are, for a list
+   * that goes to all of them at once (who is online).
+   */
+  async blockedAmong(userIds: readonly string[]): Promise<Map<string, Set<string>>> {
+    const across = new Map<string, Set<string>>();
+    if (userIds.length < 2) return across;
+    const rows = await this.prisma.block.findMany({
+      where: { blockerId: { in: [...userIds] }, blockedId: { in: [...userIds] } },
+      select: { blockerId: true, blockedId: true },
+    });
+    const hide = (from: string, who: string): void => {
+      const hidden = across.get(from);
+      if (hidden) hidden.add(who);
+      else across.set(from, new Set([who]));
+    };
+    for (const { blockerId, blockedId } of rows) {
+      hide(blockerId, blockedId);
+      hide(blockedId, blockerId);
+    }
+    return across;
   }
 
   /** People the viewer hears nothing from: the blocked set plus whom the viewer muted. */

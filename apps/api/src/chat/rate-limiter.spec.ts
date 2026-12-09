@@ -10,14 +10,7 @@ describe('SocketRateLimiter', () => {
     expect(limiter.allow('a', 1000)).toBe(true);
   });
 
-  it('forgets a key', () => {
-    const limiter = new SocketRateLimiter(1, 1000);
-    expect(limiter.allow('a', 0)).toBe(true);
-    limiter.forget('a');
-    expect(limiter.allow('a', 1)).toBe(true);
-  });
-
-  it('drops expired windows of keys nobody forgets, without resetting live ones', () => {
+  it('drops the windows that ran out, without resetting live ones', () => {
     const limiter = new SocketRateLimiter(1, 1000);
     const windows = (limiter as unknown as { windows: Map<string, unknown> }).windows;
     expect(limiter.allow('gone', 1000)).toBe(true);

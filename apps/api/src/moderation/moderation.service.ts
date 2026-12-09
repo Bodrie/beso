@@ -4,7 +4,11 @@ import type { CreateReportData, CursorQuery, Paginated, Report, UserSummary } fr
 import { AssetsService } from '../assets/assets.service.js';
 import { badRequest, conflict, notFound } from '../common/errors.js';
 import { decodeCursor, keysetAfter, paginateBy } from '../common/pagination.js';
-import { FollowRequestEndedEvent, UserUnfollowedEvent } from '../events/user.events.js';
+import {
+  BlockChangedEvent,
+  FollowRequestEndedEvent,
+  UserUnfollowedEvent,
+} from '../events/user.events.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toUserSummary, userSummarySelect } from '../users/users.mapper.js';
 import { UsersService } from '../users/users.service.js';
@@ -24,8 +28,8 @@ export class ModerationService {
   /**
    * Idempotent. The follows between the two go with the block, through the same event as an
    * unfollow so their activity and notification rows go too, and so do requests to follow
-   * that were still waiting (ADR 0025); the block itself is nobody's business, so it raises no
-   * event of its own.
+   * that were still waiting (ADR 0025). The block itself is nobody's business: its one event
+   * tells no person, it has the list of who is online drawn again for the two.
    */
   async block(viewerId: string, targetId: string): Promise<void> {
     if (viewerId === targetId) throw badRequest('You cannot block yourself');
@@ -44,8 +48,8 @@ export class ModerationService {
         ],
       },
     };
-    const { follows, requests } = await this.prisma.$transaction(async (tx) => {
-      await tx.block.createMany({
+    const { follows, requests, created } = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.block.createMany({
         data: { blockerId: viewerId, blockedId: targetId },
         skipDuplicates: true,
       });
@@ -59,7 +63,7 @@ export class ModerationService {
         select: { requesterId: true, targetId: true },
       });
       await tx.followRequest.deleteMany({ where: between.requests });
-      return { follows: followRows, requests: requestRows };
+      return { follows: followRows, requests: requestRows, created: count > 0 };
     });
     for (const follow of follows) {
       // oxlint-disable-next-line no-await-in-loop -- at most two
@@ -75,11 +79,22 @@ export class ModerationService {
         new FollowRequestEndedEvent(request.requesterId, request.targetId),
       );
     }
+    if (created) await this.blockChanged(viewerId, targetId);
     this.logger.log({ userId: viewerId, targetId }, 'Member blocked');
   }
 
   async unblock(viewerId: string, targetId: string): Promise<void> {
-    await this.prisma.block.deleteMany({ where: { blockerId: viewerId, blockedId: targetId } });
+    const { count } = await this.prisma.block.deleteMany({
+      where: { blockerId: viewerId, blockedId: targetId },
+    });
+    if (count > 0) await this.blockChanged(viewerId, targetId);
+  }
+
+  private async blockChanged(blockerId: string, blockedId: string): Promise<void> {
+    await this.events.emitAsync(
+      BlockChangedEvent.EVENT,
+      new BlockChangedEvent(blockerId, blockedId),
+    );
   }
 
   async mute(viewerId: string, targetId: string): Promise<void> {

@@ -11,6 +11,7 @@ import {
   reportSchema,
 } from '@beso/shared';
 import request from 'supertest';
+import { EmailTokensService } from '../src/auth/email-tokens.service.js';
 import { type TestApp, createTestApp } from './setup/app.js';
 import {
   TEST_PASSWORD,
@@ -233,5 +234,37 @@ describe('admin: the role, the queue, and what an admin may do (ADR 0016)', () =
       'user_suspended',
       'user_unsuspended',
     ]);
+  });
+
+  it('opens no session for a suspended member through a password reset, which still sets the password', async () => {
+    const dave = await createUser(t.prisma);
+    await aliceAgent.post(`/api/v1/admin/users/${dave.id}/suspend`).expect(204);
+    const link = await t.app.get(EmailTokensService).issue(dave.id, 'password_reset');
+
+    const browser = request.agent(t.server);
+    const refused = await browser
+      .post('/api/v1/auth/reset-password')
+      .send({ token: link, newPassword: 'Brand-new-9' })
+      .expect(403);
+    expect(codeOf(refused.body)).toBe('SUSPENDED');
+    expect(refused.headers['set-cookie']).toBeUndefined();
+    expect(await t.prisma.refreshToken.count({ where: { userId: dave.id } })).toBe(0);
+    await browser.get('/api/v1/auth/me').expect(401);
+    await browser.post('/api/v1/posts').send({ content: 'Still here' }).expect(401);
+
+    // The link is spent, and the password it set is the member's once the suspension is lifted.
+    await aliceAgent.post(`/api/v1/admin/users/${dave.id}/unsuspend`).expect(204);
+    await request(t.server)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: link, newPassword: 'Another-one-8' })
+      .expect(400);
+    await request(t.server)
+      .post('/api/v1/auth/login')
+      .send({ email: dave.email, password: TEST_PASSWORD })
+      .expect(401);
+    await request(t.server)
+      .post('/api/v1/auth/login')
+      .send({ email: dave.email, password: 'Brand-new-9' })
+      .expect(200);
   });
 });

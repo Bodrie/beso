@@ -110,10 +110,13 @@ export class EmailTokensService {
     return token.userId;
   }
 
-  /** After a password change or reset nothing mailed earlier may still reset it. */
-  async voidAll(userId: string, kind: EmailTokenKind): Promise<void> {
+  /**
+   * Spends every open link of these kinds: after a new password or a new address, nothing mailed
+   * earlier may still act on the account.
+   */
+  async voidAll(userId: string, ...kinds: EmailTokenKind[]): Promise<void> {
     await this.prisma.emailToken.updateMany({
-      where: { userId, kind, usedAt: null },
+      where: { userId, kind: { in: kinds }, usedAt: null },
       data: { usedAt: new Date() },
     });
   }

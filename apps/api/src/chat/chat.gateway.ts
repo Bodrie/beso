@@ -20,6 +20,7 @@ import {
   type PostLinkPayload,
   SOCKET_EVENTS,
   type TypingUpdate,
+  type UserSummary,
   markReadPayloadSchema,
   sendMessagePayloadSchema,
   typingPayloadSchema,
@@ -41,7 +42,12 @@ import {
 } from '../events/conversation.events.js';
 import { NotificationCreatedEvent } from '../events/notification.events.js';
 import { PostLinkResolvedEvent } from '../events/post.events.js';
-import { ProfileUpdatedEvent, UserSettingsChangedEvent } from '../events/user.events.js';
+import {
+  BlockChangedEvent,
+  ProfileUpdatedEvent,
+  UserSettingsChangedEvent,
+} from '../events/user.events.js';
+import { VisibilityService } from '../moderation/visibility.service.js';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
 import { UsersService } from '../users/users.service.js';
 import { authenticateSocket } from './handshake.js';
@@ -72,7 +78,7 @@ export const MAX_SOCKETS_PER_USER = 5;
 export const CONNECT_LIMIT = { limit: 30, windowMs: 60_000 };
 /** Presence changes within this window go out as one broadcast of the list. */
 export const PRESENCE_BROADCAST_DELAY_MS = 1000;
-const SEND_LIMIT = { limit: 60, windowMs: 60_000 };
+export const SEND_LIMIT = { limit: 60, windowMs: 60_000 };
 const READ_LIMIT = { limit: 120, windowMs: 60_000 };
 /** A composer signals at most every few seconds; anything faster is a misbehaving client. */
 const TYPING_LIMIT = { limit: 120, windowMs: 60_000 };
@@ -102,18 +108,20 @@ export class ChatGateway
   private readonly sendLimiter = new SocketRateLimiter(SEND_LIMIT.limit, SEND_LIMIT.windowMs);
   private readonly readLimiter = new SocketRateLimiter(READ_LIMIT.limit, READ_LIMIT.windowMs);
   private readonly typingLimiter = new SocketRateLimiter(TYPING_LIMIT.limit, TYPING_LIMIT.windowMs);
-  /** Never forgotten on disconnect (that would reset it for a loop); expired windows are swept. */
   private readonly connectLimiter: SocketRateLimiter;
   private readonly maxSocketsPerUser: number;
   /** Accepted handshakes per user. Presence fills in later (after a lookup), so the cap counts here. */
   private readonly socketsByUser = new Map<string, number>();
   private presenceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Lists go out one after the other, so a slow lookup never lets an older list arrive last. */
+  private presenceQueue: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly tokens: AccessTokensService,
     private readonly users: UsersService,
     private readonly presence: PresenceService,
     private readonly conversations: ConversationsService,
+    private readonly visibility: VisibilityService,
     config: ConfigService<Env, true>,
   ) {
     this.maxSocketsPerUser = config.get('SOCKET_MAX_PER_USER', { infer: true });
@@ -184,7 +192,7 @@ export class ChatGateway
         this.broadcastPresence();
       } else {
         // Another tab of a user who is already online: only that tab needs the list.
-        socket.emit(SOCKET_EVENTS.presenceUpdate, this.presence.list());
+        socket.emit(SOCKET_EVENTS.presenceUpdate, await this.presenceFor(userId));
       }
     } catch (error) {
       this.logger.error({ err: error, userId }, 'Could not set up a socket connection');
@@ -201,14 +209,9 @@ export class ChatGateway
     const open = (this.socketsByUser.get(userId) ?? 1) - 1;
     if (open > 0) this.socketsByUser.set(userId, open);
     else this.socketsByUser.delete(userId);
-    const wentOffline = this.presence.remove(userId, socket.id);
-    // The member's last socket, shown in the list or not (R23): their limiters go with it.
-    if (wentOffline || open <= 0) {
-      this.sendLimiter.forget(userId);
-      this.readLimiter.forget(userId);
-      this.typingLimiter.forget(userId);
-    }
-    if (wentOffline) this.broadcastPresence();
+    // The limiters keep counting: a member who closes the socket and opens another one is in
+    // the same minute as before, with what is left of its allowance.
+    if (this.presence.remove(userId, socket.id)) this.broadcastPresence();
   }
 
   @SubscribeMessage(SOCKET_EVENTS.messageSend)
@@ -400,6 +403,20 @@ export class ChatGateway
     }
   }
 
+  /**
+   * A block set or lifted between two members who are both online: each one's list changes, and
+   * nobody else's.
+   */
+  @OnEvent(BlockChangedEvent.EVENT)
+  onBlockChanged(event: BlockChangedEvent): void {
+    if (
+      this.presence.socketCount(event.blockerId) > 0 &&
+      this.presence.socketCount(event.blockedId) > 0
+    ) {
+      this.broadcastPresence();
+    }
+  }
+
   /** A socket never outlives the access token it was opened with. */
   private expireWithToken(socket: ChatSocket): void {
     const expiresAt = socket.data.expiresAt;
@@ -426,12 +443,38 @@ export class ChatGateway
     if (this.presenceTimer) return;
     this.presenceTimer = setTimeout(() => {
       this.presenceTimer = undefined;
-      try {
-        this.server.to(PRESENCE_ROOM).emit(SOCKET_EVENTS.presenceUpdate, this.presence.list());
-      } catch (error) {
-        this.logger.warn({ err: error }, 'Could not broadcast presence');
-      }
+      this.presenceQueue = this.presenceQueue.then(() => this.sendPresence());
     }, PRESENCE_BROADCAST_DELAY_MS);
+  }
+
+  /**
+   * The list as each member may see it (ADR 0029): the members on either side of a block with
+   * someone online get a list of their own without them, everybody else the same broadcast.
+   * Never rejects; the next change sends the list again.
+   */
+  private async sendPresence(): Promise<void> {
+    try {
+      const online = this.presence.list();
+      const across = await this.visibility.blockedAmong(online.map((user) => user.id));
+      const everyone = this.server.to(PRESENCE_ROOM);
+      const rest = across.size > 0 ? everyone.except(userRooms([...across.keys()])) : everyone;
+      rest.emit(SOCKET_EVENTS.presenceUpdate, online);
+      for (const [userId, hidden] of across) {
+        this.server.to(userRoom(userId)).emit(
+          SOCKET_EVENTS.presenceUpdate,
+          online.filter((user) => !hidden.has(user.id)),
+        );
+      }
+    } catch (error) {
+      this.logger.warn({ err: error }, 'Could not broadcast presence');
+    }
+  }
+
+  /** The list for one member's socket, without whoever is across a block from them. */
+  private async presenceFor(userId: string): Promise<UserSummary[]> {
+    const online = this.presence.list();
+    const hidden = (await this.visibility.blockedAmong(online.map((user) => user.id))).get(userId);
+    return hidden ? online.filter((user) => !hidden.has(user.id)) : online;
   }
 
   onModuleDestroy(): void {

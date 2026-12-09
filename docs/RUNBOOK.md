@@ -177,7 +177,7 @@ writes, by design) and `PUBLIC_ASSETS_URL=https://social.bodrie.dev/api/v1/uploa
 | Network | WebSockets | on (default) | socket.io |
 | Speed → Optimization → Content Optimization | Rocket Loader | **off** | it rewrites script tags and breaks the SPA |
 | Security → Settings → Bot traffic (older UI: Security → Bots) | Bot Fight Mode | off to start | it can challenge `fetch` and the socket.io polling fallback; turn it on later and watch the logs |
-| Caching | defaults | – | `/api/*` responses carry no cacheable extension and are not cached; `/api/v1/uploads/*.webp` is cached at the edge and is immutable by key, which is what we want |
+| Caching | defaults | – | `/api/*` responses carry no cacheable extension and are not cached; `/api/v1/uploads/*.webp` is cached at the edge and is immutable by key, which is what we want. The one exception is `/api/v1/uploads/story/*`: a story's picture is deleted after its day, so the web server answers it `Cache-Control: private, max-age=3600`, and Cloudflare does not cache a response marked `private`. To see it, share a story with a picture, copy the picture's address and run `curl -sI <address>`: `cf-cache-status` must not be `HIT` on a second request, and `cache-control` should read as above (if it shows a longer `max-age`, set Caching → Configuration → Browser Cache TTL to *Respect Existing Headers*). Do not add a Cache Rule that caches everything under `/api/v1/uploads/`: it would bring the edge copy back |
 
 These are zone-wide settings: they also apply to whatever you put on the apex later.
 Nothing on the box needs to know about TLS or the public IP.

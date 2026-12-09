@@ -66,6 +66,18 @@ export class FollowRequestEndedEvent {
   ) {}
 }
 
+/**
+ * A block between two members was set or lifted. No person is told (a block is nobody's
+ * business); it exists for what both are shown live, such as who is online.
+ */
+export class BlockChangedEvent {
+  static readonly EVENT = 'block.changed';
+  constructor(
+    readonly blockerId: string,
+    readonly blockedId: string,
+  ) {}
+}
+
 export class UserUnfollowedEvent {
   static readonly EVENT = 'user.unfollowed';
   constructor(

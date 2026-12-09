@@ -20,6 +20,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { Public } from '../auth/public.decorator.js';
 import { notFound, toApiError, validationError } from '../common/errors.js';
 import { UploadResponseDto, VoiceUploadResponseDto } from '../common/responses.dto.js';
+import { cacheControlFor } from './cache-control.js';
 import { openPreset } from './presets.js';
 import { PresetPathDto, UploadPathDto, UploadQueryDto } from './uploads.dto.js';
 import { UploadsService } from './uploads.service.js';
@@ -89,7 +90,10 @@ export class UploadsController {
     return new StreamableFile(stream, { type: 'image/webp', disposition: 'inline' });
   }
 
-  /** Uploads are public and immutable (new content always gets a new key), so they are not rate limited. */
+  /**
+   * Uploads are public and never change under their key (new content always gets a new one),
+   * so they are not rate limited. How long they are kept is `cacheControlFor`'s to say.
+   */
   @Public()
   @SkipThrottle()
   @Get(':kind/:file')
@@ -102,8 +106,8 @@ export class UploadsController {
     if (!UPLOAD_KEY_PATTERN.test(key)) throw notFound('File not found');
     const stream = await this.uploads.open(key);
     if (!stream) throw notFound('File not found');
-    // Only a file that exists is immutable; a 404 must not be cached for a year (review L11).
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    // Only a file that exists is kept; a 404 must not be cached for a year (review L11).
+    res.setHeader('Cache-Control', cacheControlFor(params.kind));
     return new StreamableFile(stream, {
       type: key.endsWith('.ogg') ? 'audio/ogg' : 'image/webp',
       disposition: 'inline',

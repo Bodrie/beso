@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { uuidSchema } from './common.js';
 import { tooLong } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
@@ -23,9 +23,9 @@ export const REACTIONS: ReadonlyArray<{ type: ReactionType; emoji: string; label
 
 /** Per-type counts (every type present, possibly 0), the total and the viewer's own reaction. */
 export const reactionSummarySchema = z.object({
-  counts: z.record(reactionTypeSchema, z.int().nonnegative()),
-  total: z.int().nonnegative(),
-  mine: reactionTypeSchema.nullable(),
+  counts: z.record(reactionTypeSchema, z.int().check(z.nonnegative())),
+  total: z.int().check(z.nonnegative()),
+  mine: z.nullable(reactionTypeSchema),
 });
 export type ReactionSummary = z.infer<typeof reactionSummarySchema>;
 
@@ -52,15 +52,15 @@ export type RevisionList = z.infer<typeof revisionListSchema>;
 export const commentSchema = z.object({
   id: z.uuid(),
   postId: z.uuid(),
-  parentId: z.uuid().nullable(),
+  parentId: z.nullable(z.uuid()),
   content: z.string(),
   author: userSummarySchema,
   /** Null until the first edit. */
-  editedAt: z.iso.datetime().nullable(),
+  editedAt: z.nullable(z.iso.datetime()),
   reactions: reactionSummarySchema,
   /** Members the text mentions (`@username`), resolved when the comment was saved or edited. */
   mentions: z.array(userSummarySchema),
-  replyCount: z.int().nonnegative(),
+  replyCount: z.int().check(z.nonnegative()),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -71,14 +71,16 @@ export type CommentList = z.infer<typeof commentListSchema>;
 
 const commentContentSchema = z
   .string()
-  .trim()
-  .min(1, 'Write something first')
-  .max(COMMENT_MAX_LENGTH, tooLong(COMMENT_MAX_LENGTH, 'Your comment'));
+  .check(
+    z.trim(),
+    z.minLength(1, 'Write something first'),
+    z.maxLength(COMMENT_MAX_LENGTH, tooLong(COMMENT_MAX_LENGTH, 'Your comment')),
+  );
 
 /** `parentId` makes it a reply to that comment (a reply to a reply lands under the same parent). */
 export const createCommentSchema = z.object({
   content: commentContentSchema,
-  parentId: uuidSchema.optional(),
+  parentId: z.optional(uuidSchema),
 });
 export type CreateCommentInput = z.input<typeof createCommentSchema>;
 export type CreateCommentData = z.output<typeof createCommentSchema>;
@@ -96,7 +98,7 @@ export const commentSortSchema = z.enum(COMMENT_SORTS);
 export type CommentSort = z.infer<typeof commentSortSchema>;
 
 /** `top` = most reactions first (ties: newest first). */
-export const commentsQuerySchema = cursorQuerySchema.extend({
-  sort: commentSortSchema.default('newest'),
+export const commentsQuerySchema = z.extend(cursorQuerySchema, {
+  sort: z._default(commentSortSchema, 'newest'),
 });
 export type CommentsQuery = z.output<typeof commentsQuerySchema>;

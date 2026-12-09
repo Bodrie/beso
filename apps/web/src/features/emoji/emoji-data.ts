@@ -1,7 +1,7 @@
 import dataUrl from 'emojibase-data/en/data.json?url';
 import messagesUrl from 'emojibase-data/en/messages.json?url';
 import type { EmojiData, EmojiDataResolver } from 'frimousse';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { drawsAsEmoji } from './emoji-support';
 
 // The parts of Emojibase's dataset (https://emojibase.dev/docs/datasets/) the picker reads;
@@ -9,16 +9,16 @@ import { drawsAsEmoji } from './emoji-support';
 const skinSchema = z.object({
   emoji: z.string(),
   /** 1–5, or several for a pair with two tones. */
-  tone: z.union([z.number(), z.array(z.number())]).optional(),
+  tone: z.optional(z.union([z.number(), z.array(z.number())])),
 });
 const emojiSchema = z.object({
   emoji: z.string(),
   label: z.string(),
   version: z.number(),
-  group: z.number().optional(),
-  subgroup: z.number().optional(),
-  tags: z.array(z.string()).optional(),
-  skins: z.array(skinSchema).optional(),
+  group: z.optional(z.number()),
+  subgroup: z.optional(z.number()),
+  tags: z.optional(z.array(z.string())),
+  skins: z.optional(z.array(skinSchema)),
 });
 const messageSchema = z.object({ key: z.string(), message: z.string(), order: z.number() });
 export const emojiRowsSchema = z.array(emojiSchema);

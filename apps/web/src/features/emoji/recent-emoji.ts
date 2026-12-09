@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 const KEY = 'beso.emoji.recent';
 /** Two rows of the picker. */

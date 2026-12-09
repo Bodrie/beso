@@ -1,7 +1,9 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http } from 'msw/http';
 import { alice, bob, makeUser } from '@/test/fixtures';
-import { mockDb, signedInAs } from '@/test/msw/handlers';
+import { apiError, mockDb, signedInAs } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
 const unverifiedAlice = () => makeUser({ ...alice, emailVerifiedAt: null });
@@ -175,6 +177,27 @@ describe('forgot and reset password', () => {
       'href',
       '/forgot-password',
     );
+  });
+
+  it('tells a suspended member that the password is saved and that nobody is signed in', async () => {
+    server.use(
+      http.post('*/api/v1/auth/reset-password', () =>
+        apiError(403, 'SUSPENDED', 'This account is suspended'),
+      ),
+    );
+    renderApp('/reset-password?token=reset-link');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('New password'), 'Brand-new-1');
+    await user.type(screen.getByLabelText('Confirm new password'), 'Brand-new-1');
+    await user.click(screen.getByRole('button', { name: 'Save new password' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your new password is saved' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/This account is suspended/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
+    expect(mockDb.user).toBeNull();
   });
 
   it('treats a missing token as a broken link right away', async () => {

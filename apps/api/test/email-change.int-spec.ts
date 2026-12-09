@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { apiErrorSchema, meResponseSchema, sessionListSchema } from '@beso/shared';
 import request from 'supertest';
+import { EmailTokensService } from '../src/auth/email-tokens.service.js';
 import { type TestApp, createTestApp } from './setup/app.js';
 import {
   TEST_PASSWORD,
@@ -164,6 +165,86 @@ describe('a pending change that is cancelled or overtaken', () => {
       (m) => m.to === user.email && CHANGED_SUBJECT.test(m.subject),
     );
     expect(changed).toEqual([]);
+  });
+});
+
+describe('a change of address and the password', () => {
+  let t: TestApp;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await t.app.close();
+  });
+
+  const confirm = (token: string | null) =>
+    request(t.server).post('/api/v1/auth/email/confirm').send({ token });
+
+  it('a new password, changed or reset, cancels a change that was waiting', async () => {
+    const user = await createUser(t.prisma);
+    const agent = request.agent(t.server);
+    await login(agent, user.email);
+
+    // Whoever asked knew the password; the owner answers the notice by changing it.
+    const first = `first-${randomUUID().slice(0, 8)}@example.com`;
+    await agent
+      .post('/api/v1/auth/email')
+      .send({ newEmail: first, password: TEST_PASSWORD })
+      .expect(200);
+    const firstMail = await waitForEmail(first, CONFIRM_SUBJECT);
+    await agent
+      .post('/api/v1/auth/password')
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'Changed-pass-1' })
+      .expect(204);
+    expect((await me(agent)).pendingEmail).toBeNull();
+    await confirm(tokenIn(firstMail)).expect(400);
+    await agent.post('/api/v1/auth/email/resend').expect(400);
+
+    // Or by the link the notice points to, without knowing the password any more.
+    const second = `second-${randomUUID().slice(0, 8)}@example.com`;
+    await agent
+      .post('/api/v1/auth/email')
+      .send({ newEmail: second, password: 'Changed-pass-1' })
+      .expect(200);
+    const secondMail = await waitForEmail(second, CONFIRM_SUBJECT);
+    const resetLink = await t.app.get(EmailTokensService).issue(user.id, 'password_reset');
+    const owner = request.agent(t.server);
+    const session = await owner
+      .post('/api/v1/auth/reset-password')
+      .send({ token: resetLink, newPassword: 'Reset-pass-2' })
+      .expect(200);
+    expect(meResponseSchema.parse(session.body).user).toMatchObject({
+      email: user.email,
+      pendingEmail: null,
+    });
+    await confirm(tokenIn(secondMail)).expect(400);
+    expect((await me(owner)).email).toBe(user.email);
+  });
+
+  it('a confirmed change spends the reset links that were mailed to the old address', async () => {
+    const user = await createUser(t.prisma);
+    const agent = request.agent(t.server);
+    await login(agent, user.email);
+    const mailedToOldAddress = await t.app.get(EmailTokensService).issue(user.id, 'password_reset');
+
+    const next = `next-${randomUUID().slice(0, 8)}@example.com`;
+    await agent
+      .post('/api/v1/auth/email')
+      .send({ newEmail: next, password: TEST_PASSWORD })
+      .expect(200);
+    await confirm(tokenIn(await waitForEmail(next, CONFIRM_SUBJECT))).expect(200);
+
+    const refused = await request(t.server)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: mailedToOldAddress, newPassword: 'Not-the-owner-3' })
+      .expect(400);
+    expect(apiErrorSchema.parse(refused.body).fields).toHaveProperty('token');
+    await request(t.server)
+      .post('/api/v1/auth/login')
+      .send({ email: next, password: TEST_PASSWORD })
+      .expect(200);
   });
 });
 

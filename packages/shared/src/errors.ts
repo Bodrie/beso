@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 /** Stable, machine-readable error codes returned by the API. */
 export const ERROR_CODES = [
@@ -32,11 +32,11 @@ export type ErrorCode = z.infer<typeof errorCodeSchema>;
  * forms can attach errors to inputs. `requestId` matches the X-Request-Id header.
  */
 export const apiErrorSchema = z.object({
-  statusCode: z.number().int().min(400).max(599),
+  statusCode: z.number().check(z.int(), z.minimum(400), z.maximum(599)),
   code: errorCodeSchema,
   message: z.string(),
-  fields: z.record(z.string(), z.string()).optional(),
-  requestId: z.string().optional(),
+  fields: z.optional(z.record(z.string(), z.string())),
+  requestId: z.optional(z.string()),
 });
 
 export type ApiError = z.infer<typeof apiErrorSchema>;

@@ -239,4 +239,28 @@ describe('users', () => {
       expect(ids).toEqual([strangerA.id, strangerB.id].toSorted());
     });
   });
+
+  describe('accounts whose address was never confirmed', () => {
+    it("are in nobody's suggestions and nobody's search, though the profile has its address", async () => {
+      await resetDatabase(t.prisma);
+      const viewer = await createUser(t.prisma);
+      const confirmed = await createUser(t.prisma, { username: 'newcomer_in' });
+      await createUser(t.prisma, { username: 'newcomer_waiting', emailVerifiedAt: null });
+      const agent = request.agent(t.server);
+      await login(agent, viewer.email);
+
+      const suggested = userListSchema.parse(
+        (await agent.get('/api/v1/users/suggestions?limit=10').expect(200)).body,
+      );
+      expect(suggested.items.map((u) => u.id)).toEqual([confirmed.id]);
+      const found = userListSchema.parse(
+        (await agent.get('/api/v1/users?q=newcomer').expect(200)).body,
+      );
+      expect(found.items.map((u) => u.username)).toEqual(['newcomer_in']);
+      const everyone = userListSchema.parse((await agent.get('/api/v1/users').expect(200)).body);
+      expect(everyone.items.map((u) => u.username)).not.toContain('newcomer_waiting');
+
+      await agent.get('/api/v1/users/by-username/newcomer_waiting').expect(200);
+    });
+  });
 });

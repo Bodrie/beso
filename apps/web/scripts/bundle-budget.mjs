@@ -85,7 +85,15 @@ import path from 'node:path';
 // chunk (the button waits for the server's answer anyway), and the Settings card with its
 // fetchers (`lib/api/google.ts`) is lazy too; measured 261.56 kB. With the button on the page
 // itself it was 262.08 kB.
-const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 262);
+// 262 → 248 (E1, 2026-12-09, ADR 0030): the shared schemas and the web's own are written for
+// `zod/mini`. The classic build hangs every method on every schema, so the whole library rode
+// on the first paint whatever the schemas used (25.4 kB gz); the mini build is the functions
+// they call (10.7 kB). Measured 247.0 kB, 14.6 less than before. The plan's "about 25 kB" was
+// the size of the classic chunk, not the difference. The budget comes down with it so the gain
+// is not spent unnoticed. A jump of about 15 kB here means the classic build is back: the lint
+// rule keeps `from 'zod'` out of the web and the shared package, a dependency could still
+// bring it.
+const BUDGET_KB = Number(process.env.BUNDLE_BUDGET_KB ?? 248);
 const dist = path.resolve(import.meta.dirname, '../dist');
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8');
 const initial = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map(

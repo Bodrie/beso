@@ -20,7 +20,7 @@ import {
   typingUpdateSchema,
   type UserSummary,
 } from '@beso/shared';
-import type { z } from 'zod';
+import type * as z from 'zod/mini';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Socket } from 'socket.io-client';
@@ -165,7 +165,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
      * cache (HTTP responses are parsed the same way in the API client).
      */
     const guarded =
-      <T,>(schema: z.ZodType<T>, handler: (payload: T) => void) =>
+      <T,>(schema: z.ZodMiniType<T>, handler: (payload: T) => void) =>
       (payload: unknown) => {
         const parsed = schema.safeParse(payload);
         if (parsed.success) handler(parsed.data);

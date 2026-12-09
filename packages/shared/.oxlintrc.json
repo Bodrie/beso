@@ -1,5 +1,24 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["../../packages/config/oxlint/base.json"],
-  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"]
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "zod",
+            "message": "Import from 'zod/mini': the classic build adds about 15 kB to the first paint (ADR 0030)."
+          }
+        ]
+      }
+    ],
+    "no-underscore-dangle": [
+      "warn",
+      {
+        "allow": ["_default"]
+      }
+    ]
+  }
 }

@@ -145,6 +145,9 @@ describe('stories (ADR 0026)', () => {
       ).body,
     );
     expect(upload).toMatchObject({ width: 1080, height: 1920 });
+    // The file goes after a day, so no shared cache may keep it, and a browser only briefly.
+    const served = await aliceAgent.get(new URL(upload.url).pathname).expect(200);
+    expect(served.headers['cache-control']).toBe('private, max-age=3600');
     const picture = await share(aliceAgent, { imageKey: upload.key, text: 'The sea' });
     expect(picture).toMatchObject({
       text: 'The sea',

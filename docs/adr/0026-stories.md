@@ -107,3 +107,35 @@ Four questions were open when it came to building it:
 - Uploads gained a kind, so `UploadsService.discard` and the daily orphan job ask the stories
   table too (a file nothing names within a day of its upload goes, a story's picture stays as
   long as its row names it).
+
+## Amendment 2026-12-09: how long a story's picture is cached
+Every other upload is answered `public, max-age=31536000, immutable`: a key never gets new
+content, so Cloudflare and the browsers may keep the file for good. A story's picture is the
+one upload with an end. The frequent job deletes the file after the story's day, and a copy
+at the edge would go on answering the address for anyone who kept it (the audit of
+2026-11-19 named this for uploads in general; a story is where it shows).
+
+**Decision.** Files under `story/` are answered `Cache-Control: private, max-age=3600`.
+`private` keeps them out of every shared cache, Cloudflare included, so the address stops
+answering when the file goes; a browser keeps its copy for an hour, which is enough for
+turning back a page in the viewer and for the quote in a chat. The header is set in two
+places that must agree: `apps/web/docker/Caddyfile` (production, where Caddy answers uploads
+from the volume) and `cacheControlFor` in `apps/api/src/uploads/cache-control.ts` (the API's
+own file route, for development and any setup without Caddy). A unit test reads the
+Caddyfile and compares.
+
+**Why not a short public time.** With `public, max-age=300` the edge would still answer for
+five minutes after a story was taken down by its author or an admin, and Cloudflare's
+"Browser Cache TTL" setting, when the zone has it set to a time, replaces a shorter `max-age`
+from the origin. Cloudflare's documentation says in so many words that a response marked
+`private` is not cached at the edge. It does not say whether that zone setting still touches
+the header a browser gets for such a response, so RUNBOOK §2.4 has the one request that shows
+it after a release.
+
+**Consequences.** Each view of a story's picture reaches the box once per browser and hour
+instead of being served by the edge. At this size that is nothing; if it ever matters, the
+answer is a purge call on deletion, not a longer time. No story was ever cached at the edge:
+this shipped in the same release as stories. A browser that already has the picture can show
+it from its own cache for up to an hour after the story ended; the app itself stops showing
+it at once. Pictures of posts and messages that are deleted stay cached as before (in
+`BACKLOG.md`).

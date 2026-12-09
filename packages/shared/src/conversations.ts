@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { reactionTypeSchema, setReactionSchema } from './comments.js';
 import { apiErrorSchema } from './errors.js';
 import { uuidSchema } from './common.js';
@@ -63,7 +63,7 @@ export const systemLineSchema = z.object({
   /** The people concerned (added or removed); empty for a rename. */
   users: z.array(personRefSchema),
   /** The new title of a rename, null otherwise. */
-  title: z.string().nullable(),
+  title: z.nullable(z.string()),
 });
 export type SystemLine = z.infer<typeof systemLineSchema>;
 
@@ -94,9 +94,9 @@ export const storyRefSchema = z.union([
   z.object({ unavailable: z.literal(true) }),
   z.object({
     id: z.uuid(),
-    image: storedImageSchema.nullable(),
-    text: z.string().nullable(),
-    background: z.string().nullable(),
+    image: z.nullable(storedImageSchema),
+    text: z.nullable(z.string()),
+    background: z.nullable(z.string()),
     expiresAt: z.iso.datetime(),
   }),
 ]);
@@ -117,7 +117,7 @@ export const replyRefSchema = z.union([
     senderId: z.uuid(),
     excerpt: z.string(),
     /** What it carried besides its text. */
-    attachment: z.enum(['picture', 'post', 'voice']).nullable(),
+    attachment: z.nullable(z.enum(['picture', 'post', 'voice'])),
     deleted: z.boolean(),
   }),
 ]);
@@ -129,7 +129,7 @@ export type ReplyRef = z.infer<typeof replyRefSchema>;
  */
 export const voiceNoteSchema = z.object({
   url: z.string(),
-  durationMs: z.int().positive(),
+  durationMs: z.int().check(z.positive()),
   peaks: voicePeaksSchema,
 });
 export type VoiceNote = z.infer<typeof voiceNoteSchema>;
@@ -145,23 +145,23 @@ export const messageSchema = z.object({
   /** In the order the sender attached them, at most `MESSAGE_MAX_IMAGES`; empty once deleted. */
   images: z.array(storedImageSchema),
   /** @deprecated The first of `images`, kept for tabs opened before a message took several. */
-  image: storedImageSchema.nullable(),
+  image: z.nullable(storedImageSchema),
   /** A voice message; it carries no text, picture or post, and is null once deleted. */
-  voice: voiceNoteSchema.nullable(),
+  voice: z.nullable(voiceNoteSchema),
   /** A post sent along; null on most messages, and once the message is deleted. */
-  sharedPost: sharedPostRefSchema.nullable(),
+  sharedPost: z.nullable(sharedPostRefSchema),
   /** The message this one answers; null when it answers none, and once it is deleted. */
-  replyTo: replyRefSchema.nullable(),
+  replyTo: z.nullable(replyRefSchema),
   /** The story this one answers; null on most messages, once deleted, and from an older API. */
-  story: storyRefSchema.nullable().default(null),
+  story: z._default(z.nullable(storyRefSchema), null),
   /** @deprecated The first picture's URL, kept for tabs opened before D2 (they parse the old shape). */
-  imageUrl: z.url().nullable(),
+  imageUrl: z.nullable(z.url()),
   /** Null until the sender edited the text; the previous texts are its revisions. */
-  editedAt: z.iso.datetime().nullable(),
+  editedAt: z.nullable(z.iso.datetime()),
   /** Set once the sender deleted it: the row stays (ordering, read marks), its content is gone. */
-  deletedAt: z.iso.datetime().nullable(),
+  deletedAt: z.nullable(z.iso.datetime()),
   /** The subject of a system line; null on a user's message. */
-  system: systemLineSchema.nullable(),
+  system: z.nullable(systemLineSchema),
   /** Empty on system lines and deleted messages. */
   reactions: z.array(messageReactionSchema),
   createdAt: z.iso.datetime(),
@@ -183,61 +183,71 @@ export const messageImageKeysOf = (input: {
  */
 export const sendMessageSchema = z
   .object({
-    content: z
-      .string()
-      .trim()
-      .max(MESSAGE_MAX_LENGTH, tooLong(MESSAGE_MAX_LENGTH, 'Your message'))
-      .default(''),
+    content: z._default(
+      z
+        .string()
+        .check(
+          z.trim(),
+          z.maxLength(MESSAGE_MAX_LENGTH, tooLong(MESSAGE_MAX_LENGTH, 'Your message')),
+        ),
+      '',
+    ),
     /** The sender's own uploads of kind `message`, shown in this order. */
-    imageKeys: z
-      .array(messageImageKeySchema)
-      .max(MESSAGE_MAX_IMAGES, `A message can have at most ${MESSAGE_MAX_IMAGES} pictures`)
-      .refine((keys) => new Set(keys).size === keys.length, 'Each picture only once')
-      .optional(),
+    imageKeys: z.optional(
+      z.array(messageImageKeySchema).check(
+        z.maxLength(
+          MESSAGE_MAX_IMAGES,
+          `A message can have at most ${MESSAGE_MAX_IMAGES} pictures`,
+        ),
+        z.refine((keys) => new Set(keys).size === keys.length, 'Each picture only once'),
+      ),
+    ),
     /** @deprecated One picture, the way tabs opened before `imageKeys` send it; `imageKeys` wins. */
-    imageKey: messageImageKeySchema.optional(),
+    imageKey: z.optional(messageImageKeySchema),
     /** A post to send to the chat ("Send" on a post); the sender must be able to see it. */
-    postId: uuidSchema.optional(),
+    postId: z.optional(uuidSchema),
     /** The message this one answers, in the same conversation, not deleted, not a system line. */
-    replyToId: uuidSchema.optional(),
+    replyToId: z.optional(uuidSchema),
     /**
      * The story this message answers (ADR 0026): one of the other member's, still showing, in
      * the direct chat with them. Such a message is words (or an emoji) and nothing else.
      */
-    storyId: uuidSchema.optional(),
+    storyId: z.optional(uuidSchema),
     /** A voice message: an upload made with `POST /uploads/voice`, alone. */
-    voiceKey: voiceKeySchema.optional(),
+    voiceKey: z.optional(voiceKeySchema),
     /** The waveform the recorder measured; only with `voiceKey`. */
-    voicePeaks: voicePeaksSchema.optional(),
+    voicePeaks: z.optional(voicePeaksSchema),
   })
-  .refine(
-    (value) =>
-      value.content.length > 0 ||
-      messageImageKeysOf(value).length > 0 ||
-      value.postId !== undefined ||
-      value.voiceKey !== undefined,
-    { message: 'Write something or attach a picture', path: ['content'] },
-  )
-  .refine(
-    (value) =>
-      value.voiceKey === undefined ||
-      (value.content.length === 0 &&
-        messageImageKeysOf(value).length === 0 &&
-        value.postId === undefined),
-    { message: 'A voice message carries nothing else', path: ['voiceKey'] },
-  )
-  .refine((value) => value.voicePeaks === undefined || value.voiceKey !== undefined, {
-    message: 'Only a voice message has a waveform',
-    path: ['voicePeaks'],
-  })
-  .refine(
-    (value) =>
-      value.storyId === undefined ||
-      (value.content.length > 0 &&
-        messageImageKeysOf(value).length === 0 &&
-        value.postId === undefined &&
-        value.voiceKey === undefined),
-    { message: 'An answer to a story is words alone', path: ['storyId'] },
+  .check(
+    z.refine(
+      (value) =>
+        value.content.length > 0 ||
+        messageImageKeysOf(value).length > 0 ||
+        value.postId !== undefined ||
+        value.voiceKey !== undefined,
+      { message: 'Write something or attach a picture', path: ['content'] },
+    ),
+    z.refine(
+      (value) =>
+        value.voiceKey === undefined ||
+        (value.content.length === 0 &&
+          messageImageKeysOf(value).length === 0 &&
+          value.postId === undefined),
+      { message: 'A voice message carries nothing else', path: ['voiceKey'] },
+    ),
+    z.refine((value) => value.voicePeaks === undefined || value.voiceKey !== undefined, {
+      message: 'Only a voice message has a waveform',
+      path: ['voicePeaks'],
+    }),
+    z.refine(
+      (value) =>
+        value.storyId === undefined ||
+        (value.content.length > 0 &&
+          messageImageKeysOf(value).length === 0 &&
+          value.postId === undefined &&
+          value.voiceKey === undefined),
+      { message: 'An answer to a story is words alone', path: ['storyId'] },
+    ),
   );
 export type SendMessageInput = z.input<typeof sendMessageSchema>;
 export type SendMessageData = z.output<typeof sendMessageSchema>;
@@ -246,9 +256,11 @@ export type SendMessageData = z.output<typeof sendMessageSchema>;
 export const editMessageSchema = z.object({
   content: z
     .string()
-    .trim()
-    .min(1, 'Write something first')
-    .max(MESSAGE_MAX_LENGTH, tooLong(MESSAGE_MAX_LENGTH, 'Your message')),
+    .check(
+      z.trim(),
+      z.minLength(1, 'Write something first'),
+      z.maxLength(MESSAGE_MAX_LENGTH, tooLong(MESSAGE_MAX_LENGTH, 'Your message')),
+    ),
 });
 export type EditMessageInput = z.input<typeof editMessageSchema>;
 export type EditMessageData = z.output<typeof editMessageSchema>;
@@ -272,7 +284,7 @@ export const conversationMemberSchema = z.object({
   user: userSummarySchema,
   role: conversationRoleSchema,
   joinedAt: z.iso.datetime(),
-  lastReadAt: z.iso.datetime().nullable(),
+  lastReadAt: z.nullable(z.iso.datetime()),
 });
 export type ConversationMember = z.infer<typeof conversationMemberSchema>;
 
@@ -283,19 +295,19 @@ export type ConversationMember = z.infer<typeof conversationMemberSchema>;
 export const conversationSchema = z.object({
   id: z.uuid(),
   kind: conversationKindSchema,
-  title: z.string().nullable(),
+  title: z.nullable(z.string()),
   /** A group's picture, set by its admins (an upload of kind `group`); null for a direct thread. */
-  pictureUrl: z.string().nullable(),
-  createdById: z.uuid().nullable(),
+  pictureUrl: z.nullable(z.string()),
+  createdById: z.nullable(z.uuid()),
   createdAt: z.iso.datetime(),
-  lastMessageAt: z.iso.datetime().nullable(),
+  lastMessageAt: z.nullable(z.iso.datetime()),
   members: z.array(conversationMemberSchema),
-  lastMessage: messageSchema.nullable(),
-  unreadCount: z.int().nonnegative(),
+  lastMessage: z.nullable(messageSchema),
+  unreadCount: z.int().check(z.nonnegative()),
   /** The viewer silenced this chat (R22); nobody else's answer says so. */
   muted: z.boolean(),
   /** The one message kept in view above the thread (R24): any member's in a direct chat, an admin's in a group. */
-  pinnedMessageId: z.uuid().nullable(),
+  pinnedMessageId: z.nullable(z.uuid()),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 
@@ -304,14 +316,18 @@ export type ConversationList = z.infer<typeof conversationListSchema>;
 
 const memberIdsSchema = z
   .array(uuidSchema)
-  .min(1, 'Pick at least one person')
-  .max(GROUP_MAX_MEMBERS - 1, `A group can have at most ${GROUP_MAX_MEMBERS} members`);
+  .check(
+    z.minLength(1, 'Pick at least one person'),
+    z.maxLength(GROUP_MAX_MEMBERS - 1, `A group can have at most ${GROUP_MAX_MEMBERS} members`),
+  );
 
 const groupTitleSchema = z
   .string()
-  .trim()
-  .min(1, 'Give the group a name')
-  .max(GROUP_TITLE_MAX_LENGTH, tooLong(GROUP_TITLE_MAX_LENGTH, 'The group name'));
+  .check(
+    z.trim(),
+    z.minLength(1, 'Give the group a name'),
+    z.maxLength(GROUP_TITLE_MAX_LENGTH, tooLong(GROUP_TITLE_MAX_LENGTH, 'The group name')),
+  );
 
 export const createGroupSchema = z.object({
   title: groupTitleSchema,
@@ -382,7 +398,7 @@ export const SOCKET_EVENTS = {
 export const presenceUpdateSchema = z.array(userSummarySchema);
 export type PresenceUpdate = z.infer<typeof presenceUpdateSchema>;
 
-export const sendMessagePayloadSchema = sendMessageSchema.extend({ conversationId: uuidSchema });
+export const sendMessagePayloadSchema = z.extend(sendMessageSchema, { conversationId: uuidSchema });
 export type SendMessagePayload = z.input<typeof sendMessagePayloadSchema>;
 
 export const markReadPayloadSchema = z.object({ conversationId: uuidSchema });

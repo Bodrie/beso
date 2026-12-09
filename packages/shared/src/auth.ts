@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { tooLong } from './messages.js';
 import {
   emailSchema,
@@ -48,12 +48,12 @@ const passwordProblem = (password: string): string =>
   )}`;
 
 /** A password being chosen: registration, a change, a reset. */
-export const passwordSchema = z
-  .string()
-  .max(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'Your password'))
-  .refine((password) => unmetPasswordRules(password).length === 0, {
+export const passwordSchema = z.string().check(
+  z.maxLength(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'Your password')),
+  z.refine((password) => unmetPasswordRules(password).length === 0, {
     error: (issue) => passwordProblem(String(issue.input)),
-  });
+  }),
+);
 
 /**
  * A password the account already has (signing in, confirming a change): never held to the rules
@@ -63,8 +63,10 @@ export const passwordSchema = z
 export const currentPasswordSchema = (missing = 'Enter your password') =>
   z
     .string()
-    .min(1, missing)
-    .max(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'This password'));
+    .check(
+      z.minLength(1, missing),
+      z.maxLength(PASSWORD_MAX_LENGTH, tooLong(PASSWORD_MAX_LENGTH, 'This password')),
+    );
 
 /**
  * What a "confirm with your password" answers to a member who has none yet (ADR 0028): an
@@ -110,14 +112,14 @@ export const registerSchema = z.object({
   name: nameSchema,
   password: passwordSchema,
   /** The bot-check token (Cloudflare Turnstile); required only where the API has a secret. */
-  captchaToken: z.string().max(2048).optional(),
+  captchaToken: z.optional(z.string().check(z.maxLength(2048))),
   /**
    * From the invite link the visitor came by (F1): once the address is confirmed, the new member
    * follows whoever invited them. A code that no longer works is ignored, never an error.
    */
-  inviteCode: z.string().max(64).optional(),
+  inviteCode: z.optional(z.string().check(z.maxLength(64))),
   /** One of the free ready-made avatars, picked on the form; without it the initials show. */
-  avatarPreset: presetIdSchema.optional(),
+  avatarPreset: z.optional(presetIdSchema),
 });
 export type RegisterInput = z.input<typeof registerSchema>;
 export type RegisterData = z.output<typeof registerSchema>;
@@ -138,19 +140,23 @@ export const changePasswordSchema = z
     currentPassword: currentPasswordSchema('Enter your current password'),
     newPassword: passwordSchema,
   })
-  .refine((value) => value.currentPassword !== value.newPassword, {
-    message: SAME_PASSWORD,
-    path: ['newPassword'],
-  });
+  .check(
+    z.refine((value) => value.currentPassword !== value.newPassword, {
+      message: SAME_PASSWORD,
+      path: ['newPassword'],
+    }),
+  );
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 export type ChangePasswordData = z.output<typeof changePasswordSchema>;
 
 /** Opaque single-use tokens from the links we mail (verify address, reset password). */
 const emailTokenSchema = z
   .string()
-  .trim()
-  .min(1, 'The link is incomplete')
-  .max(200, 'This link is not valid');
+  .check(
+    z.trim(),
+    z.minLength(1, 'The link is incomplete'),
+    z.maxLength(200, 'This link is not valid'),
+  );
 
 export const verifyEmailSchema = z.object({ token: emailTokenSchema });
 export type VerifyEmailInput = z.input<typeof verifyEmailSchema>;
@@ -160,7 +166,7 @@ export type VerifyEmailInput = z.input<typeof verifyEmailSchema>;
  * session of that account, which then continues verified; null means "now sign in". The link
  * alone never signs a browser in: whoever registered the address could have planted it.
  */
-export const verifyEmailResponseSchema = z.object({ user: userPrivateSchema.nullable() });
+export const verifyEmailResponseSchema = z.object({ user: z.nullable(userPrivateSchema) });
 export type VerifyEmailResponse = z.infer<typeof verifyEmailResponseSchema>;
 
 /** Always answered the same way, whether or not the address belongs to an account. */
@@ -175,12 +181,14 @@ export type ResetPasswordInput = z.input<typeof resetPasswordSchema>;
 export type ResetPasswordData = z.output<typeof resetPasswordSchema>;
 
 /** The reset form asks twice; only `token` and `newPassword` travel to the API. */
-export const resetPasswordFormSchema = resetPasswordSchema
-  .extend({ confirmPassword: z.string() })
-  .refine((value) => value.newPassword === value.confirmPassword, {
-    message: 'The passwords do not match',
-    path: ['confirmPassword'],
-  });
+export const resetPasswordFormSchema = z
+  .extend(resetPasswordSchema, { confirmPassword: z.string() })
+  .check(
+    z.refine((value) => value.newPassword === value.confirmPassword, {
+      message: 'The passwords do not match',
+      path: ['confirmPassword'],
+    }),
+  );
 export type ResetPasswordFormInput = z.input<typeof resetPasswordFormSchema>;
 
 /** Returned by register, login, refresh and GET /auth/me. Tokens travel in httpOnly cookies. */
@@ -207,10 +215,10 @@ export type ConfirmEmailChangeResponse = z.infer<typeof confirmEmailChangeRespon
 /** One signed-in device, as the sessions list shows it; `current` is the caller's own. */
 export const sessionSchema = z.object({
   id: z.uuid(),
-  browser: z.string().nullable(),
-  os: z.string().nullable(),
+  browser: z.nullable(z.string()),
+  os: z.nullable(z.string()),
   /** Masked: the last part is hidden. */
-  ip: z.string().nullable(),
+  ip: z.nullable(z.string()),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime(),
   current: z.boolean(),
@@ -219,6 +227,6 @@ export type Session = z.infer<typeof sessionSchema>;
 
 export const sessionListSchema = z.object({
   items: z.array(sessionSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: z.nullable(z.string()),
 });
 export type SessionList = z.infer<typeof sessionListSchema>;

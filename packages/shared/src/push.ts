@@ -1,8 +1,8 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { NOTIFICATION_PHRASES, type Notification, notificationLink } from './notifications.js';
 
 /** `GET /push/config`: the VAPID public key, or null while the server has push switched off. */
-export const pushConfigSchema = z.object({ publicKey: z.string().nullable() });
+export const pushConfigSchema = z.object({ publicKey: z.nullable(z.string()) });
 export type PushConfig = z.infer<typeof pushConfigSchema>;
 
 /**
@@ -32,10 +32,11 @@ export function isPushServiceUrl(value: string): boolean {
 
 const endpointSchema = z
   .string()
-  .max(2048)
-  .refine(isPushServiceUrl, 'Not the address of a known push service');
+  .check(z.maxLength(2048), z.refine(isPushServiceUrl, 'Not the address of a known push service'));
 const base64url = (min: number, max: number) =>
-  z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}={0,2}$`), 'Not a base64url key');
+  z
+    .string()
+    .check(z.regex(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}={0,2}$`), 'Not a base64url key'));
 
 /** `PUT /push/subscriptions`: `PushSubscription.toJSON()` as the browser hands it over. */
 export const pushSubscriptionSchema = z.object({
@@ -45,7 +46,7 @@ export const pushSubscriptionSchema = z.object({
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 
 /** `DELETE /push/subscriptions`: the device that no longer wants push. */
-export const pushEndpointSchema = z.object({ endpoint: z.string().max(2048) });
+export const pushEndpointSchema = z.object({ endpoint: z.string().check(z.maxLength(2048)) });
 export type PushEndpointInput = z.infer<typeof pushEndpointSchema>;
 
 /**
@@ -56,10 +57,10 @@ export const pushPayloadSchema = z.object({
   title: z.string(),
   body: z.string(),
   /** A path in the app, opened when the notification is clicked. */
-  url: z.string().startsWith('/'),
+  url: z.string().check(z.startsWith('/')),
   tag: z.string(),
   /** Milliseconds since the epoch, when it happened. */
-  timestamp: z.number().int(),
+  timestamp: z.number().check(z.int()),
 });
 export type PushPayload = z.infer<typeof pushPayloadSchema>;
 

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { tooLong, tooShort } from './messages.js';
 import { emailSchema, nameSchema, usernameSchema } from './users.js';
 
@@ -27,20 +27,33 @@ describe('limit wording', () => {
 
 describe('the safety net for limits without a message', () => {
   it("never lets zod's developer wording reach a form", () => {
-    expect(messageOf(z.string().max(128).safeParse('x'.repeat(129)))).toBe(
+    expect(messageOf(z.string().check(z.maxLength(128)).safeParse('x'.repeat(129)))).toBe(
       'This is too long (maximum 128 characters)',
     );
-    expect(messageOf(z.string().min(2).safeParse('x'))).toBe(
+    expect(messageOf(z.string().check(z.minLength(2)).safeParse('x'))).toBe(
       'This is too short (minimum 2 characters)',
     );
   });
 
   it('leaves a message a schema spells out alone', () => {
-    expect(messageOf(z.string().max(3, 'Keep it short').safeParse('long'))).toBe('Keep it short');
+    expect(messageOf(z.string().check(z.maxLength(3, 'Keep it short')).safeParse('long'))).toBe(
+      'Keep it short',
+    );
   });
 
-  it('leaves every other kind of issue to zod', () => {
-    expect(messageOf(z.string().safeParse(undefined))).toMatch(/expected string/);
-    expect(messageOf(z.number().max(5).safeParse(6))).toMatch(/expected number/);
+  it('leaves every other kind of issue to the wording that is installed', () => {
+    // The mini build brings no wording of its own (E1): a browser answers zod's bare default.
+    expect(messageOf(z.string().safeParse(undefined))).toBe('Invalid input');
+    // The API installs the English one (`common/zod-locale.ts`), and the net stays out of its way.
+    z.config(z.locales.en());
+    try {
+      expect(messageOf(z.string().safeParse(undefined))).toMatch(/expected string/);
+      expect(messageOf(z.number().check(z.maximum(5)).safeParse(6))).toMatch(/expected number/);
+      expect(messageOf(z.string().check(z.maxLength(128)).safeParse('x'.repeat(129)))).toBe(
+        'This is too long (maximum 128 characters)',
+      );
+    } finally {
+      z.config({ localeError: undefined });
+    }
   });
 });

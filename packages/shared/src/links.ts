@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { storedImageSchema } from './uploads.js';
 
 /** What a link card shows at most; the API cuts what the page says to these. */
@@ -15,8 +15,8 @@ export const linkCardSchema = z.object({
   /** The host the page was read from, redirects followed: the one line the page cannot choose. */
   site: z.string(),
   title: z.string(),
-  description: z.string().nullable(),
-  image: storedImageSchema.nullable(),
+  description: z.nullable(z.string()),
+  image: z.nullable(storedImageSchema),
 });
 export type LinkCard = z.infer<typeof linkCardSchema>;
 

@@ -11,12 +11,14 @@
 	# Response headers for everything this server answers (review L23, L24). The API sets its
 	# own through helmet; repeating these is harmless. The CSP is report-only until the console
 	# has stayed quiet for a release: Radix and sonner need inline styles, pictures are previewed
-	# from blob: URLs, and the Turnstile widget comes from challenges.cloudflare.com.
+	# from blob: URLs, and the Turnstile widget comes from challenges.cloudflare.com. The
+	# microphone is allowed to our own pages only: voice messages record with it, and an
+	# empty list would refuse it to the app itself.
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options DENY
-		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=()"
 		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
@@ -30,12 +32,24 @@
 	}
 
 	# Uploaded pictures straight from the shared volume: no Node in the path. Only a file
-	# that exists is immutable; a missing one is a 404 nobody may cache (review L11).
+	# that exists is immutable; a missing one is a 404 nobody may cache (review L11). A story's
+	# picture is taken away after its day (ADR 0026), so no shared cache keeps it (`private`
+	# keeps it out of Cloudflare) and a browser only for an hour. The API's own file route says
+	# the same for setups without this server (`apps/api/src/uploads/cache-control.ts`, whose
+	# test reads the two header lines below): change both together.
 	handle_path /api/v1/uploads/* {
 		root * /srv/uploads
-		@found file
+		@story {
+			file
+			path /story/*
+		}
+		@lasting {
+			file
+			not path /story/*
+		}
 		@missing not file
-		header @found Cache-Control "public, max-age=31536000, immutable"
+		header @story Cache-Control "private, max-age=3600"
+		header @lasting Cache-Control "public, max-age=31536000, immutable"
 		header @missing Cache-Control "no-store"
 		file_server
 	}

@@ -1,5 +1,5 @@
 import { type ApiError, apiErrorSchema } from '@beso/shared';
-import type { z } from 'zod';
+import type * as z from 'zod/mini';
 import { API_URL } from '../env';
 
 /** Thrown for any non-2xx response; `error` is the API's envelope (or a synthesised one). */
@@ -28,7 +28,7 @@ export function isApiClientError(value: unknown): value is ApiClientError {
 type RequestOptions<T> = {
   body?: unknown;
   /** Validates and types the response; omit for 204/empty responses. */
-  schema?: z.ZodType<T>;
+  schema?: z.ZodMiniType<T>;
   /** FormData is sent as multipart; everything else as JSON. */
   formData?: FormData;
   signal?: AbortSignal;
@@ -152,7 +152,7 @@ async function send<T>(
 export const api = {
   get: <T>(
     path: string,
-    schema: z.ZodType<T>,
+    schema: z.ZodMiniType<T>,
     options: Omit<RequestOptions<T>, 'schema' | 'body'> = {},
   ) => send<T>('GET', path, { ...options, schema }),
   post: <T = void>(path: string, body?: unknown, options: Omit<RequestOptions<T>, 'body'> = {}) =>

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { uuidSchema } from './common.js';
 import { tooLong } from './messages.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
@@ -40,11 +40,17 @@ export const createReportSchema = z.object({
   targetType: reportTargetTypeSchema,
   targetId: uuidSchema,
   reason: reportReasonSchema,
-  details: z
-    .string()
-    .trim()
-    .max(REPORT_DETAILS_MAX_LENGTH, tooLong(REPORT_DETAILS_MAX_LENGTH, 'Your description'))
-    .optional(),
+  details: z.optional(
+    z
+      .string()
+      .check(
+        z.trim(),
+        z.maxLength(
+          REPORT_DETAILS_MAX_LENGTH,
+          tooLong(REPORT_DETAILS_MAX_LENGTH, 'Your description'),
+        ),
+      ),
+  ),
 });
 export type CreateReportInput = z.input<typeof createReportSchema>;
 export type CreateReportData = z.output<typeof createReportSchema>;
@@ -55,7 +61,7 @@ export const reportSchema = z.object({
   targetType: reportTargetTypeSchema,
   targetId: z.uuid(),
   reason: reportReasonSchema,
-  details: z.string().nullable(),
+  details: z.nullable(z.string()),
   status: reportStatusSchema,
   createdAt: z.iso.datetime(),
 });
@@ -76,26 +82,26 @@ export const adminReportTargetSchema = z.object({
   type: reportTargetTypeSchema,
   id: z.uuid(),
   gone: z.boolean(),
-  excerpt: z.string().nullable(),
+  excerpt: z.nullable(z.string()),
   /** For a comment: the post it is on, for the link. */
-  postId: z.uuid().nullable(),
+  postId: z.nullable(z.uuid()),
   /** For a story with a picture (ADR 0026): the picture, which is what was reported. */
-  imageUrl: z.string().nullable().default(null),
-  member: userSummarySchema.extend({ suspended: z.boolean() }).nullable(),
+  imageUrl: z._default(z.nullable(z.string()), null),
+  member: z.nullable(z.extend(userSummarySchema, { suspended: z.boolean() })),
 });
 export type AdminReportTarget = z.infer<typeof adminReportTargetSchema>;
 
-export const adminReportSchema = reportSchema.extend({
+export const adminReportSchema = z.extend(reportSchema, {
   reporter: userSummarySchema,
   target: adminReportTargetSchema,
-  resolvedAt: z.iso.datetime().nullable(),
+  resolvedAt: z.nullable(z.iso.datetime()),
 });
 export type AdminReport = z.infer<typeof adminReportSchema>;
 
 export const adminReportListSchema = paginatedSchema(adminReportSchema);
 export type AdminReportList = z.infer<typeof adminReportListSchema>;
 
-export const adminReportsQuerySchema = cursorQuerySchema.extend({
-  status: reportStatusSchema.default('open'),
+export const adminReportsQuerySchema = z.extend(cursorQuerySchema, {
+  status: z._default(reportStatusSchema, 'open'),
 });
 export type AdminReportsQuery = z.output<typeof adminReportsQuerySchema>;

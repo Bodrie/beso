@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { currentPasswordSchema } from './auth.js';
 import { reactionTypeSchema } from './comments.js';
 import { UPLOAD_KINDS } from './uploads.js';
@@ -33,16 +33,16 @@ export const accountExportSchema = z.object({
       imageUrls: z.array(z.string()),
       hashtags: z.array(z.string()),
       /** The badge the post shared, if any (ADR 0021, "Rewards"). */
-      achievementKey: z.string().nullable(),
+      achievementKey: z.nullable(z.string()),
       /** The poll the post asked (F3) with the options' totals. */
-      poll: z
-        .object({
+      poll: z.nullable(
+        z.object({
           closesAt: z.iso.datetime(),
-          options: z.array(z.object({ text: z.string(), votes: z.int().nonnegative() })),
-        })
-        .nullable(),
+          options: z.array(z.object({ text: z.string(), votes: z.int().check(z.nonnegative()) })),
+        }),
+      ),
       createdAt: z.iso.datetime(),
-      editedAt: z.iso.datetime().nullable(),
+      editedAt: z.nullable(z.iso.datetime()),
       revisions: z.array(revisionEntrySchema),
     }),
   ),
@@ -50,10 +50,10 @@ export const accountExportSchema = z.object({
     z.object({
       id: z.uuid(),
       postId: z.uuid(),
-      parentId: z.uuid().nullable(),
+      parentId: z.nullable(z.uuid()),
       content: z.string(),
       createdAt: z.iso.datetime(),
-      editedAt: z.iso.datetime().nullable(),
+      editedAt: z.nullable(z.iso.datetime()),
       revisions: z.array(revisionEntrySchema),
     }),
   ),
@@ -86,8 +86,8 @@ export const accountExportSchema = z.object({
   stories: z.array(
     z.object({
       id: z.uuid(),
-      text: z.string().nullable(),
-      imageUrl: z.string().nullable(),
+      text: z.nullable(z.string()),
+      imageUrl: z.nullable(z.string()),
       createdAt: z.iso.datetime(),
       expiresAt: z.iso.datetime(),
     }),
@@ -102,18 +102,18 @@ export const accountExportSchema = z.object({
     z.object({
       name: z.string(),
       createdAt: z.iso.datetime(),
-      lastUsedAt: z.iso.datetime().nullable(),
+      lastUsedAt: z.nullable(z.iso.datetime()),
     }),
   ),
   /**
    * The Google account connected for signing in (ADR 0028): the address Google gave when it
    * was connected, and when that was. Null without one.
    */
-  google: z.object({ email: z.string(), connectedAt: z.iso.datetime() }).nullable(),
+  google: z.nullable(z.object({ email: z.string(), connectedAt: z.iso.datetime() })),
   /** The member's invite link code (if one was ever made) and whose invite they joined with. */
   invite: z.object({
-    code: z.string().nullable(),
-    invitedBy: z.object({ userId: z.uuid(), username: z.string() }).nullable(),
+    code: z.nullable(z.string()),
+    invitedBy: z.nullable(z.object({ userId: z.uuid(), username: z.string() })),
   }),
   /** Earned badges (F2), oldest first. */
   achievements: z.array(
@@ -123,17 +123,17 @@ export const accountExportSchema = z.object({
     z.object({
       id: z.uuid(),
       conversationId: z.uuid(),
-      conversationTitle: z.string().nullable(),
+      conversationTitle: z.nullable(z.string()),
       content: z.string(),
       imageUrls: z.array(z.string()),
       /** The file of a voice message (ADR 0009 amendment "voice messages"). */
-      voiceUrl: z.string().nullable(),
+      voiceUrl: z.nullable(z.string()),
       /** A post sent along (ADR 0009 amendment 4); null once that post is gone. */
-      sharedPostId: z.uuid().nullable(),
+      sharedPostId: z.nullable(z.uuid()),
       /** The message it answered, if any (null as well once that one is erased). */
-      replyToId: z.uuid().nullable(),
+      replyToId: z.nullable(z.uuid()),
       createdAt: z.iso.datetime(),
-      editedAt: z.iso.datetime().nullable(),
+      editedAt: z.nullable(z.iso.datetime()),
       revisions: z.array(revisionEntrySchema),
     }),
   ),

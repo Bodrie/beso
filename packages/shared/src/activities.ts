@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
 import { userSummarySchema } from './users.js';
 
@@ -29,9 +29,9 @@ export const activitySchema = z.object({
   id: z.uuid(),
   type: activityTypeSchema,
   actor: userSummarySchema,
-  post: excerptSchema.nullable(),
-  comment: excerptSchema.nullable(),
-  targetUser: userSummarySchema.nullable(),
+  post: z.nullable(excerptSchema),
+  comment: z.nullable(excerptSchema),
+  targetUser: z.nullable(userSummarySchema),
   createdAt: z.iso.datetime(),
 });
 export type Activity = z.infer<typeof activitySchema>;

@@ -1,4 +1,8 @@
-/** Fixed-window counter per key, in memory (single instance), for socket handlers. */
+/**
+ * Fixed-window counter per key, in memory (single instance), for socket handlers. A window
+ * lasts its time whatever its owner does: nothing forgets one early, or closing the socket and
+ * opening another would buy a fresh allowance.
+ */
 export class SocketRateLimiter {
   private readonly windows = new Map<string, { startedAt: number; count: number }>();
   private sweptAt = 0;
@@ -19,11 +23,7 @@ export class SocketRateLimiter {
     return window.count <= this.limit;
   }
 
-  forget(key: string): void {
-    this.windows.delete(key);
-  }
-
-  /** Keys nobody forgets (handshakes) would pile up; at most once a window, drop the expired ones. */
+  /** Windows that ran out would pile up; at most once a window, drop them. */
   private sweep(now: number): void {
     if (now - this.sweptAt < this.windowMs) return;
     this.sweptAt = now;

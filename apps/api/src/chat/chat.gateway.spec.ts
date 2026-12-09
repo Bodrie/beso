@@ -2,12 +2,15 @@ import type { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Activity, Notification, UserSummary } from '@beso/shared';
 import type { Server } from 'socket.io';
+import type { Mock } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import type { Env } from '../config/env.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
 import { ActivityRecordedEvent } from '../events/activity.events.js';
 import { MessageUpdatedEvent } from '../events/conversation.events.js';
 import { NotificationCreatedEvent } from '../events/notification.events.js';
+import { BlockChangedEvent } from '../events/user.events.js';
+import type { VisibilityService } from '../moderation/visibility.service.js';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
 import type { UsersService } from '../users/users.service.js';
 import {
@@ -16,6 +19,7 @@ import {
   MAX_SOCKETS_PER_USER,
   PRESENCE_BROADCAST_DELAY_MS,
   PRESENCE_ROOM,
+  SEND_LIMIT,
 } from './chat.gateway.js';
 import { PresenceService } from './presence.service.js';
 
@@ -57,25 +61,47 @@ function connectedSocket(userId: string) {
   return { socket, chatSocket: socket as unknown as ChatSocket };
 }
 
+/** What went out: to which rooms, leaving out which, and what. */
+type Sent = { to: unknown; except: string[]; event: string; payload: unknown };
+
+/** The list is sent after a lookup, so a moment after its timer: the timer, then what it started. */
+async function afterPresenceDelay(): Promise<void> {
+  vi.advanceTimersByTime(PRESENCE_BROADCAST_DELAY_MS);
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
 describe('ChatGateway', () => {
   let users: ReturnType<typeof mockDeep<UsersService>>;
+  let visibility: ReturnType<typeof mockDeep<VisibilityService>>;
   let presence: PresenceService;
   let gateway: ChatGateway;
-  let broadcast: ReturnType<typeof vi.fn>;
+  let broadcast: Mock<(event: string, payload: unknown) => void>;
+  let sent: Sent[];
   let server: { to: ReturnType<typeof vi.fn>; use: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     users = mockDeep<UsersService>();
+    visibility = mockDeep<VisibilityService>();
+    visibility.blockedAmong.mockResolvedValue(new Map());
     presence = new PresenceService();
     gateway = new ChatGateway(
       new AccessTokensService(jwt),
       users,
       presence,
       mockDeep<ConversationsService>(),
+      visibility,
       config,
     );
-    broadcast = vi.fn();
-    server = { to: vi.fn(() => ({ emit: broadcast })), use: vi.fn() };
+    broadcast = vi.fn<(event: string, payload: unknown) => void>();
+    sent = [];
+    const operator = (to: unknown, except: string[] = []) => ({
+      emit: (event: string, payload: unknown) => {
+        sent.push({ to, except, event, payload });
+        broadcast(event, payload);
+      },
+      except: (rooms: string[]) => operator(to, rooms),
+    });
+    server = { to: vi.fn((rooms: unknown) => operator(rooms)), use: vi.fn() };
     gateway.server = server as unknown as Server;
   });
 
@@ -180,10 +206,83 @@ describe('ChatGateway', () => {
     expect(broadcast).not.toHaveBeenCalled();
     for (const { socket } of sockets) expect(socket.join).toHaveBeenCalledWith(PRESENCE_ROOM);
 
-    vi.advanceTimersByTime(PRESENCE_BROADCAST_DELAY_MS);
+    await afterPresenceDelay();
     expect(server.to).toHaveBeenCalledWith(PRESENCE_ROOM);
     expect(broadcast).toHaveBeenCalledTimes(1);
     expect(broadcast).toHaveBeenCalledWith('presence:update', people);
+  });
+
+  it('gives the members across a block a list without each other, and everyone else the whole one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const [alice, bob, carol] = [summary(1), summary(2), summary(3)];
+    visibility.blockedAmong.mockResolvedValue(
+      new Map([
+        [alice.id, new Set([bob.id])],
+        [bob.id, new Set([alice.id])],
+      ]),
+    );
+    for (const person of [alice, bob, carol]) {
+      users.presenceProfile.mockResolvedValueOnce({ user: person, visible: true });
+      // oxlint-disable-next-line no-await-in-loop -- one after the other, like real handshakes
+      await gateway.handleConnection(connectedSocket(person.id).chatSocket);
+    }
+
+    await afterPresenceDelay();
+    expect(visibility.blockedAmong).toHaveBeenCalledWith([alice.id, bob.id, carol.id]);
+    expect(sent).toEqual([
+      {
+        to: PRESENCE_ROOM,
+        except: [`user:${alice.id}`, `user:${bob.id}`],
+        event: 'presence:update',
+        payload: [alice, bob, carol],
+      },
+      { to: `user:${alice.id}`, except: [], event: 'presence:update', payload: [alice, carol] },
+      { to: `user:${bob.id}`, except: [], event: 'presence:update', payload: [bob, carol] },
+    ]);
+
+    // Another tab of someone already online is answered alone, by the same rule.
+    const tab = connectedSocket(alice.id);
+    users.presenceProfile.mockResolvedValueOnce({ user: alice, visible: true });
+    await gateway.handleConnection(tab.chatSocket);
+    expect(tab.socket.emit).toHaveBeenCalledWith('presence:update', [alice, carol]);
+  });
+
+  it('sends the lists again when a block is set or lifted between two who are online', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const [alice, bob, away] = [summary(1), summary(2), summary(3)];
+    for (const person of [alice, bob]) {
+      users.presenceProfile.mockResolvedValueOnce({ user: person, visible: true });
+      // oxlint-disable-next-line no-await-in-loop -- one after the other, like real handshakes
+      await gateway.handleConnection(connectedSocket(person.id).chatSocket);
+    }
+    await afterPresenceDelay();
+    broadcast.mockClear();
+
+    // Someone who is not online is in nobody's list: nothing to draw again.
+    gateway.onBlockChanged(new BlockChangedEvent(alice.id, away.id));
+    await afterPresenceDelay();
+    expect(broadcast).not.toHaveBeenCalled();
+
+    gateway.onBlockChanged(new BlockChangedEvent(alice.id, bob.id));
+    await afterPresenceDelay();
+    expect(broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps counting a member's messages across a reconnect", async () => {
+    const first = connectedSocket(summary(1).id);
+    for (let i = 0; i < SEND_LIMIT.limit; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential on purpose
+      const ack = await gateway.onSend(first.chatSocket, {});
+      expect(ack).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    }
+    gateway.handleDisconnect(first.chatSocket);
+
+    // A new socket is not a new minute.
+    const second = connectedSocket(summary(1).id);
+    expect(await gateway.onSend(second.chatSocket, {})).toMatchObject({
+      ok: false,
+      error: { code: 'TOO_MANY_REQUESTS' },
+    });
   });
 
   it('keeps a member who hides their status out of the list and out of its room (R23)', async () => {
@@ -201,13 +300,13 @@ describe('ChatGateway', () => {
     expect(quiet.socket.join).toHaveBeenCalledWith(`user:${hidden.id}`);
     expect(quiet.socket.join).not.toHaveBeenCalledWith(PRESENCE_ROOM);
     expect(quiet.socket.emit).toHaveBeenCalledWith('presence:update', []);
-    vi.advanceTimersByTime(PRESENCE_BROADCAST_DELAY_MS);
+    await afterPresenceDelay();
     expect(broadcast).toHaveBeenCalledWith('presence:update', [shown]);
 
     // Leaving changes nobody's list, so nothing is broadcast for it.
     broadcast.mockClear();
     gateway.handleDisconnect(quiet.chatSocket);
-    vi.advanceTimersByTime(PRESENCE_BROADCAST_DELAY_MS);
+    await afterPresenceDelay();
     expect(broadcast).not.toHaveBeenCalled();
   });
 

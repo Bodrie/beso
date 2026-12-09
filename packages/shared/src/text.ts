@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { tooLong } from './messages.js';
 import { paginatedSchema } from './pagination.js';
 
@@ -119,24 +119,26 @@ const HASHTAG_PATTERN = /^[\p{L}\p{N}_]+$/u;
 const TAG_CHARACTERS = 'A tag can only have letters, digits and underscores';
 
 /** A tag as it appears in a URL (`/tags/:tag`): a leading `#` is tolerated, case is folded. */
-export const hashtagSchema = z
-  .string()
-  .trim()
-  .transform((value) => (value.startsWith('#') ? value.slice(1) : value))
-  .pipe(
-    z
-      .string()
-      .toLowerCase()
-      .min(1, 'Enter a tag')
-      .max(HASHTAG_MAX_LENGTH, tooLong(HASHTAG_MAX_LENGTH, 'This tag'))
-      .regex(HASHTAG_PATTERN, TAG_CHARACTERS)
-      .regex(HAS_LETTER, 'A tag needs at least one letter'),
-  );
+export const hashtagSchema = z.pipe(
+  z.pipe(
+    z.string().check(z.trim()),
+    z.transform((value) => (value.startsWith('#') ? value.slice(1) : value)),
+  ),
+  z
+    .string()
+    .check(
+      z.toLowerCase(),
+      z.minLength(1, 'Enter a tag'),
+      z.maxLength(HASHTAG_MAX_LENGTH, tooLong(HASHTAG_MAX_LENGTH, 'This tag')),
+      z.regex(HASHTAG_PATTERN, TAG_CHARACTERS),
+      z.regex(HAS_LETTER, 'A tag needs at least one letter'),
+    ),
+);
 
 export const trendingTagSchema = z.object({
   tag: z.string(),
   /** Posts carrying the tag inside the trending window. */
-  count: z.int().nonnegative(),
+  count: z.int().check(z.nonnegative()),
 });
 export type TrendingTag = z.infer<typeof trendingTagSchema>;
 
@@ -148,23 +150,25 @@ export type TrendingTagList = z.infer<typeof trendingTagListSchema>;
  * `#` tolerated, lower-cased); unlike a whole tag it needs no letter yet.
  */
 export const tagSuggestQuerySchema = z.object({
-  q: z
-    .string()
-    .trim()
-    .transform((value) => (value.startsWith('#') ? value.slice(1) : value))
-    .pipe(
-      z
-        .string()
-        .toLowerCase()
-        .min(1, 'Type something after #')
-        .max(HASHTAG_MAX_LENGTH, tooLong(HASHTAG_MAX_LENGTH, 'This tag'))
-        .regex(HASHTAG_PATTERN, TAG_CHARACTERS),
+  q: z.pipe(
+    z.pipe(
+      z.string().check(z.trim()),
+      z.transform((value) => (value.startsWith('#') ? value.slice(1) : value)),
     ),
+    z
+      .string()
+      .check(
+        z.toLowerCase(),
+        z.minLength(1, 'Type something after #'),
+        z.maxLength(HASHTAG_MAX_LENGTH, tooLong(HASHTAG_MAX_LENGTH, 'This tag')),
+        z.regex(HASHTAG_PATTERN, TAG_CHARACTERS),
+      ),
+  ),
 });
 export type TagSuggestQuery = z.output<typeof tagSuggestQuerySchema>;
 
 export const trendingQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(20).default(5),
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(20)), 5),
 });
 export type TrendingQuery = z.output<typeof trendingQuerySchema>;
 

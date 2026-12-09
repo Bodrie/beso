@@ -23,7 +23,11 @@ import { NO_CURSOR } from '@/lib/infinite';
 import { queryKeys } from '@/lib/query-keys';
 import { stillShowing } from './story-time';
 
-/** The row is read when Home opens and when the tab is looked at again; nothing pushes it. */
+/**
+ * The row is read when Home opens and when the tab is looked at again, and at once when someone
+ * the viewer follows shares a story (`story:new`, which `ChatProvider` answers by marking these
+ * queries stale).
+ */
 const STALE_MS = 60 * 1000;
 
 export const storyFeedQueryOptions = queryOptions({
@@ -50,23 +54,22 @@ export function useUserStories(userId: string, enabled = true) {
   return useQuery({ ...userStoriesQueryOptions(userId), enabled });
 }
 
-/**
- * A story's day may end while the tab that loaded it stays open: what is past its time is left
- * out wherever stories are drawn, and a member with nothing left leaves the row.
- */
-export function showing(groups: readonly StoryGroup[], now = Date.now()): StoryGroup[] {
-  return groups
-    .map((group) => ({
-      ...group,
-      stories: group.stories.filter((story) => stillShowing(story.expiresAt, now)),
-    }))
-    .filter((group) => group.stories.length > 0);
-}
-
+/** A group over other stories: `seen` is said of the stories it has now. */
 const regroup = (group: StoryGroup, update: (story: Story) => Story | null): StoryGroup => {
   const stories = group.stories.flatMap((story) => update(story) ?? []);
   return { ...group, stories, seen: stories.every((story) => story.seen) };
 };
+
+/**
+ * A story's day may end while the tab that loaded it stays open: what is past its time is left
+ * out wherever stories are drawn, and a member with nothing left leaves the row. A member whose
+ * only unopened story ended has nothing new any more, and their ring says so.
+ */
+export function showing(groups: readonly StoryGroup[], now = Date.now()): StoryGroup[] {
+  return groups
+    .map((group) => regroup(group, (story) => (stillShowing(story.expiresAt, now) ? story : null)))
+    .filter((group) => group.stories.length > 0);
+}
 
 /** Changes a story in every cached copy (the row and the profiles); `null` takes it out. */
 function updateStories(queryClient: QueryClient, update: (story: Story) => Story | null): void {

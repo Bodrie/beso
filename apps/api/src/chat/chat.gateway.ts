@@ -19,6 +19,7 @@ import {
   type MessageAck,
   type PostLinkPayload,
   SOCKET_EVENTS,
+  type StoryNewPayload,
   type TypingUpdate,
   type UserSummary,
   markReadPayloadSchema,
@@ -42,6 +43,7 @@ import {
 } from '../events/conversation.events.js';
 import { NotificationCreatedEvent } from '../events/notification.events.js';
 import { PostLinkResolvedEvent } from '../events/post.events.js';
+import { StoryCreatedEvent } from '../events/story.events.js';
 import {
   BlockChangedEvent,
   ProfileUpdatedEvent,
@@ -360,6 +362,16 @@ export class ChatGateway
   onPostLinkResolved(event: PostLinkResolvedEvent): void {
     const payload: PostLinkPayload = { postId: event.postId, link: event.link };
     this.emitTo([event.authorId], SOCKET_EVENTS.postLink, payload);
+  }
+
+  /**
+   * A story was shared (ADR 0026): the author's tabs and the followers who may open it read
+   * their rows again. Only whose it is goes out; what each of them sees of it is the read's.
+   */
+  @OnEvent(StoryCreatedEvent.EVENT)
+  onStoryCreated(event: StoryCreatedEvent): void {
+    const payload: StoryNewPayload = { userId: event.authorId };
+    this.emitTo(event.recipientIds, SOCKET_EVENTS.storyNew, payload);
   }
 
   /** logout-all or refresh-token reuse: every open socket of the user is cut. */

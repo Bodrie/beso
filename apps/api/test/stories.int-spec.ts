@@ -1,9 +1,11 @@
 import {
+  SOCKET_EVENTS,
   accountExportSchema,
   adminReportListSchema,
   apiErrorSchema,
   conversationSchema,
   messageSchema,
+  storyNewPayloadSchema,
   uploadResponseSchema,
   userListSchema,
 } from '@beso/shared';
@@ -17,10 +19,12 @@ import {
   storySchema,
 } from '@beso/shared/stories';
 import sharp from 'sharp';
+import type { Socket } from 'socket.io-client';
 import request from 'supertest';
 import { JobsService } from '../src/jobs/jobs.service.js';
 import { type TestApp, createTestApp } from './setup/app.js';
 import { type CreatedUser, type TestAgent, createUser, login } from './setup/factories.js';
+import { collectUntil, connect, connected, sessionFor } from './setup/sockets.js';
 
 async function agentFor(t: TestApp, user: CreatedUser): Promise<TestAgent> {
   const agent = request.agent(t.server);
@@ -230,6 +234,17 @@ describe('stories (ADR 0026)', () => {
     const after = await feed(carolAgent);
     expect(after.map((group) => group.user.username)).toEqual(['carol', 'bob', 'alice']);
     expect(after[2]).toMatchObject({ seen: true });
+
+    // A new story from someone whose stories were all seen: unseen again and in front of bob,
+    // whose story is older, with the marks of the old ones kept so a viewer starts at the new.
+    await plant(alice, 'Alice, third');
+    const again = await feed(carolAgent);
+    expect(again.map((group) => [group.user.username, group.seen])).toEqual([
+      ['carol', true],
+      ['alice', false],
+      ['bob', false],
+    ]);
+    expect(again[1]?.stories.map((story) => story.seen)).toEqual([true, true, false]);
 
     // Bob follows alice only; alice follows nobody and sees her own.
     expect((await feed(bobAgent)).map((group) => group.user.username)).toEqual(['bob', 'alice']);
@@ -513,5 +528,54 @@ describe('stories (ADR 0026)', () => {
     );
     expect(his.storyViews.map((view) => view.storyId)).toEqual([story.id]);
     expect(his.stories).toEqual([]);
+  });
+});
+
+describe('a new story is announced to the rows it belongs in (ADR 0026)', () => {
+  let t: TestApp;
+  const sockets: Socket[] = [];
+
+  beforeAll(async () => {
+    t = await createTestApp({ listen: true });
+  });
+
+  afterAll(async () => {
+    for (const socket of sockets) socket.disconnect();
+    await t.app.close();
+  });
+
+  async function member(): Promise<{ user: CreatedUser; agent: TestAgent; socket: Socket }> {
+    const user = await createUser(t.prisma);
+    const { agent, token } = await sessionFor(t, user);
+    const socket = connect(t, { token });
+    sockets.push(socket);
+    await connected(socket);
+    return { user, agent, socket };
+  }
+
+  it('tells the author’s own tabs and the followers who may open it, and nobody else', async () => {
+    const author = await member();
+    const follower = await member();
+    const muter = await member(); // follows the author, muted them
+    const blocked = await member(); // followed the author, who then blocked them
+    const stranger = await member();
+    for (const one of [follower, muter, blocked]) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of setup calls
+      await one.agent.put(`/api/v1/users/${author.user.id}/follow`).expect(200);
+    }
+    await muter.agent.put(`/api/v1/users/${author.user.id}/mute`).expect(204);
+    await author.agent.put(`/api/v1/users/${blocked.user.id}/block`).expect(204);
+
+    // What each socket was told while the story was shared, plus a moment for a stray push.
+    const watched = [author, follower, muter, blocked, stranger];
+    const shared = author.agent.post('/api/v1/stories').send({ text: 'Today only' }).expect(201);
+    const done = shared.then(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    const told = await Promise.all(
+      watched.map(({ socket }) => collectUntil<unknown>(socket, SOCKET_EVENTS.storyNew, done)),
+    );
+
+    // Whose story it is, nothing of the story: what a member sees of it is their own read.
+    const announcement = [storyNewPayloadSchema.parse({ userId: author.user.id })];
+    expect(told).toEqual([announcement, announcement, [], [], []]);
   });
 });

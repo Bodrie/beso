@@ -1,4 +1,4 @@
-import type { StoryGroup } from '@beso/shared/stories';
+import { type StoryGroup, inRowOrder } from '@beso/shared/stories';
 import { cn } from 'cn';
 import { PlusIcon } from 'lucide-react';
 import { type ReactNode, Suspense, lazy, useState } from 'react';
@@ -39,17 +39,13 @@ function StoryButton({ label, caption, onClick, children }: StoryButtonProps) {
   );
 }
 
-/** A member's picture in the ring that says there is something to open: strong while unseen. */
+/**
+ * A member's picture in the ring that says there is something to open: in colour while a story
+ * of theirs is unopened, grey once all were seen (`.story-ring` in the stylesheet).
+ */
 export function StoryRing({ group, className }: { group: StoryGroup; className?: string }) {
   return (
-    <span
-      data-seen={group.seen}
-      className={cn(
-        'ring-offset-card inline-flex rounded-full ring-2 ring-offset-2',
-        group.seen ? 'ring-border' : 'ring-primary',
-        className,
-      )}
-    >
+    <span data-seen={group.seen} className={cn('story-ring inline-flex', className)}>
       {/* Without the badge ring: one ring at a time, and here it is the story's. */}
       <UserAvatar
         user={{ name: group.user.name, avatarUrl: group.user.avatarUrl }}
@@ -62,15 +58,17 @@ export function StoryRing({ group, className }: { group: StoryGroup; className?:
 
 /**
  * The row above the feed (ADR 0026): a way to share a story, the viewer's own stories, and
- * those of the people they follow, unopened ones first. Always there, so Home does not jump
- * when it has loaded; the viewer and the composer load when they are asked for.
+ * those of the people they follow, unopened ones first. The order is the rule the API answers
+ * in, applied again to the copy held here: a member whose last story was just watched moves
+ * behind the unopened ones without waiting for the next read. Always there, so Home does not
+ * jump when it has loaded; the viewer and the composer load when they are asked for.
  */
 export function StoryRow() {
   const me = useCurrentUser();
   const feed = useStoryFeed();
   const [openAt, setOpenAt] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
-  const groups = showing(feed.data?.items ?? []);
+  const groups = inRowOrder(showing(feed.data?.items ?? []), me.id);
   const mine = groups.find((group) => group.user.id === me.id);
   const others = groups.filter((group) => group.user.id !== me.id);
 

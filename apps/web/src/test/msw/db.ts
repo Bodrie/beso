@@ -158,6 +158,7 @@ export const mockDb = {
     deletions: 0,
     notificationsRead: 0,
     achievementLists: 0,
+    storyFeed: 0,
     providers: 0,
   },
 };
@@ -216,6 +217,7 @@ export function resetMockDb(): void {
     deletions: 0,
     notificationsRead: 0,
     achievementLists: 0,
+    storyFeed: 0,
     providers: 0,
   };
   resetFixtureSequence();

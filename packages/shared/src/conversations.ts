@@ -391,9 +391,18 @@ export const SOCKET_EVENTS = {
    * the post was saved (ADR 0024).
    */
   postLink: 'post:link',
+  /**
+   * server → client (the author and the followers who may open it): StoryNewPayload, a story
+   * was just shared (ADR 0026); the rows that show that member's stories are read again.
+   */
+  storyNew: 'story:new',
   /** server → client: an ApiError raised by a handler outside the ack flow. */
   exception: 'exception',
 } as const;
+
+/** `story:new`: whose story it is. The story itself is read with the row, as that viewer sees it. */
+export const storyNewPayloadSchema = z.object({ userId: z.uuid() });
+export type StoryNewPayload = z.infer<typeof storyNewPayloadSchema>;
 
 export const presenceUpdateSchema = z.array(userSummarySchema);
 export type PresenceUpdate = z.infer<typeof presenceUpdateSchema>;
@@ -450,6 +459,7 @@ export type ServerToClientEvents = {
   [SOCKET_EVENTS.notificationNew]: (notification: Notification) => void;
   [SOCKET_EVENTS.activityNew]: (activity: Activity) => void;
   [SOCKET_EVENTS.postLink]: (payload: PostLinkPayload) => void;
+  [SOCKET_EVENTS.storyNew]: (payload: StoryNewPayload) => void;
   [SOCKET_EVENTS.exception]: (error: z.infer<typeof apiErrorSchema>) => void;
 };
 

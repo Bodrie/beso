@@ -1,5 +1,4 @@
 import type { UserPublic } from '@beso/shared';
-import { cn } from 'cn';
 import dayjs from 'dayjs';
 import {
   CalendarIcon,
@@ -116,14 +115,12 @@ export function ProfileHeader({ user }: { user: UserPublic }) {
               aria-label={isMe ? 'Open your story' : `Open ${user.name}’s story`}
               aria-haspopup="dialog"
               data-seen={story.seen}
-              className={cn(
-                '-mt-12 rounded-full ring-2 ring-offset-2 focus-visible:outline-offset-4',
-                story.seen ? 'ring-border' : 'ring-primary',
-                'ring-offset-card focus-visible:outline-ring cursor-pointer focus-visible:outline-3',
-              )}
+              // The story's ring (`.story-ring`) stands on a halo of the card, which keeps it off
+              // the cover behind it. One ring at a time: the Collector's waits for the day.
+              className="story-ring ring-card focus-visible:outline-ring -mt-12 cursor-pointer ring-[8px] [--story-ring-gap:3px] [--story-ring-width:3px] focus-visible:outline-3 focus-visible:outline-offset-[10px]"
               onClick={() => setWatching(true)}
             >
-              <UserAvatar user={user} size="xl" className="ring-card ring-4" />
+              <UserAvatar user={{ name: user.name, avatarUrl: user.avatarUrl }} size="xl" />
             </button>
           ) : user.avatarUrl ? (
             <button

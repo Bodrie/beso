@@ -1,4 +1,9 @@
-import { STORY_BACKGROUNDS, type StoryGroup, createStorySchema } from '@beso/shared/stories';
+import {
+  STORY_BACKGROUNDS,
+  type StoryGroup,
+  createStorySchema,
+  inRowOrder,
+} from '@beso/shared/stories';
 import { HttpResponse, http } from 'msw/http';
 import { API, apiError, unauthorized } from './auth';
 import { type MockStory, mockDb, paginate, seedStory, toPublic, toStory } from './db';
@@ -8,7 +13,6 @@ const param = (value: string | readonly string[] | undefined) =>
 const notFound = () => apiError(404, 'NOT_FOUND', 'Story not found');
 const noContent = () => new HttpResponse(null, { status: 204 });
 const onShow = (story: MockStory) => Date.parse(story.expiresAt) > Date.now();
-const newest = (group: StoryGroup) => group.stories.at(-1)?.createdAt ?? '';
 
 /** One member's stories as `viewerId` reads them; `canReply` is the member's chat rule (R23). */
 function groupOf(stories: MockStory[], viewerId: string): StoryGroup | null {
@@ -29,6 +33,7 @@ function groupOf(stories: MockStory[], viewerId: string): StoryGroup | null {
 export const storyHandlers = [
   http.get(`${API}/stories/feed`, () => {
     if (!mockDb.user) return unauthorized();
+    mockDb.calls.storyFeed += 1;
     const viewerId = mockDb.user.id;
     const shown = new Set([
       viewerId,
@@ -47,11 +52,7 @@ export const storyHandlers = [
             viewerId,
           ) ?? [],
       );
-    const place = (group: StoryGroup) => (group.user.id === viewerId ? 0 : group.seen ? 2 : 1);
-    return HttpResponse.json({
-      items: groups.toSorted((a, b) => place(a) - place(b) || newest(b).localeCompare(newest(a))),
-      nextCursor: null,
-    });
+    return HttpResponse.json({ items: inRowOrder(groups, viewerId), nextCursor: null });
   }),
 
   http.get(`${API}/users/:userId/stories`, ({ params }) => {

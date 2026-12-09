@@ -92,6 +92,85 @@ test('a story is shared, opened from the profile ring, answered in the chat and 
   await bobContext.close();
 });
 
+test('the row keeps the unseen in front, turns a ring new again when its member shares another story, and opens at that one', async ({
+  page,
+  browser,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const member = await registerAndConfirm(page);
+  const first = `Morning ${Date.now()}`;
+  const second = `Evening ${Date.now()}`;
+  const row = page.getByRole('region', { name: 'Stories' });
+  const shareStory = async (text: string) => {
+    await row.getByRole('button', { name: 'New story' }).click();
+    const composer = page.getByRole('dialog', { name: 'New story' });
+    await composer.getByRole('textbox', { name: 'Your words' }).fill(text);
+    await composer.getByRole('button', { name: 'Share story' }).click();
+    await expect(composer).toHaveCount(0);
+  };
+  await shareStory(first);
+  await expect(row.getByRole('button', { name: 'Your story, 1 story' })).toBeVisible();
+
+  // Bob follows the member and finds the story in his row, in the ring that says new.
+  const bobContext = await contextAs(browser, 'bob');
+  const bob = await bobContext.newPage();
+  await bob.emulateMedia({ reducedMotion: 'reduce' });
+  await bob.goto(`/u/${member.username}`);
+  await bob
+    .getByRole('region', { name: new RegExp(member.name) })
+    .getByRole('button', { name: 'Follow', exact: true })
+    .click();
+  await bob.goto('/');
+  const bobRow = bob.getByRole('region', { name: 'Stories' });
+  const theirs = bobRow.getByRole('button', { name: new RegExp(`^${member.name}’s story, `) });
+  const viewer = bob.getByRole('dialog', { name: 'Stories' });
+  /** The others' stories in bob's row, left to right: "new" or "seen". */
+  const marks = () =>
+    bobRow
+      .getByRole('button', { name: /’s story, (new|seen)$/ })
+      .evaluateAll((buttons) =>
+        buttons.map((button) => (button.getAttribute('aria-label') ?? '').split(', ').at(-1)),
+      );
+  await expect(theirs).toHaveAccessibleName(`${member.name}’s story, new`);
+  await expect(theirs.locator('[data-seen]')).toHaveAttribute('data-seen', 'false');
+
+  // Watched, the ring goes grey and the member moves behind everyone with something unseen.
+  await theirs.click();
+  await expect(viewer.getByText(first, { exact: true })).toBeVisible();
+  await bob.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(theirs).toHaveAccessibleName(`${member.name}’s story, seen`);
+  await expect(theirs.locator('[data-seen]')).toHaveAttribute('data-seen', 'true');
+  const after = await marks();
+  expect(after.lastIndexOf('new')).toBeLessThan(after.indexOf('seen'));
+
+  // The member shares another one. Bob does nothing: his row turns the ring new again and
+  // puts the member in front, and opening it starts at the story he has not seen.
+  await shareStory(second);
+  await expect(theirs).toHaveAccessibleName(`${member.name}’s story, new`);
+  await expect(
+    bobRow.getByRole('button', { name: /’s story, (new|seen)$/ }).first(),
+  ).toHaveAccessibleName(`${member.name}’s story, new`);
+  await theirs.click();
+  await expect(viewer.getByText(second, { exact: true })).toBeVisible();
+  await bob.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+
+  // All of it seen: opened again, it starts from the first.
+  await expect(theirs).toHaveAccessibleName(`${member.name}’s story, seen`);
+  await theirs.click();
+  await expect(viewer.getByText(first, { exact: true })).toBeVisible();
+  await bob.keyboard.press('Escape');
+
+  // As it was for bob: he does not keep following a throwaway account.
+  await bob.goto(`/u/${member.username}`);
+  await bob
+    .getByRole('region', { name: new RegExp(member.name) })
+    .getByRole('button', { name: 'Following' })
+    .click();
+  await bobContext.close();
+});
+
 test('a story turns its page by itself when its six seconds are over', async ({ page }) => {
   await registerAndConfirm(page);
   const row = page.getByRole('region', { name: 'Stories' });

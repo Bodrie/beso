@@ -16,6 +16,8 @@ import {
   presenceUpdateSchema,
   type SendMessageInput,
   SOCKET_EVENTS,
+  type StoryNewPayload,
+  storyNewPayloadSchema,
   type TypingUpdate,
   typingUpdateSchema,
   type UserSummary,
@@ -152,6 +154,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         // Nothing queues pushes for an absent socket: what they would have brought is fetched.
         // The notifications list is only marked stale, so an open page keeps its unread tint.
         void queryClient.invalidateQueries({ queryKey: queryKeys.activities.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.stories.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unread });
         void queryClient.invalidateQueries({
           queryKey: queryKeys.notifications.list,
@@ -194,6 +197,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const onPostLink = guarded(postLinkPayloadSchema, ({ postId, link }: PostLinkPayload) =>
       updatePostEverywhere(queryClient, postId, (post) => ({ ...post, link })),
     );
+    // Someone the member follows shared a story, or the member did in another tab (ADR 0026):
+    // the row above the feed and that member's ring are read again where they are on screen,
+    // and are stale where they are not.
+    const onStoryNew = guarded(storyNewPayloadSchema, ({ userId }: StoryNewPayload) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stories.feed });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stories.byUser(userId) });
+    });
     const onMessage = guarded(messageSchema, (message: Message) => {
       // A system line (the server about a membership change or rename) is shown but is nobody's
       // unread and reads nothing.
@@ -295,6 +305,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       socket.on(SOCKET_EVENTS.notificationNew, onNotification);
       socket.on(SOCKET_EVENTS.activityNew, onActivity);
       socket.on(SOCKET_EVENTS.postLink, onPostLink);
+      socket.on(SOCKET_EVENTS.storyNew, onStoryNew);
       socket.on(SOCKET_EVENTS.exception, onException);
       socket.connect();
 
@@ -314,6 +325,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         socket.off(SOCKET_EVENTS.notificationNew, onNotification);
         socket.off(SOCKET_EVENTS.activityNew, onActivity);
         socket.off(SOCKET_EVENTS.postLink, onPostLink);
+        socket.off(SOCKET_EVENTS.storyNew, onStoryNew);
         socket.off(SOCKET_EVENTS.exception, onException);
         socket.disconnect();
         socketRef.current = null;

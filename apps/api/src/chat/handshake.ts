@@ -30,7 +30,8 @@ export function handshakeToken(socket: Socket): string | undefined {
   return undefined;
 }
 
-export type SocketSession = { userId: string; expiresAt: Date | null };
+/** `signInId`: the sign-in the socket was opened under, which it must not outlive (ADR 0031). */
+export type SocketSession = { userId: string; signInId: string; expiresAt: Date | null };
 
 /** Resolves the session for a connecting socket, or undefined when it must be refused. */
 export async function authenticateSocket(
@@ -44,6 +45,7 @@ export async function authenticateSocket(
   if (!payload || payload.ev === false) return undefined;
   return {
     userId: payload.sub,
+    signInId: payload.sid,
     expiresAt: payload.exp === undefined ? null : new Date(payload.exp * 1000),
   };
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   MESSAGE_MAX_IMAGES,
   SOCKET_EVENTS,
@@ -12,6 +13,7 @@ import {
   messageSchema,
   presenceUpdateSchema,
   revisionListSchema,
+  sessionListSchema,
   typingUpdateSchema,
   uploadResponseSchema,
   voiceUploadResponseSchema,
@@ -22,7 +24,7 @@ import type { Socket } from 'socket.io-client';
 import request from 'supertest';
 import { MAX_SOCKETS_PER_USER } from '../src/chat/chat.gateway.js';
 import { type TestApp, createTestApp } from './setup/app.js';
-import { type CreatedUser, type TestAgent, createUser } from './setup/factories.js';
+import { TEST_PASSWORD, type CreatedUser, type TestAgent, createUser } from './setup/factories.js';
 import {
   collectUntil,
   connect,
@@ -30,6 +32,7 @@ import {
   connected,
   disconnected,
   sessionFor,
+  signInOf,
   until,
   waitFor,
 } from './setup/sockets.js';
@@ -111,28 +114,33 @@ describe('chat', () => {
       await connected(ours);
     });
 
-    it('refuses expired tokens and tokens without a subject', async () => {
+    it('refuses expired tokens, tokens without a subject and tokens of no session', async () => {
       const jwt = t.app.get(JwtService);
+      const sid = signInOf(aliceSession.token);
       const expired = connect(t, {
-        token: await jwt.signAsync({ sub: alice.id }, { expiresIn: -10 }),
+        token: await jwt.signAsync({ sub: alice.id, sid }, { expiresIn: -10 }),
       });
-      const noSubject = connect(t, { token: await jwt.signAsync({ role: 'admin' }) });
-      sockets.push(expired, noSubject);
+      const noSubject = connect(t, { token: await jwt.signAsync({ role: 'admin', sid }) });
+      // Signed with our key, but for a sign-in nobody made (ADR 0031).
+      const noSession = connect(t, {
+        token: await jwt.signAsync({ sub: alice.id, sid: randomUUID() }),
+      });
+      sockets.push(expired, noSubject, noSession);
 
       expect((await connectError(expired)).message).toBe('Unauthorized');
       expect((await connectError(noSubject)).message).toBe('Unauthorized');
+      expect((await connectError(noSession)).message).toBe('Unauthorized');
     });
 
-    it('disconnects a socket whose user no longer exists', async () => {
+    it('refuses the token of a member who no longer exists', async () => {
       const ghost = await createUser(t.prisma);
       const { token } = await sessionFor(t, ghost);
+      // The sessions go with the account, and the token with its session.
       await t.prisma.user.delete({ where: { id: ghost.id } });
       const socket = connect(t, { token });
       sockets.push(socket);
 
-      const gone = disconnected(socket);
-      await connected(socket);
-      expect(await gone).toBe('io server disconnect');
+      expect((await connectError(socket)).message).toBe('Unauthorized');
     });
 
     it('caps the number of sockets per user', async () => {
@@ -149,7 +157,10 @@ describe('chat', () => {
     it('closes a socket when its access token expires', async () => {
       const jwt = t.app.get(JwtService);
       const shortLived = connect(t, {
-        token: await jwt.signAsync({ sub: alice.id }, { expiresIn: 1 }),
+        token: await jwt.signAsync(
+          { sub: alice.id, sid: signInOf(aliceSession.token) },
+          { expiresIn: 1 },
+        ),
       });
       sockets.push(shortLived);
 
@@ -686,6 +697,64 @@ describe('chat', () => {
     const gone = disconnected(socket);
     await session.agent.post('/api/v1/auth/logout-all').expect(204);
     expect(await gone).toBe('io server disconnect');
+  });
+
+  it('cuts the sockets of a device signed out from another one, at once, and leaves the other on (ADR 0031)', async () => {
+    const member = await createUser(t.prisma);
+    const laptop = await sessionFor(t, member);
+    const phone = await sessionFor(t, member);
+    const laptopSocket = connect(t, { token: laptop.token });
+    const laptopTab = connect(t, { token: laptop.token });
+    const phoneSocket = connect(t, { token: phone.token });
+    sockets.push(laptopSocket, laptopTab, phoneSocket);
+    await Promise.all([laptopSocket, laptopTab, phoneSocket].map(connected));
+
+    // "Sign out" on the laptop's row of the phone's sessions list.
+    const list = sessionListSchema.parse(
+      (await phone.agent.get('/api/v1/auth/sessions').expect(200)).body,
+    );
+    const laptopRow = list.items.find((session) => !session.current);
+    const gone = Promise.all([disconnected(laptopSocket), disconnected(laptopTab)]);
+    await phone.agent.delete(`/api/v1/auth/sessions/${laptopRow?.id}`).expect(204);
+    expect(await gone).toEqual(['io server disconnect', 'io server disconnect']);
+
+    // The laptop's token would have run for minutes more: it opens nothing now, by socket or by
+    // HTTP, and there is no new one to be had.
+    const again = connect(t, { token: laptop.token });
+    sockets.push(again);
+    expect((await connectError(again)).message).toBe('Unauthorized');
+    await laptop.agent.get('/api/v1/auth/me').expect(401);
+    await laptop.agent.post('/api/v1/auth/refresh').expect(401);
+
+    // The phone did the signing out and notices nothing.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(phoneSocket.connected).toBe(true);
+    await phone.agent.get('/api/v1/auth/me').expect(200);
+  });
+
+  it('cuts the other devices when the password changes, and when one signs itself out its own tabs', async () => {
+    const member = await createUser(t.prisma);
+    const here = await sessionFor(t, member);
+    const elsewhere = await sessionFor(t, member);
+    const mine = connect(t, { token: here.token });
+    const theirs = connect(t, { token: elsewhere.token });
+    sockets.push(mine, theirs);
+    await Promise.all([mine, theirs].map(connected));
+
+    const cut = disconnected(theirs);
+    await here.agent
+      .post('/api/v1/auth/password')
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'An0ther-Password!' })
+      .expect(204);
+    expect(await cut).toBe('io server disconnect');
+    await elsewhere.agent.get('/api/v1/auth/me').expect(401);
+    expect(mine.connected).toBe(true);
+    await here.agent.get('/api/v1/auth/me').expect(200);
+
+    // Signing out ends that browser's session: a tab left open elsewhere in it is cut too.
+    const own = disconnected(mine);
+    await here.agent.post('/api/v1/auth/logout').expect(204);
+    expect(await own).toBe('io server disconnect');
   });
 
   it('requires a session on the HTTP endpoints', async () => {

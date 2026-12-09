@@ -2,6 +2,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
+import type { SignInsService } from '../tokens/sign-ins.service.js';
 import { AuthGuard, extractAccessToken } from './auth.guard.js';
 import type { AuthenticatedRequest } from './auth.types.js';
 import { ALLOW_UNVERIFIED_KEY } from './allow-unverified.decorator.js';
@@ -30,8 +31,15 @@ function contextFor(
   } as unknown as ExecutionContext;
 }
 
+const USER_ID = '01a13ed6-d3ec-71cb-b39f-fbc256a293b9';
+const SIGN_IN = '01a13ed6-d3ec-71cb-b39f-fbc256a293b1';
+const ENDED_SIGN_IN = '01a13ed6-d3ec-71cb-b39f-fbc256a293b2';
+const signIns = {
+  isOpen: (signInId: string) => Promise.resolve(signInId !== ENDED_SIGN_IN),
+} as SignInsService;
+
 describe('AuthGuard', () => {
-  const guard = new AuthGuard(new AccessTokensService(jwt), new Reflector());
+  const guard = new AuthGuard(new AccessTokensService(jwt, signIns), new Reflector());
 
   it('ignores non-HTTP contexts (sockets are authenticated at handshake)', async () => {
     const context = { getType: () => 'ws' } as unknown as ExecutionContext;
@@ -45,7 +53,7 @@ describe('AuthGuard', () => {
   });
 
   it('attaches the user id from a valid cookie token', async () => {
-    const token = await jwt.signAsync({ sub: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9' });
+    const token = await jwt.signAsync({ sub: USER_ID, sid: SIGN_IN });
     const request: Partial<AuthenticatedRequest> = {
       headers: {},
       cookies: { access_token: token },
@@ -54,15 +62,15 @@ describe('AuthGuard', () => {
     await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
     // No `ev` claim: signed before verification existed, for an account verified by migration.
     expect(request.user).toEqual({
-      id: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9',
+      id: USER_ID,
       emailVerified: true,
       role: 'member',
-      signInId: null,
+      signInId: SIGN_IN,
     });
   });
 
   it('closes the app to unverified accounts except on @AllowUnverified() routes', async () => {
-    const token = await jwt.signAsync({ sub: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9', ev: false });
+    const token = await jwt.signAsync({ sub: USER_ID, ev: false, sid: SIGN_IN });
     await expect(
       guard.canActivate(contextFor({ headers: {}, cookies: { access_token: token } })),
     ).rejects.toMatchObject({ status: 403 });
@@ -72,13 +80,13 @@ describe('AuthGuard', () => {
     };
     await expect(guard.canActivate(contextFor(request, false, true))).resolves.toBe(true);
     expect(request.user).toEqual({
-      id: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9',
+      id: USER_ID,
       emailVerified: false,
       role: 'member',
-      signInId: null,
+      signInId: SIGN_IN,
     });
 
-    const verified = await jwt.signAsync({ sub: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9', ev: true });
+    const verified = await jwt.signAsync({ sub: USER_ID, ev: true, sid: SIGN_IN });
     await expect(
       guard.canActivate(contextFor({ headers: {}, cookies: { access_token: verified } })),
     ).resolves.toBe(true);
@@ -91,18 +99,15 @@ describe('AuthGuard', () => {
     ).rejects.toMatchObject({ status: 401 });
   });
 
-  it('carries the sign-in id of the session when the token has one', async () => {
-    const token = await jwt.signAsync({
-      sub: '01a13ed6-d3ec-71cb-b39f-fbc256a293b9',
-      ev: true,
-      sid: '01a13ed6-d3ec-71cb-b39f-fbc256a293b1',
-    });
-    const request: Partial<AuthenticatedRequest> = {
-      headers: {},
-      cookies: { access_token: token },
-    };
-    await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
-    expect(request.user?.signInId).toBe('01a13ed6-d3ec-71cb-b39f-fbc256a293b1');
+  it('refuses a token whose session ended, and one that names no session (ADR 0031)', async () => {
+    const ended = await jwt.signAsync({ sub: USER_ID, ev: true, sid: ENDED_SIGN_IN });
+    await expect(
+      guard.canActivate(contextFor({ headers: {}, cookies: { access_token: ended } })),
+    ).rejects.toMatchObject({ status: 401 });
+    const nameless = await jwt.signAsync({ sub: USER_ID, ev: true });
+    await expect(
+      guard.canActivate(contextFor({ headers: {}, cookies: { access_token: nameless } })),
+    ).rejects.toMatchObject({ status: 401 });
   });
 
   it('rejects missing and tampered tokens', async () => {

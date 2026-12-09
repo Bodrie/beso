@@ -9,7 +9,8 @@ import { IS_PUBLIC_KEY } from './public.decorator.js';
 
 /**
  * Global guard: every HTTP route requires a valid access token unless marked @Public(), and
- * a token for an unverified address only opens routes marked @AllowUnverified().
+ * a token for an unverified address only opens routes marked @AllowUnverified(). Valid includes
+ * that its session has not ended (`AccessTokensService.verify`, ADR 0031).
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -39,7 +40,7 @@ export class AuthGuard implements CanActivate {
       id: payload.sub,
       emailVerified,
       role: payload.role ?? 'member',
-      signInId: payload.sid ?? null,
+      signInId: payload.sid,
     };
 
     if (!emailVerified) {

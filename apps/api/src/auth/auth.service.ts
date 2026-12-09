@@ -513,7 +513,7 @@ export class AuthService {
     });
   }
 
-  /** Ends one session; the device's access token runs out within fifteen minutes. */
+  /** Ends one session, at once: the device's next request is refused, its sockets are cut. */
   async endSession(userId: string, sessionId: string): Promise<void> {
     if (!(await this.refreshTokens.revokeOne(userId, sessionId))) {
       throw notFound('Session not found');

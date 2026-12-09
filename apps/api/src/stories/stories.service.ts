@@ -8,6 +8,7 @@ import {
   STORY_MAX_ACTIVE,
   type Story,
   type StoryGroup,
+  inRowOrder,
 } from '@beso/shared/stories';
 import { AssetsService } from '../assets/assets.service.js';
 import { badRequest, forbidden, notFound, validationError } from '../common/errors.js';
@@ -27,8 +28,6 @@ const showing = (now: Date) =>
   ({ expiresAt: { gt: now }, clearedAt: null }) satisfies Prisma.StoryWhereInput;
 /** The row above the feed carries every story of the people it shows; nobody follows this many. */
 const FEED_STORIES_MAX = 500;
-/** When a group's newest story was shared: what orders the groups among their kind. */
-const newest = (group: StoryGroup): string => group.stories.at(-1)?.createdAt ?? '';
 
 /**
  * Stories (ADR 0026): made by a member, shown for a day to whoever may read their posts
@@ -77,8 +76,27 @@ export class StoriesService {
       },
       select: storySelect(authorId),
     });
-    await this.events.emitAsync(StoryCreatedEvent.EVENT, new StoryCreatedEvent(row.id, authorId));
+    await this.events.emitAsync(
+      StoryCreatedEvent.EVENT,
+      new StoryCreatedEvent(row.id, authorId, await this.audience(authorId)),
+    );
     return toStory(row, this.assets.base, authorId);
+  }
+
+  /**
+   * Whose rows a new story belongs in: the author's own, and those of the followers who may
+   * open it (the rule of the feed: nobody on either side of a block, nobody who muted them).
+   */
+  private async audience(authorId: string): Promise<string[]> {
+    const follows = await this.prisma.follow.findMany({
+      where: { followeeId: authorId },
+      select: { followerId: true },
+    });
+    const followers = await this.visibility.viewersOf(
+      follows.map((follow) => follow.followerId),
+      [authorId],
+    );
+    return [authorId, ...followers];
   }
 
   /** The author's own, or an admin's from the reports queue (`asAdmin`, ADR 0016). */
@@ -101,9 +119,9 @@ export class StoriesService {
 
   /**
    * The row above the feed: the stories on show of the viewer and of the people they follow,
-   * one group per member. The viewer's own group comes first, then whoever has something they
-   * have not opened (the newest story first), then the rest. Nothing by someone blocked,
-   * suspended or muted.
+   * one group per member, in the row's order (`inRowOrder`: the viewer's own, then whoever has
+   * something they have not opened, then the rest). Nothing by someone blocked, suspended or
+   * muted.
    */
   async feed(viewerId: string, now = new Date()): Promise<Paginated<StoryGroup>> {
     const rows = await this.prisma.story.findMany({
@@ -125,11 +143,7 @@ export class StoriesService {
     const groups = [...byMember.values()].map((stories) =>
       this.group(stories, viewerId, !closed.has(stories[0]?.user.id ?? viewerId)),
     );
-    const place = (group: StoryGroup) => (group.user.id === viewerId ? 0 : group.seen ? 2 : 1);
-    return {
-      items: groups.toSorted((a, b) => place(a) - place(b) || newest(b).localeCompare(newest(a))),
-      nextCursor: null,
-    };
+    return { items: inRowOrder(groups, viewerId), nextCursor: null };
   }
 
   /**

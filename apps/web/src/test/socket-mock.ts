@@ -9,6 +9,7 @@ import {
   presenceUpdateSchema,
   sendMessagePayloadSchema,
   SOCKET_EVENTS,
+  storyNewPayloadSchema,
   typingUpdateSchema,
 } from '@beso/shared';
 import type * as z from 'zod/mini';
@@ -35,6 +36,7 @@ const PUSH_SCHEMAS: Record<string, z.ZodMiniType> = {
   [SOCKET_EVENTS.typingUpdate]: typingUpdateSchema,
   [SOCKET_EVENTS.notificationNew]: notificationSchema,
   [SOCKET_EVENTS.activityNew]: activitySchema,
+  [SOCKET_EVENTS.storyNew]: storyNewPayloadSchema,
 };
 export class FakeSocket {
   connected = false;

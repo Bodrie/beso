@@ -56,9 +56,24 @@ export const storyGroupSchema = z.object({
 });
 export type StoryGroup = z.infer<typeof storyGroupSchema>;
 
-/** `GET /stories/feed`: the viewer's own first, then whoever has something unseen, then the rest. */
+/** `GET /stories/feed`: the groups in the row's order (`inRowOrder`). */
 export const storyFeedSchema = paginatedSchema(storyGroupSchema);
 export type StoryFeed = z.infer<typeof storyFeedSchema>;
+
+/** When a group's newest story was shared: what orders the groups among their kind. */
+const newestOf = (group: StoryGroup): string => group.stories.at(-1)?.createdAt ?? '';
+
+/**
+ * The order of the row above the feed: the viewer's own stories first, then whoever has
+ * something the viewer has not opened, then those whose stories were all seen; among their
+ * kind, whoever shared last comes first. The API answers the feed in it and the web applies it
+ * again whenever a mark changes in its own copy, so a member moves behind the unopened ones as
+ * soon as the last of their stories was seen, and back in front with a new one.
+ */
+export function inRowOrder(groups: readonly StoryGroup[], viewerId: string): StoryGroup[] {
+  const place = (group: StoryGroup) => (group.user.id === viewerId ? 0 : group.seen ? 2 : 1);
+  return groups.toSorted((a, b) => place(a) - place(b) || newestOf(b).localeCompare(newestOf(a)));
+}
 
 /**
  * `POST /stories`: a picture (an own upload of kind `story`), words, or a picture with a line

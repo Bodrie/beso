@@ -3,7 +3,9 @@ import { reportTargetTypeSchema } from './moderation.js';
 import {
   STORY_BACKGROUNDS,
   STORY_TEXT_MAX_LENGTH,
+  type StoryGroup,
   createStorySchema,
+  inRowOrder,
   storyFeedSchema,
 } from './stories.js';
 import { IMAGE_UPLOAD_KINDS, storyKeySchema, uploadKeySchema } from './uploads.js';
@@ -36,6 +38,66 @@ describe('createStorySchema', () => {
     expect(createStorySchema.safeParse({ imageKey: KEY.replace('story/', 'post/') }).success).toBe(
       false,
     );
+  });
+});
+
+/** A member's id, by number. */
+const member = (n: number) => `01a13ed6-d3ec-71cb-b39f-fbc256a2930${n}`;
+
+/** A member's stories of the day: when each was shared (the hour) and whether it was opened. */
+const group = (n: number, stories: [hour: number, seen: boolean][]): StoryGroup => {
+  const user = { id: member(n), username: `user${n}`, name: `User ${n}`, avatarUrl: null };
+  return {
+    user: { ...user, ring: null },
+    stories: stories.map(([hour, seen], index) => ({
+      id: `01a13ed6-d3ec-71cb-b39f-fbc256a29${n}${index}0`,
+      author: { ...user, ring: null },
+      image: null,
+      text: 'Hello',
+      background: 'ocean',
+      createdAt: `2026-12-09T${String(hour).padStart(2, '0')}:00:00.000Z`,
+      expiresAt: `2026-12-10T${String(hour).padStart(2, '0')}:00:00.000Z`,
+      seen,
+      views: null,
+    })),
+    seen: stories.every(([, seen]) => seen),
+    canReply: true,
+  };
+};
+const order = (groups: StoryGroup[], viewer = member(1)) =>
+  inRowOrder(groups, viewer).map((item) => item.user.id);
+
+describe('inRowOrder', () => {
+  it('puts the viewer first, then whoever has something unopened, then the seen', () => {
+    const mine = group(1, [[1, true]]);
+    const seen = group(2, [[9, true]]);
+    const unopened = group(3, [[2, false]]);
+    expect(order([seen, unopened, mine])).toEqual([member(1), member(3), member(2)]);
+    // Among their kind, whoever shared last comes first.
+    const newer = group(4, [[5, false]]);
+    const older = group(5, [[8, true]]);
+    expect(order([seen, older, unopened, newer, mine])).toEqual(
+      [1, 4, 3, 2, 5].map((n) => member(n)),
+    );
+  });
+
+  it('keeps a member in front while one of their stories is unopened, however many were seen', () => {
+    const half = group(2, [
+      [1, true],
+      [2, true],
+      [3, false],
+    ]);
+    const fresh = group(3, [[2, false]]);
+    const done = group(4, [[9, true]]);
+    // The newest story decides among the unopened: the half-watched member shared last.
+    expect(order([done, fresh, half])).toEqual([member(2), member(3), member(4)]);
+  });
+
+  it('leaves what it was given as it was', () => {
+    const given = [group(2, [[1, true]]), group(3, [[2, false]])];
+    const before = given.map((item) => item.user.id);
+    inRowOrder(given, member(1));
+    expect(given.map((item) => item.user.id)).toEqual(before);
   });
 });
 

@@ -7,11 +7,13 @@ import { mockDeep } from 'vitest-mock-extended';
 import type { Env } from '../config/env.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
 import { ActivityRecordedEvent } from '../events/activity.events.js';
+import { SessionsEndedEvent } from '../events/auth.events.js';
 import { MessageUpdatedEvent } from '../events/conversation.events.js';
 import { NotificationCreatedEvent } from '../events/notification.events.js';
 import { BlockChangedEvent } from '../events/user.events.js';
 import type { VisibilityService } from '../moderation/visibility.service.js';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
+import type { SignInsService } from '../tokens/sign-ins.service.js';
 import type { UsersService } from '../users/users.service.js';
 import {
   CONNECT_LIMIT,
@@ -47,10 +49,13 @@ const summary = (n: number): UserSummary => ({
   ring: null,
 });
 
-function connectedSocket(userId: string) {
+/** The sign-in of a test's sockets unless it says otherwise. */
+const SIGN_IN = '0199b6a0-0000-7000-8000-0000000000f1';
+
+function connectedSocket(userId: string, signInId = SIGN_IN) {
   const socket = {
     id: `socket-${userId}`,
-    data: { userId, expiresAt: null },
+    data: { userId, signInId, expiresAt: null },
     disconnected: false,
     conn: { close: vi.fn() },
     join: vi.fn(),
@@ -72,20 +77,28 @@ async function afterPresenceDelay(): Promise<void> {
 
 describe('ChatGateway', () => {
   let users: ReturnType<typeof mockDeep<UsersService>>;
+  let signIns: ReturnType<typeof mockDeep<SignInsService>>;
   let visibility: ReturnType<typeof mockDeep<VisibilityService>>;
   let presence: PresenceService;
   let gateway: ChatGateway;
   let broadcast: Mock<(event: string, payload: unknown) => void>;
   let sent: Sent[];
-  let server: { to: ReturnType<typeof vi.fn>; use: ReturnType<typeof vi.fn> };
+  let server: {
+    to: ReturnType<typeof vi.fn>;
+    use: ReturnType<typeof vi.fn>;
+    sockets: { sockets: Map<string, unknown> };
+  };
 
   beforeEach(() => {
     users = mockDeep<UsersService>();
+    signIns = mockDeep<SignInsService>();
+    signIns.isOpen.mockResolvedValue(true);
     visibility = mockDeep<VisibilityService>();
     visibility.blockedAmong.mockResolvedValue(new Map());
     presence = new PresenceService();
     gateway = new ChatGateway(
-      new AccessTokensService(jwt),
+      new AccessTokensService(jwt, signIns),
+      signIns,
       users,
       presence,
       mockDeep<ConversationsService>(),
@@ -101,7 +114,11 @@ describe('ChatGateway', () => {
       },
       except: (rooms: string[]) => operator(to, rooms),
     });
-    server = { to: vi.fn((rooms: unknown) => operator(rooms)), use: vi.fn() };
+    server = {
+      to: vi.fn((rooms: unknown) => operator(rooms)),
+      use: vi.fn(),
+      sockets: { sockets: new Map() },
+    };
     gateway.server = server as unknown as Server;
   });
 
@@ -316,7 +333,7 @@ describe('ChatGateway', () => {
       socket: unknown,
       next: (error?: Error) => void,
     ) => void;
-    const token = await jwt.signAsync({ sub: summary(1).id });
+    const token = await jwt.signAsync({ sub: summary(1).id, sid: SIGN_IN });
     const handshake = () => {
       const socket = { handshake: { headers: {}, auth: { token } }, data: {} };
       return new Promise<{ socket: typeof socket; error?: Error }>((resolve) =>
@@ -331,5 +348,40 @@ describe('ChatGateway', () => {
       gateway.handleDisconnect(socket as unknown as ChatSocket);
     }
     expect((await handshake()).error?.message).toBe('Too many connections');
+  });
+
+  it('cuts the sockets of a session that ended and leaves the member’s other devices on', async () => {
+    const member = summary(1).id;
+    const phone = '0199b6a0-0000-7000-8000-0000000000f2';
+    const laptop = connectedSocket(member);
+    const laptopTab = connectedSocket(member);
+    const onPhone = connectedSocket(member, phone);
+    const stranger = connectedSocket(summary(2).id);
+    for (const [index, { socket }] of [laptop, laptopTab, onPhone, stranger].entries()) {
+      server.sockets.sockets.set(`socket-${index}`, socket);
+    }
+    // The laptop was signed out from the phone: only the phone's sign-in is still open.
+    signIns.openOf.mockResolvedValue(new Set([phone]));
+
+    await gateway.onSessionsEnded(new SessionsEndedEvent(member));
+
+    expect(signIns.openOf).toHaveBeenCalledWith(member);
+    expect(laptop.socket.disconnect).toHaveBeenCalledWith(true);
+    expect(laptopTab.socket.disconnect).toHaveBeenCalledWith(true);
+    expect(onPhone.socket.disconnect).not.toHaveBeenCalled();
+    expect(stranger.socket.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing about sessions when the member has no socket, and survives a failed lookup', async () => {
+    await gateway.onSessionsEnded(new SessionsEndedEvent(summary(1).id));
+    expect(signIns.openOf).not.toHaveBeenCalled();
+
+    const { socket } = connectedSocket(summary(1).id);
+    server.sockets.sockets.set('socket-0', socket);
+    signIns.openOf.mockRejectedValue(new Error('database is away'));
+    await expect(
+      gateway.onSessionsEnded(new SessionsEndedEvent(summary(1).id)),
+    ).resolves.toBeUndefined();
+    expect(socket.disconnect).not.toHaveBeenCalled();
   });
 });

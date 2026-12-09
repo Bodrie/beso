@@ -46,6 +46,13 @@
   --story-sand-foreground: oklch(0.27 0.03 60);
   /* What a story is shown on: dark in both themes, like a picture viewer. */
   --story-stage: oklch(0.16 0 0);
+  /* The ring around a picture whose member has a story: the warm colour running into the brand's
+     blue while something is unopened, one grey once all of it was seen. The grey is 3:1 or more
+     against the card in both themes, so a seen ring is still a ring. */
+  --story-ring-from: oklch(0.68 0.17 48);
+  --story-ring-via: oklch(0.6 0.21 350);
+  --story-ring-to: oklch(0.5 0.15 241);
+  --story-ring-seen: oklch(0.66 0.012 255);
   /* Achievement tiers (F2): the icon on its medallion is at least 5.6:1 in both themes. */
   --badge-bronze: oklch(0.9 0.06 65);
   --badge-bronze-foreground: oklch(0.45 0.11 50);
@@ -104,6 +111,10 @@
   --collector-platinum: oklch(0.8 0.07 205);
   --poster: oklch(0.29 0.105 255);
   --poster-foreground: oklch(0.93 0.008 250);
+  --story-ring-from: oklch(0.82 0.14 65);
+  --story-ring-via: oklch(0.72 0.19 350);
+  --story-ring-to: oklch(0.78 0.13 230);
+  --story-ring-seen: oklch(0.52 0.012 255);
 }
 
 @theme inline {
@@ -272,6 +283,36 @@
     animation: none;
     transform: scaleX(1);
   }
+}
+
+/* The ring that says a member has a story to open (ADR 0026), on the picture in the row above
+   the feed and on a profile: in colour while one of their stories is unopened, grey
+   (`data-seen`) once all were seen. A pseudo-element draws it outside the picture, so it takes
+   no room, and the mask keeps only its padding, so the picture and the gap around it show
+   through; `--story-ring-width` and `--story-ring-gap` fit it to the picture's size. */
+.story-ring {
+  position: relative;
+  border-radius: calc(infinity * 1px);
+}
+.story-ring::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * (var(--story-ring-gap, 2px) + var(--story-ring-width, 2px)));
+  padding: var(--story-ring-width, 2px);
+  border-radius: inherit;
+  background: linear-gradient(
+    to top right,
+    var(--story-ring-from),
+    var(--story-ring-via),
+    var(--story-ring-to)
+  );
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-clip: content-box, border-box;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.story-ring[data-seen='true']::before {
+  background: var(--story-ring-seen);
 }
 
 /* A new badge's confetti (`celebrate`), falling past the bottom of the screen. */

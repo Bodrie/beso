@@ -76,6 +76,11 @@ export default defineConfig({
         // from the preview proxy's address: a full run asks GET /auth/me ~100 times a minute,
         // and the 429s that follow leave every later page without a session.
         THROTTLE_LIMIT: '10000',
+        // The limits single routes set themselves stay as they are (ten confirmations a minute
+        // per address), so a throwaway member has to count as a visitor of their own: their
+        // browser names an address in `X-Forwarded-For` (`registerAndConfirm`), and the API
+        // believes one proxy here as it does behind Caddy. Without the header nothing changes.
+        TRUST_PROXY: '1',
         // No spec may send the API out on the web: the seeded card is all the suite shows.
         LINK_PREVIEWS: 'off',
         // Nor to Google: without an OAuth client the sign-in pages show no Google button

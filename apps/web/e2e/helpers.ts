@@ -70,11 +70,29 @@ export function linkIn(mail: OutboxEntry, pathname: string): string {
 /** For specs that must start signed out (the auth flows themselves). */
 export const ANONYMOUS = { cookies: [], origins: [] };
 
+/** One part of a made-up address, 1 to 254. */
+const part = (): number => 1 + Math.floor(Math.random() * 254);
+
+/**
+ * A throwaway member is a visitor of their own. Every browser of a run reaches the API through
+ * the preview server, so from one address, and the limits single routes set per address (ten
+ * confirmations a minute) would be shared by the whole run: with enough throwaway members
+ * close together the last ones are refused. The page's browser therefore names an address of
+ * its own in `X-Forwarded-For`, which the API believes in this setup (`TRUST_PROXY` in
+ * `playwright.config.ts`) as it believes Caddy in production.
+ */
+async function asNewVisitor(page: Page): Promise<void> {
+  await page
+    .context()
+    .setExtraHTTPHeaders({ 'X-Forwarded-For': `10.${part()}.${part()}.${part()}` });
+}
+
 /**
  * Registers a throwaway member and follows the confirmation link; ends signed in on the feed.
  * `from`: the page with the form, `/register` or an invite's `/join/<code>`.
  */
 export async function registerAndConfirm(page: Page, { from = '/register' } = {}) {
+  await asNewVisitor(page);
   const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
   const member = {
     username: `pw_${stamp}`,

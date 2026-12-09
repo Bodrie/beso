@@ -68,7 +68,8 @@ Four questions were open when it came to building it:
   Three badges: Today only (the first), Snapshots (10, 50) and Must-see (one story opened by
   20 members, checked when a view is made, because views go with the day). The export lists
   the member's stories and the views they made. Nobody is notified that someone shared a story,
-  and nothing is pushed: the row is read when Home opens.
+  and nothing is pushed: the row is read when Home opens. (Amended 2026-12-09, below: the rows
+  a new story belongs in are told to read themselves again.)
 
 - **On the web.** A row above the feed, always there so Home does not jump: "New story", the
   viewer's own, then the people they follow in a ring that is strong while something is
@@ -139,3 +140,53 @@ this shipped in the same release as stories. A browser that already has the pict
 it from its own cache for up to an hour after the story ended; the app itself stops showing
 it at once. Pictures of posts and messages that are deleted stay cached as before (in
 `BACKLOG.md`).
+
+## Amendment 2026-12-09: a ring that shows, a row that keeps its order, and a new story that arrives
+The owner's first days with stories on the live site showed four things the decision above
+had not delivered. On a profile the ring was not there at all: it was a box-shadow on the
+button, and the picture's own halo in the card's colour was painted over it. In the row the
+ring of a member whose stories were all seen was drawn in the border colour, which on the card
+is next to nothing, and the ring of an unseen one was the blue of every other control. A
+member whose last story had just been watched stayed where they were until the row was read
+again. And a new story from someone already watched showed up with the next visit to Home,
+because "nothing is pushed" was the decision.
+
+**Decision.**
+- **The ring.** `.story-ring` in the stylesheet, one drawing for the row and the profile: a
+  pseudo-element outside the picture (it takes no room, so nothing moved), masked down to its
+  padding. While something is unopened it runs through three colours, the warm one into the
+  brand's blue (`--story-ring-from` / `-via` / `-to`); once all was seen it is one grey
+  (`--story-ring-seen`), 3:1 or more against the card in both themes, so a seen ring is still
+  a ring. `data-seen` says which, and the button's name says it in words ("new" / "seen").
+  On a profile the ring stands on a halo of the card's colour that keeps it off the cover,
+  and it is the only ring there while the member has a story: the Collector's waits for the
+  day, as it does in the row.
+- **The order is one rule, applied on both sides.** `inRowOrder(groups, viewerId)` in
+  `@beso/shared/stories`: the viewer's own, then whoever has something unopened, then the
+  seen; among their kind, whoever shared last. The API answers the feed in it, and the row
+  applies it again to the copy it holds, so the member whose last story was just watched is
+  behind the unopened ones when the viewer closes, without a request. The viewer already
+  takes its own order when it opens, so nothing moves under the reader. `showing` says `seen`
+  of the stories that are left, so a member whose only unopened story ended in an open tab
+  no longer reads as new.
+- **Where a member's stories open** was right and is now written down: at the first one not
+  opened yet, and at the first of all when everything was seen.
+- **A new story is announced.** `StoryCreatedEvent` carries whose rows it belongs in: the
+  author's own tabs, and the followers who may open it (`VisibilityService.viewersOf`: nobody
+  on either side of a block, nobody who muted the author). The gateway sends them `story:new`
+  with `{ userId }` and nothing of the story: what each of them sees of it is their own read.
+  The web marks the row and that member's group stale (`ChatProvider`), which reads them
+  again where they are on screen; after a gap in the connection it does the same, since
+  nothing queues pushes. This replaces "nothing is pushed: the row is read when Home opens".
+  Still nobody is notified of a story, and a story taken down or ended is still found out by
+  the next read.
+
+**Consequences.** Sharing a story now waits for the list of followers and the four queries of
+`viewersOf` before it answers, as a post does for its activity. A row on screen changes its
+order when a push arrives; the member with the new story comes to the front, which is the
+point. The first paint grew by the handler and the event's schema, 247.0 to 247.1 kB (budget
+248). Covered by `packages/shared/src/stories.test.ts` (the order), `stories.test.tsx` (the
+row after watching, the ring's state, the push, where a member opens),
+`test/stories.int-spec.ts` (who is told, the order after a new story) and
+`e2e/stories.spec.ts` (two browsers: watched, moved back, a second story arrives without a
+reload and opens first).

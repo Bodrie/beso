@@ -6,8 +6,8 @@ export type AuthUser = {
   id: string;
   emailVerified: boolean;
   role: UserRole;
-  /** The sign-in behind this session (`sid`); null on a token from before sign-ins had ids. */
-  signInId: string | null;
+  /** The sign-in behind this session (`sid`), open when the request came in (ADR 0031). */
+  signInId: string;
 };
 
 export type AuthenticatedRequest = Request & { user?: AuthUser };

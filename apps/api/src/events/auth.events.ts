@@ -9,8 +9,9 @@ export class SessionsRevokedEvent {
 
 /**
  * Some of a member's sessions ended (a sign-out, "sign out this device", a password change,
- * and everything `SessionsRevokedEvent` stands for): what belonged to them goes as well, such
- * as the push subscriptions made under them (ADR 0022). Sockets are not cut for this.
+ * and everything `SessionsRevokedEvent` stands for): what belonged to them goes as well, the
+ * push subscriptions made under them (ADR 0022) and the sockets opened under them (ADR 0031).
+ * The rows are gone when it is emitted, so a listener finds out which by asking what is left.
  */
 export class SessionsEndedEvent {
   static readonly EVENT = 'sessions.ended';

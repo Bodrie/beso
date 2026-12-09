@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ANONYMOUS, PASSWORD, latestEmail, linkIn, registerAndConfirm } from './helpers.js';
+import { ANONYMOUS, PASSWORD, latestEmail, linkIn, registerAndConfirm, signIn } from './helpers.js';
 
 test.use({ storageState: ANONYMOUS });
 
@@ -32,4 +32,38 @@ test('a member moves the account to a new address and sees this browser among th
   await expect(mine).toHaveCount(1);
   // The Desktop Chrome device announces itself as Chrome on Windows.
   await expect(mine).toContainText(/Chrome on \w+/);
+});
+
+test('a device signed out from another one is on the sign-in page at once, without being touched', async ({
+  page,
+  browser,
+}) => {
+  // The desktop: a throwaway member, left on the feed.
+  const member = await registerAndConfirm(page);
+
+  // The phone: the same member in another browser, who signs the desktop out from the list.
+  const phoneContext = await browser.newContext({ storageState: ANONYMOUS });
+  const phone = await phoneContext.newPage();
+  await signIn(phone, { email: member.email, password: PASSWORD });
+  await phone.goto('/settings');
+  const sessions = phone.getByRole('list', { name: 'Sessions' }).getByRole('listitem');
+  await expect(sessions).toHaveCount(2);
+  await sessions
+    .filter({ hasNotText: 'This device' })
+    .getByRole('button', { name: /^Sign out / })
+    .click();
+  await expect(phone.getByText('That device was signed out')).toBeVisible();
+  await expect(sessions).toHaveCount(1);
+
+  // Nobody did anything on the desktop: it shows the sign-in page, and a reload keeps it there
+  // (its access token would have run for minutes more; ADR 0031).
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+
+  // The phone did the signing out and stays in.
+  await phone.goto('/');
+  await expect(phone.getByLabel('New post')).toBeVisible();
+  await phoneContext.close();
 });

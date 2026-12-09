@@ -30,7 +30,7 @@ import { fieldsFromIssues, toApiError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ActivityRecordedEvent } from '../events/activity.events.js';
-import { SessionsRevokedEvent } from '../events/auth.events.js';
+import { SessionsEndedEvent, SessionsRevokedEvent } from '../events/auth.events.js';
 import {
   ConversationDeletedEvent,
   ConversationLeftEvent,
@@ -49,6 +49,7 @@ import {
 } from '../events/user.events.js';
 import { VisibilityService } from '../moderation/visibility.service.js';
 import { AccessTokensService } from '../tokens/access-tokens.service.js';
+import { SignInsService } from '../tokens/sign-ins.service.js';
 import { UsersService } from '../users/users.service.js';
 import { authenticateSocket } from './handshake.js';
 import { PresenceService } from './presence.service.js';
@@ -56,6 +57,8 @@ import { SocketRateLimiter } from './rate-limiter.js';
 
 type SocketData = {
   userId: string;
+  /** The sign-in the socket was opened under: it is cut when that session ends (ADR 0031). */
+  signInId: string;
   expiresAt: Date | null;
   /** Typing relays of this socket, in order (see onTyping). */
   typingQueue?: Promise<void>;
@@ -118,6 +121,7 @@ export class ChatGateway
 
   constructor(
     private readonly tokens: AccessTokensService,
+    private readonly signIns: SignInsService,
     private readonly users: UsersService,
     private readonly presence: PresenceService,
     private readonly conversations: ConversationsService,
@@ -151,6 +155,7 @@ export class ChatGateway
         }
         this.socketsByUser.set(session.userId, open + 1);
         socket.data.userId = session.userId;
+        socket.data.signInId = session.signInId;
         socket.data.expiresAt = session.expiresAt;
         next();
       })();
@@ -361,6 +366,29 @@ export class ChatGateway
   @OnEvent(SessionsRevokedEvent.EVENT)
   onSessionsRevoked(event: SessionsRevokedEvent): void {
     this.server.in(userRoom(event.userId)).disconnectSockets(true);
+  }
+
+  /**
+   * Some of a member's sessions ended (one device signed out from another, a new password, a
+   * sign-out): the sockets opened under them are cut, the others stay (ADR 0031). The browser
+   * behind a cut socket asks for a new token, is refused, and shows the sign-in page, which is
+   * how a tab that sits idle learns that it was signed out. Every socket of the member is looked
+   * at, not their room: one that is still being set up has not joined it yet.
+   */
+  @OnEvent(SessionsEndedEvent.EVENT)
+  async onSessionsEnded(event: SessionsEndedEvent): Promise<void> {
+    try {
+      const sockets = [...this.server.sockets.sockets.values()].filter(
+        (socket: ChatSocket) => socket.data.userId === event.userId,
+      );
+      if (sockets.length === 0) return;
+      const open = await this.signIns.openOf(event.userId);
+      for (const socket of sockets) {
+        if (!open.has(socket.data.signInId)) socket.disconnect(true);
+      }
+    } catch (error) {
+      this.logger.error({ err: error, userId: event.userId }, 'Could not cut the ended sessions');
+    }
   }
 
   /** Keep the presence list current when an online user changes name or avatar. */

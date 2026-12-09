@@ -300,13 +300,42 @@ describe('sessions (ADR 0010 amendment)', () => {
     if (!rotated) throw new Error('this session expected');
     expect(rotated.createdAt).toBe(mine.createdAt);
     expect(rotated.lastUsedAt >= mine.lastUsedAt).toBe(true);
+    // And it keeps its name: a session is its sign-in, not the token of the moment (ADR 0031).
+    expect(rotated.id).toBe(mine.id);
 
+    // The other device goes on working and renews its token after the list above was read. The
+    // row on that list still ends it, and at once: its fresh access token is refused with the
+    // next request, there is no new one to be had, and this device is not touched.
+    await linux.post('/api/v1/auth/refresh').expect(200);
+    await linux.get('/api/v1/auth/me').expect(200);
     await windows.delete(`/api/v1/auth/sessions/${theirs.id}`).expect(204);
-    await windows.delete(`/api/v1/auth/sessions/${theirs.id}`).expect(404);
+    await linux.get('/api/v1/auth/me').expect(401);
+    await linux.get('/api/v1/posts').expect(401);
     await linux.post('/api/v1/auth/refresh').expect(401);
+    expect(await t.prisma.refreshToken.count({ where: { userId: user.id } })).toBe(2);
+    await windows.get('/api/v1/auth/me').expect(200);
+    await windows.delete(`/api/v1/auth/sessions/${theirs.id}`).expect(404);
     const left = sessionListSchema.parse(
       (await windows.get('/api/v1/auth/sessions').expect(200)).body,
     );
     expect(left.items.map((s) => s.current)).toEqual([true]);
+  });
+
+  it('counts a session as over once its refresh token ran out: what the list leaves out opens nothing', async () => {
+    const member = await createUser(t.prisma);
+    const agent = request.agent(t.server);
+    await agent
+      .post('/api/v1/auth/login')
+      .send({ email: member.email, password: TEST_PASSWORD })
+      .expect(200);
+    await agent.get('/api/v1/auth/me').expect(200);
+
+    // The access token in the agent's jar has minutes left; the session behind it has none.
+    await t.prisma.refreshToken.updateMany({
+      where: { userId: member.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await agent.get('/api/v1/auth/me').expect(401);
+    await agent.post('/api/v1/auth/refresh').expect(401);
   });
 });

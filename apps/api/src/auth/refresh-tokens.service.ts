@@ -25,7 +25,8 @@ type Writer = Pick<PrismaService, 'refreshToken'> | Prisma.TransactionClient;
 
 /**
  * Opaque, single-use refresh tokens. Only a SHA-256 hash is stored. Rotation
- * claims the old token and issues the new one in one transaction; presenting
+ * claims the old token and issues the new one in one transaction (so a sign-in
+ * that is open always has a live row, which is what `SignInsService` asks); presenting
  * an already-rotated token is treated as theft and revokes every session of
  * that user. `revokedAt` therefore means "rotated" and nothing else: every
  * other way a session ends (logout, password change or reset, sign out
@@ -113,9 +114,9 @@ export class RefreshTokensService {
   }
 
   /**
-   * Password change: every other session ends, the caller's stays. Their access tokens live
-   * on until they expire (15 min), so no socket disconnect is forced here. Rows are deleted,
-   * rotated ones included, so nothing the other devices still hold can trigger reuse detection.
+   * Password change: every other session ends, the caller's stays. Rows are deleted, rotated
+   * ones included, so nothing the other devices still hold can trigger reuse detection; their
+   * access tokens are refused from then on and their sockets cut (ADR 0031).
    */
   async revokeOthers(userId: string, keepRaw: string | undefined): Promise<void> {
     await this.prisma.refreshToken.deleteMany({
@@ -148,13 +149,15 @@ export class RefreshTokensService {
 
   /**
    * The live sessions (ADR 0010 amendment): one row per device, since a rotated token is
-   * revoked and its successor carries the session's start. `current` is the caller's own.
+   * revoked and its successor carries the session's start. `current` is the caller's own. A
+   * session's `id` is its sign-in (ADR 0031): the row's own id changes with every rotation, so
+   * a list read a while ago would name a token the device no longer holds.
    */
   async listFor(userId: string, currentRaw: string | undefined): Promise<SessionRow[]> {
     const rows = await this.prisma.refreshToken.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
       select: {
-        id: true,
+        signInId: true,
         tokenHash: true,
         userAgent: true,
         ip: true,
@@ -165,7 +168,7 @@ export class RefreshTokensService {
     });
     const currentHash = currentRaw === undefined ? null : this.hash(currentRaw);
     return rows.map((row) => ({
-      id: row.id,
+      id: row.signInId,
       userAgent: row.userAgent,
       ip: row.ip,
       createdAt: row.createdAt,
@@ -174,10 +177,15 @@ export class RefreshTokensService {
     }));
   }
 
-  /** Ends one session of the member; its access token runs out within its lifetime. */
-  async revokeOne(userId: string, id: string): Promise<boolean> {
-    const result = await this.prisma.refreshToken.deleteMany({ where: { id, userId } });
-    if (result.count !== 1) return false;
+  /**
+   * Ends one session of the member, named by its sign-in: every token of that chain goes, the
+   * rotated ones included, so nothing the device still holds can trigger reuse detection. With
+   * the rows gone its access token is refused from the next request on and its sockets are cut
+   * (ADR 0031). False when the member has no such session.
+   */
+  async revokeOne(userId: string, signInId: string): Promise<boolean> {
+    const result = await this.prisma.refreshToken.deleteMany({ where: { userId, signInId } });
+    if (result.count === 0) return false;
     await this.ended(userId);
     return true;
   }

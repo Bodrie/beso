@@ -188,7 +188,8 @@ describe('admin: the role, the queue, and what an admin may do (ADR 0016)', () =
     await aliceAgent.post(`/api/v1/admin/users/${bob.id}/suspend`).expect(204);
     await aliceAgent.post(`/api/v1/admin/users/${bob.id}/suspend`).expect(204);
 
-    // Out: the sessions are gone, no new one opens, the one still holding a token is refused.
+    // Out: the sessions are gone, no new one opens, and the access token bob still holds is
+    // refused from this moment, not when its fifteen minutes are over (ADR 0031).
     expect(await t.prisma.refreshToken.count({ where: { userId: bob.id } })).toBe(0);
     expect(
       codeOf(
@@ -200,7 +201,9 @@ describe('admin: the role, the queue, and what an admin may do (ADR 0016)', () =
         ).body,
       ),
     ).toBe('SUSPENDED');
-    expect(codeOf((await bobAgent.get('/api/v1/auth/me').expect(403)).body)).toBe('SUSPENDED');
+    await bobAgent.get('/api/v1/auth/me').expect(401);
+    await bobAgent.get('/api/v1/posts').expect(401);
+    await bobAgent.post('/api/v1/auth/refresh').expect(401);
     // Unseen: the profile and the posts are gone for everyone else; the rows stay.
     await carolAgent.get('/api/v1/users/by-username/bob').expect(404);
     await carolAgent.get(`/api/v1/posts/${kept.id}`).expect(404);

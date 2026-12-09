@@ -11,7 +11,6 @@ import {
   notificationPush,
   pushExcerpt,
 } from '@beso/shared';
-import { unauthorized } from '../common/errors.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import type { Env } from '../config/env.js';
 import { PushSubscribedEvent } from '../events/user.events.js';
@@ -60,11 +59,9 @@ export class PushService {
 
   /**
    * Stores (or moves to this member and sign-in) the browser's subscription. The sign-in comes
-   * from the access token: a token from before sign-ins had ids answers 401, which the web
-   * client meets with one refresh and a retry.
+   * from the access token.
    */
   async subscribe(user: AuthUser, input: PushSubscriptionInput, userAgent?: string): Promise<void> {
-    if (!user.signInId) throw unauthorized('Refresh the session to switch push on');
     const data = {
       userId: user.id,
       signInId: user.signInId,

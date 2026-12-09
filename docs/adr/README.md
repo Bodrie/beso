@@ -7,14 +7,14 @@ Short records of decisions that shape the rebuild. The full reasoning and the al
 |---|---|---|
 | [0001](0001-monorepo-pnpm-turborepo.md) | pnpm workspace + Turborepo monorepo | Accepted |
 | [0002](0002-backend-nestjs-prisma-postgresql.md) | NestJS + Prisma + PostgreSQL backend | Accepted |
-| [0003](0003-auth-jwt-refresh-cookies.md) | Access JWT + rotating refresh token in httpOnly cookies | Accepted (amended by 0011) |
+| [0003](0003-auth-jwt-refresh-cookies.md) | Access JWT + rotating refresh token in httpOnly cookies | Accepted (amended by 0011; by 0031: the access token is asked about its session) |
 | [0004](0004-frontend-vite-react-tailwind.md) | Vite + React 19 + Tailwind/shadcn frontend | Accepted |
 | [0005](0005-testing-vitest-playwright.md) | Vitest everywhere, Playwright for end-to-end | Accepted |
 | [0006](0006-hosting-cloudflare-tunnel-pull-deploy.md) | Self-hosted box behind Cloudflare Tunnel, pull-based releases | Accepted (amended by 0011; release mechanics superseded by 0018) |
 | [0007](0007-typescript-6-then-7.md) | TypeScript 6 now, 7 when tooling allows | Accepted |
 | [0008](0008-linting-oxlint-prettier.md) | oxlint (type-aware) + Prettier | Accepted |
 | [0009](0009-conversations-and-read-marks.md) | Conversations as records, read state per member | Accepted |
-| [0010](0010-email-verification-and-password-reset.md) | Transactional email, verified addresses, password reset | Accepted (amended by 0011; amended 2026-10-20: email change and sessions) |
+| [0010](0010-email-verification-and-password-reset.md) | Transactional email, verified addresses, password reset | Accepted (amended by 0011; amended 2026-10-20: email change and sessions; how a session ends: 0031) |
 | [0011](0011-pre-release-hardening.md) | Pre-release hardening: ending sessions, verification links, mail limits, release gate | Accepted |
 | [0012](0012-account-lifecycle.md) | Account lifecycle: JSON export of everything, deletion that erases (with conversation tidy-up and counter fixes); Turnstile bot check on registration; retention (unconfirmed accounts, tokens, abandoned uploads) by daily jobs | Accepted (amended 2026-10-20) |
 | [0013](0013-text-entities.md) | Text entities: one shared parser for mentions, hashtags and links; entities stored at save time | Accepted |
@@ -34,5 +34,6 @@ Short records of decisions that shape the rebuild. The full reasoning and the al
 | [0028](0028-google-sign-in.md) | Sign in with Google: the code flow with PKCE on the API (state in a sealed cookie, nothing stored), verified addresses only, an account found by Google's id, an existing account never connected from outside (only by its owner, with the password), a new person gets a password-less account (`hasPassword`), a reset by mail disconnects Google, off without `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` | Accepted |
 | [0029](0029-audit-fixes-2026-11.md) | Fixes from the security audit of 2026-11-19: a password reset ends in the ordinary sign-in (none for a suspended member), a new password cancels a waiting change of address, a confirmed change spends the links mailed to the old one, the online list is per viewer across blocks, socket rate limits outlive a reconnect, a comment the lists leave out is not there by its id, only confirmed accounts are suggested and found | Accepted |
 | [0030](0030-zod-mini-schemas.md) | The shared schemas and the web's own are written for `zod/mini` (functions, no chained methods), one source and one build; the API keeps classic zod for schemas of its own and installs zod's English wording at start; `from 'zod'` is refused by the linter in the web and the shared package; first paint 261.6 → 247.0 kB, budget 248 | Accepted |
+| [0031](0031-ended-sessions-end-at-once.md) | A session that ended is over at once: an access token is good only while its sign-in has a live refresh token (`SignInsService`, asked by `AccessTokensService.verify` for the guard and the handshake), the sockets opened under an ended session are cut, a session is named by its sign-in so a list read before a rotation still ends it; one rule for a device signed out from another, a new password, a suspension and every other way a session ends | Accepted |
 
 Template: Context → Decision → Consequences. Supersede rather than edit once a decision has shipped.

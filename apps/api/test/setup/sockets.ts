@@ -1,5 +1,6 @@
 import { type Socket, io } from 'socket.io-client';
 import request from 'supertest';
+import { isRecord } from '../../src/common/type-guards.js';
 import type { TestApp } from './app.js';
 import { TEST_PASSWORD, type CreatedUser, type TestAgent, cookiesFrom } from './factories.js';
 
@@ -16,6 +17,20 @@ export async function sessionFor(
     .send({ email: user.email, password: TEST_PASSWORD })
     .expect(200);
   return { agent, token: cookiesFrom(response.headers['set-cookie']).access_token ?? '' };
+}
+
+/**
+ * The sign-in an access token was made for (its `sid`): a token a test signs by hand needs the
+ * one of a session that exists, or it opens nothing (ADR 0031).
+ */
+export function signInOf(token: string): string {
+  const claims: unknown = JSON.parse(
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
+  );
+  if (!isRecord(claims) || typeof claims.sid !== 'string') {
+    throw new Error('The token names no sign-in');
+  }
+  return claims.sid;
 }
 
 export function connect(

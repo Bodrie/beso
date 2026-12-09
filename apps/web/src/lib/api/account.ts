@@ -40,5 +40,5 @@ export const confirmEmailChange = (input: ConfirmEmailChangeInput) =>
 export const fetchSessions = (signal?: AbortSignal): Promise<SessionList> =>
   api.get('/auth/sessions', sessionListSchema, { signal });
 
-/** Ends one other device's session; its access token runs out within fifteen minutes. */
+/** Ends one other device's session, at once: that device is on the sign-in page (ADR 0031). */
 export const endSession = (id: string): Promise<void> => api.delete(`/auth/sessions/${id}`);

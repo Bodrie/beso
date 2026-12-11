@@ -14,6 +14,9 @@ export const ACTIVITY_TYPES = [
   'POST_REPOSTED',
   /** `post` is the quote, `targetUser` the author of what it quotes. */
   'POST_QUOTED',
+  /** A game others may watch ended (ADR 0032): the actor beat `targetUser`, or drew with them. */
+  'GAME_WON',
+  'GAME_DRAWN',
 ] as const;
 export const activityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof activityTypeSchema>;
@@ -32,6 +35,8 @@ export const activitySchema = z.object({
   post: z.nullable(excerptSchema),
   comment: z.nullable(excerptSchema),
   targetUser: z.nullable(userSummarySchema),
+  /** The game of the game types, by its id and the plain word for what was played. */
+  game: z._default(z.nullable(z.object({ id: z.uuid(), type: z.string() })), null),
   createdAt: z.iso.datetime(),
 });
 export type Activity = z.infer<typeof activitySchema>;

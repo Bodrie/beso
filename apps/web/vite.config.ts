@@ -25,6 +25,24 @@ const REACT_PACKAGES = [
   'clsx',
   'tailwind-merge',
 ];
+// What the first paint needs of Radix for the navigation sheet (the dialog, its focus trap and
+// scroll lock) and the button's variants. Lazy screens use the same modules, and the bundler
+// cut them out of the entry into initial files of their own when the games screens arrived
+// (2026-12-11: 24 files, 249.7 kB against a budget of 248). Pinned beside React they are one
+// request and compress together: 18 files, 246.6 kB. Only modules the first paint really loads
+// belong here; a primitive that lazy screens alone use would be added to every first visit.
+const PINNED_WITH_REACT = [
+  '@radix-ui/react-dialog',
+  '@radix-ui/react-focus-scope',
+  '@radix-ui/react-focus-guards',
+  'react-remove-scroll',
+  'react-remove-scroll-bar',
+  'react-style-singleton',
+  'use-callback-ref',
+  'use-sidecar',
+  'aria-hidden',
+  'class-variance-authority',
+];
 const isIconRuntime = (id: string): boolean =>
   id.includes('/node_modules/lucide-react/') && !id.includes('/icons/');
 
@@ -47,6 +65,8 @@ export default defineConfig({
           // the bundler cuts its core into a new initial file whenever a lazy chunk's imports
           // change shape (seen with the passkey chunk, 2026-12-08: +0.4 kB of glue).
           if (id.includes('/node_modules/@tanstack/')) return 'query';
+          if (PINNED_WITH_REACT.some((name) => id.includes(`/node_modules/${name}/`)))
+            return 'react';
           if (id.includes('socket.io') || id.includes('engine.io')) return 'socket';
           return undefined;
         },

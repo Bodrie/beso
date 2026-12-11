@@ -15,6 +15,7 @@ import {
   type UserPublic,
 } from '@beso/shared';
 import { type EarnedAchievement } from '@beso/shared/achievements';
+import { type Game } from '@beso/shared/games';
 import { type Passkey } from '@beso/shared/passkeys';
 import { type Story } from '@beso/shared/stories';
 import { alice, bob, carol, makePost, resetFixtureSequence, testId } from '../fixtures';
@@ -92,6 +93,11 @@ export const mockDb = {
    * (the viewer-specific `seen` and `views` are derived per request).
    */
   stories: [] as MockStory[],
+  /**
+   * Games (ADR 0032) as the "server" keeps them, whoever looks: `mySeat` is derived per request
+   * (`seedGame` in `msw/games.ts` puts one here).
+   */
+  games: [] as Omit<Game, 'mySeat'>[],
   /** Whether the fake API has Google sign-in switched on (ADR 0028); off, as without a client. */
   googleSignIn: false,
   /** Passkeys (ADR 0027), whoever they belong to; `credentialId` is what a sign-in presents. */
@@ -171,6 +177,7 @@ export function resetMockDb(): void {
   mockDb.users = [alice, bob, carol].map(clone);
   mockDb.follows = [];
   mockDb.stories = [];
+  mockDb.games = [];
   mockDb.passkeys = [];
   mockDb.googleSignIn = false;
   mockDb.followRequests = [];

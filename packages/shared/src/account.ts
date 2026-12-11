@@ -94,6 +94,24 @@ export const accountExportSchema = z.object({
   ),
   storyViews: z.array(z.object({ storyId: z.uuid(), viewedAt: z.iso.datetime() })),
   /**
+   * The games the member played or was invited to (ADR 0032): against whom, in which seat (0
+   * moves first), how it stands or ended, and the record in the game's own notation.
+   */
+  games: z.array(
+    z.object({
+      id: z.uuid(),
+      type: z.string(),
+      status: z.string(),
+      opponent: z.string(),
+      seat: z.int(),
+      outcome: z.nullable(z.enum(['won', 'lost', 'drawn'])),
+      endReason: z.nullable(z.string()),
+      moves: z.array(z.string()),
+      createdAt: z.iso.datetime(),
+      finishedAt: z.nullable(z.iso.datetime()),
+    }),
+  ),
+  /**
    * The member's passkeys (ADR 0027) as Settings lists them. The keys themselves are not in
    * here: the private half never left the member's device, and the public half is of no use
    * to anyone else.

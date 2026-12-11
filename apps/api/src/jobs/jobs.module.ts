@@ -9,6 +9,7 @@ import { PasskeysModule } from '../passkeys/passkeys.module.js';
 import { PostsModule } from '../posts/posts.module.js';
 import { PushModule } from '../push/push.module.js';
 import { StoriesModule } from '../stories/stories.module.js';
+import { GamesModule } from '../games/games.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { JobsScheduler } from './jobs.scheduler.js';
 import { JobsService } from './jobs.service.js';
@@ -26,6 +27,7 @@ import { JobsService } from './jobs.service.js';
     LinksModule,
     StoriesModule,
     PasskeysModule,
+    GamesModule,
   ],
   providers: [JobsService, JobsScheduler],
   exports: [JobsService],

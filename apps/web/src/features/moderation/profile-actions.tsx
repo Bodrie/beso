@@ -1,13 +1,14 @@
 import type { UserPublic } from '@beso/shared';
 import {
   BanIcon,
+  ChessKnightIcon,
   FlagIcon,
   MoreHorizontalIcon,
   UserMinusIcon,
   VolumeOffIcon,
   VolumeXIcon,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,6 +31,9 @@ import { useRemoveFollower } from '@/features/users/use-remove-follower';
 import { ReportDialog } from './report-dialog';
 import { useBlock, useMute, useUnmute } from './use-moderation';
 
+// The invitation to a game (ADR 0032) loads when it is asked for.
+const ChallengeDialog = lazy(() => import('@/features/games/challenge-dialog'));
+
 /**
  * Mute, block and report, on someone else's profile (ADR 0016), and taking them off one's own
  * followers without a block (R20).
@@ -38,6 +42,7 @@ export function ProfileActions({ user }: { user: UserPublic }) {
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const block = useBlock();
   const mute = useMute();
@@ -54,6 +59,9 @@ export function ProfileActions({ user }: { user: UserPublic }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setInviting(true)}>
+            <ChessKnightIcon /> Invite to a game
+          </DropdownMenuItem>
           {user.followsMe ? (
             <DropdownMenuItem onSelect={() => setConfirmRemove(true)}>
               <UserMinusIcon /> Remove this follower
@@ -133,6 +141,11 @@ export function ProfileActions({ user }: { user: UserPublic }) {
         onOpenChange={setReporting}
         returnFocusTo={focusTrigger}
       />
+      {inviting ? (
+        <Suspense fallback={null}>
+          <ChallengeDialog open onOpenChange={setInviting} opponent={user} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

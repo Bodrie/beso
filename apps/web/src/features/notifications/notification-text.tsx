@@ -19,6 +19,9 @@ export function NotificationText({ notification }: { notification: Notification 
       </Link>
     );
   }
+  if (notification.game && notification.actor) {
+    return <GameText notification={notification} actor={notification.actor} />;
+  }
   const { phrase, quotes, own } = NOTIFICATION_PHRASES[notification.type];
   const quoted = quotes === null ? null : notification[quotes];
   return (
@@ -35,6 +38,53 @@ export function NotificationText({ notification }: { notification: Notification 
           : <Excerpt text={quoted.excerpt} to={notificationLink(notification)} />
         </>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * A game (ADR 0032): the shared words, and a link that says where it leads. A game that is over
+ * is told by how it went for the member, which the push cannot know to put so well.
+ */
+function GameText({
+  notification,
+  actor,
+}: {
+  notification: Notification;
+  actor: NonNullable<Notification['actor']>;
+}) {
+  const to = notificationLink(notification);
+  const link = (words: string) => (
+    <Link to={to} className="text-muted-foreground hover:underline">
+      {words}
+    </Link>
+  );
+  const outcome = notification.type === 'GAME_ENDED' ? notification.game?.outcome : null;
+  if (outcome === 'won') {
+    return (
+      <>
+        You won your game against <UserLink user={actor} />: {link('see the game')}
+      </>
+    );
+  }
+  if (outcome === 'lost') {
+    return (
+      <>
+        <UserLink user={actor} /> won the game against you: {link('see the game')}
+      </>
+    );
+  }
+  if (outcome === 'drawn') {
+    return (
+      <>
+        Your game with <UserLink user={actor} /> ended in a draw: {link('see the game')}
+      </>
+    );
+  }
+  return (
+    <>
+      <UserLink user={actor} /> {NOTIFICATION_PHRASES[notification.type].phrase}:{' '}
+      {link(notification.type === 'GAME_INVITED' ? 'answer the invitation' : 'open the game')}
     </>
   );
 }

@@ -33,6 +33,7 @@ describe('toActivity', () => {
       },
       comment: { id: '01a13ed6-d3ec-71cb-b39f-fbc256a293b6', content: 'the comment' },
       targetUser: null,
+      game: null,
     };
 
     const activity = toActivity(row, 'http://assets.local');
@@ -44,6 +45,7 @@ describe('toActivity', () => {
       post: { excerpt: 'the post' },
       comment: { excerpt: 'the comment' },
       targetUser: null,
+      game: null,
     });
   });
 });

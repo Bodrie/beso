@@ -12,6 +12,7 @@ import { PasskeysService } from '../passkeys/passkeys.service.js';
 import { PollsService } from '../posts/polls.service.js';
 import { PushService } from '../push/push.service.js';
 import { StoriesService } from '../stories/stories.service.js';
+import { GamesService } from '../games/games.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -50,6 +51,7 @@ export class JobsService {
     links: LinkPreviewsService,
     stories: StoriesService,
     passkeys: PasskeysService,
+    games: GamesService,
   ) {
     const { warnAfterDays, deleteAfterDays } = UNVERIFIED_ACCOUNT_POLICY;
     this.jobs = [
@@ -89,6 +91,8 @@ export class JobsService {
       { name: 'unfinished link cards', run: (now) => links.retryPending(now) },
       // Stories whose day is over lose their picture, their words and who saw them (ADR 0026).
       { name: 'ended stories', run: (now) => stories.clearExpired(now) },
+      // Games whose player to move is out of time, and invitations nobody answered (ADR 0032).
+      { name: 'games out of time', run: (now) => games.endOverdue(now) },
     ];
   }
 

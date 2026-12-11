@@ -6,6 +6,8 @@ import type { Mock } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import type { Env } from '../config/env.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
+import { GameRoomsService } from '../games/game-rooms.service.js';
+import type { GamesService } from '../games/games.service.js';
 import { ActivityRecordedEvent } from '../events/activity.events.js';
 import { SessionsEndedEvent } from '../events/auth.events.js';
 import { MessageUpdatedEvent } from '../events/conversation.events.js';
@@ -103,6 +105,8 @@ describe('ChatGateway', () => {
       presence,
       mockDeep<ConversationsService>(),
       visibility,
+      mockDeep<GamesService>(),
+      new GameRoomsService(),
       config,
     );
     broadcast = vi.fn<(event: string, payload: unknown) => void>();
@@ -136,6 +140,7 @@ describe('ChatGateway', () => {
       actor: summary(2),
       post: { id: '0199b6a0-0000-7000-8000-0000000000bb', excerpt: 'Hello' },
       comment: null,
+      game: null,
       readAt: null,
       createdAt: '2026-10-20T10:00:00.000Z',
       others: 0,
@@ -157,6 +162,7 @@ describe('ChatGateway', () => {
       post: { id: '0199b6a0-0000-7000-8000-0000000000ff', excerpt: 'Hello' },
       comment: null,
       targetUser: null,
+      game: null,
       createdAt: '2026-10-22T10:00:00.000Z',
     };
 

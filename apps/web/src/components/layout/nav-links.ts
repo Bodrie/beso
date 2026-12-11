@@ -1,6 +1,7 @@
 import {
   ActivityIcon,
   BellIcon,
+  ChessKnightIcon,
   CompassIcon,
   HomeIcon,
   type LucideIcon,
@@ -17,4 +18,5 @@ export const NAV_LINKS: NavLinkItem[] = [
   { to: '/activity', label: 'Activity', icon: ActivityIcon },
   { to: '/notifications', label: 'Notifications', icon: BellIcon },
   { to: '/messages', label: 'Messages', icon: MessageCircleIcon },
+  { to: '/games', label: 'Games', icon: ChessKnightIcon },
 ];

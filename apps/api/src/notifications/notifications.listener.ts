@@ -2,6 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { CommentCreatedEvent, CommentReactedEvent } from '../events/comment.events.js';
 import {
+  GameAnsweredEvent,
+  GameEndedEvent,
+  GameInvitedEvent,
+  GameMovedEvent,
+} from '../events/game.events.js';
+import {
   PollEndedEvent,
   PostLikedEvent,
   PostQuotedEvent,
@@ -16,6 +22,7 @@ import {
   UserMentionedEvent,
   UserUnfollowedEvent,
 } from '../events/user.events.js';
+import { GameRoomsService } from '../games/game-rooms.service.js';
 import { type NotificationInput, NotificationsService } from './notifications.service.js';
 
 /**
@@ -28,7 +35,10 @@ import { type NotificationInput, NotificationsService } from './notifications.se
 export class NotificationsListener {
   private readonly logger = new Logger(NotificationsListener.name);
 
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly gameRooms: GameRoomsService,
+  ) {}
 
   @OnEvent(PostLikedEvent.EVENT)
   onPostLiked(event: PostLikedEvent): Promise<void> {
@@ -199,6 +209,75 @@ export class NotificationsListener {
         actorId: event.authorId,
         postId: event.postId,
       });
+    }
+  }
+
+  /** Games (ADR 0032). An invitation is told to the invited, and stands while it waits. */
+  @OnEvent(GameInvitedEvent.EVENT)
+  onGameInvited(event: GameInvitedEvent): Promise<void> {
+    return this.notify({
+      userId: event.inviteeId,
+      type: 'GAME_INVITED',
+      actorId: event.inviterId,
+      gameId: event.gameId,
+    });
+  }
+
+  /** Answered or taken back, the invitation is no longer news; a yes is told to who asked. */
+  @OnEvent(GameAnsweredEvent.EVENT)
+  async onGameAnswered(event: GameAnsweredEvent): Promise<void> {
+    await this.retractGame(event.gameId, ['GAME_INVITED']);
+    if (!event.accepted) return;
+    await this.notify({
+      userId: event.inviterId,
+      type: 'GAME_ACCEPTED',
+      actorId: event.inviteeId,
+      gameId: event.gameId,
+    });
+  }
+
+  /**
+   * "Your move", one row per game that is new again with every move. Not said to a player who
+   * has the board in front of them: they saw the move arrive.
+   */
+  @OnEvent(GameMovedEvent.EVENT)
+  async onGameMoved(event: GameMovedEvent): Promise<void> {
+    if (this.gameRooms.isOpenFor(event.gameId, event.nextId)) return;
+    await this.notify({
+      userId: event.nextId,
+      type: 'GAME_TURN',
+      actorId: event.moverId,
+      gameId: event.gameId,
+    });
+  }
+
+  /**
+   * Over: nobody is waiting for a move any more, and each player hears of the end from the
+   * other, except the one whose doing it was. A game that never counted is told to nobody.
+   */
+  @OnEvent(GameEndedEvent.EVENT)
+  async onGameEnded(event: GameEndedEvent): Promise<void> {
+    await this.retractGame(event.gameId, ['GAME_TURN', 'GAME_ACCEPTED']);
+    if (!event.finished) return;
+    const [first, second] = event.playerIds;
+    for (const [userId, actorId] of [
+      [first, second],
+      [second, first],
+    ] as const) {
+      if (userId === event.endedById) continue;
+      // oxlint-disable-next-line no-await-in-loop -- two rows at most
+      await this.notify({ userId, type: 'GAME_ENDED', actorId, gameId: event.gameId });
+    }
+  }
+
+  private async retractGame(
+    gameId: string,
+    types: Parameters<NotificationsService['retractGame']>[1],
+  ): Promise<void> {
+    try {
+      await this.notifications.retractGame(gameId, types);
+    } catch (error) {
+      this.logger.error({ err: error, gameId, types }, 'Could not remove notification');
     }
   }
 

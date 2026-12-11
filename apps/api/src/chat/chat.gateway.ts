@@ -26,12 +26,22 @@ import {
   sendMessagePayloadSchema,
   typingPayloadSchema,
 } from '@beso/shared';
+import {
+  GAME_SOCKET_EVENTS,
+  type GameRef,
+  type GameWatchAck,
+  type GameWatchers,
+  gameRefSchema,
+} from '@beso/shared/games';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 import { fieldsFromIssues, toApiError } from '../common/errors.js';
 import type { Env } from '../config/env.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ActivityRecordedEvent } from '../events/activity.events.js';
 import { SessionsEndedEvent, SessionsRevokedEvent } from '../events/auth.events.js';
+import { GameChangedEvent } from '../events/game.events.js';
+import { GameRoomsService } from '../games/game-rooms.service.js';
+import { GamesService } from '../games/games.service.js';
 import {
   ConversationDeletedEvent,
   ConversationLeftEvent,
@@ -64,10 +74,16 @@ type SocketData = {
   expiresAt: Date | null;
   /** Typing relays of this socket, in order (see onTyping). */
   typingQueue?: Promise<void>;
+  /** The games this socket has open, with their players (ADR 0032): left on disconnect. */
+  games?: Map<string, readonly string[]>;
 };
 type ChatSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 export const userRoom = (userId: string): string => `user:${userId}`;
+/** Everyone with that game open: the players and whoever watches (ADR 0032). */
+export const gameRoom = (gameId: string): string => `game:${gameId}`;
+/** Games a socket may have open at once; a member watches one, perhaps a few in tabs. */
+const GAMES_PER_SOCKET = 10;
 const userRooms = (userIds: readonly string[]): string[] => userIds.map(userRoom);
 /** Sockets whose user is in the presence list; a socket still being set up gets no list. */
 export const PRESENCE_ROOM = 'presence';
@@ -128,6 +144,8 @@ export class ChatGateway
     private readonly presence: PresenceService,
     private readonly conversations: ConversationsService,
     private readonly visibility: VisibilityService,
+    private readonly games: GamesService,
+    private readonly gameRooms: GameRoomsService,
     config: ConfigService<Env, true>,
   ) {
     this.maxSocketsPerUser = config.get('SOCKET_MAX_PER_USER', { infer: true });
@@ -219,6 +237,94 @@ export class ChatGateway
     // The limiters keep counting: a member who closes the socket and opens another one is in
     // the same minute as before, with what is left of its allowance.
     if (this.presence.remove(userId, socket.id)) this.broadcastPresence();
+    for (const [gameId, playerIds] of socket.data.games ?? []) {
+      this.leftGame(gameId, userId, playerIds);
+    }
+  }
+
+  /**
+   * The socket has a game open (ADR 0032): it joins the game's room after the same check the
+   * page's read makes (a player, or someone who may watch), so it is told when the game changes
+   * and counts among those looking. The answer is how many watch; nobody is named.
+   */
+  @SubscribeMessage(GAME_SOCKET_EVENTS.watch)
+  async onGameWatch(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ): Promise<GameWatchAck> {
+    const userId = socket.data.userId;
+    if (!this.readLimiter.allow(userId)) return tooMany('Too many requests, slow down');
+    const parsed = gameRefSchema.safeParse(body);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Validation failed',
+          fields: fieldsFromIssues(parsed.error.issues),
+        },
+      };
+    }
+    const { gameId } = parsed.data;
+    try {
+      const open = (socket.data.games ??= new Map<string, readonly string[]>());
+      const known = open.get(gameId);
+      if (known) return { ok: true, watchers: this.gameRooms.watchers(gameId, known) };
+      if (open.size >= GAMES_PER_SOCKET) return tooMany('Too many games open at once');
+      const playerIds = await this.games.playersFor(userId, gameId);
+      if (!playerIds || socket.disconnected) {
+        return {
+          ok: false,
+          error: { statusCode: 404, code: 'NOT_FOUND', message: 'Game not found' },
+        };
+      }
+      open.set(gameId, playerIds);
+      await socket.join(gameRoom(gameId));
+      const watchers = this.gameRooms.watchers(gameId, playerIds);
+      if (this.gameRooms.join(gameId, userId) && !playerIds.includes(userId)) {
+        this.sendWatchers(gameId, playerIds);
+        return { ok: true, watchers: watchers + 1 };
+      }
+      return { ok: true, watchers };
+    } catch (error) {
+      return { ok: false, error: toApiError(error) };
+    }
+  }
+
+  /** The socket closed the game; a payload that does not read is dropped, as for typing. */
+  @SubscribeMessage(GAME_SOCKET_EVENTS.unwatch)
+  onGameUnwatch(@ConnectedSocket() socket: ChatSocket, @MessageBody() body: unknown): void {
+    const parsed = gameRefSchema.safeParse(body);
+    const playerIds = parsed.success ? socket.data.games?.get(parsed.data.gameId) : undefined;
+    if (!parsed.success || !playerIds) return;
+    socket.data.games?.delete(parsed.data.gameId);
+    void socket.leave(gameRoom(parsed.data.gameId));
+    this.leftGame(parsed.data.gameId, socket.data.userId, playerIds);
+  }
+
+  private leftGame(gameId: string, userId: string, playerIds: readonly string[]): void {
+    if (this.gameRooms.leave(gameId, userId) && !playerIds.includes(userId)) {
+      this.sendWatchers(gameId, playerIds);
+    }
+  }
+
+  private sendWatchers(gameId: string, playerIds: readonly string[]): void {
+    const payload: GameWatchers = { gameId, count: this.gameRooms.watchers(gameId, playerIds) };
+    this.server.to(gameRoom(gameId)).emit(GAME_SOCKET_EVENTS.watchers, payload);
+  }
+
+  /**
+   * Something about a game changed (an invitation, its answer, a move, the end): the players,
+   * wherever they are in the app, and whoever has the game open are told to read it again.
+   * Only which game goes out: what each of them may see of it is the read's business.
+   */
+  @OnEvent(GameChangedEvent.EVENT)
+  onGameChanged(event: GameChangedEvent): void {
+    const payload: GameRef = { gameId: event.gameId };
+    this.server
+      .to([gameRoom(event.gameId), ...userRooms(event.playerIds)])
+      .emit(GAME_SOCKET_EVENTS.update, payload);
   }
 
   @SubscribeMessage(SOCKET_EVENTS.messageSend)

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  NOTIFICATION_PHRASES,
   type Message,
   type Notification,
   type PushConfig,
@@ -111,15 +112,20 @@ export class PushService {
   }
 
   /**
-   * A notification, to the recipient's devices when they want social pushes. Badges stay in the
-   * app (the bell and a toast): they come in bursts and the daily sweep's at night (ADR 0021).
+   * A notification, to the recipient's devices when they want pushes of its sort: games have a
+   * switch of their own (ADR 0032), everything else is "social". Badges stay in the app (the
+   * bell and a toast): they come in bursts and the daily sweep's at night (ADR 0021).
    */
   async notify(userId: string, notification: Notification): Promise<void> {
     if (!this.enabled || notification.type === 'ACHIEVEMENT_EARNED') return;
     const payload = notificationPush(notification);
-    await this.deliver([userId], (recipient) => (recipient.settings.pushSocial ? payload : null), {
-      ...SOCIAL_PUSH,
-    });
+    const games = NOTIFICATION_PHRASES[notification.type].kind === 'games';
+    await this.deliver(
+      [userId],
+      (recipient) =>
+        (games ? recipient.settings.pushGames : recipient.settings.pushSocial) ? payload : null,
+      { ...SOCIAL_PUSH },
+    );
   }
 
   /**

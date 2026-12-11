@@ -12,6 +12,7 @@ import {
   storyNewPayloadSchema,
   typingUpdateSchema,
 } from '@beso/shared';
+import { gameRefSchema, gameWatchersSchema } from '@beso/shared/games';
 import type * as z from 'zod/mini';
 import { markConversationRead, storeMessage } from './msw/conversations';
 import { mockDb } from './msw/db';
@@ -37,6 +38,8 @@ const PUSH_SCHEMAS: Record<string, z.ZodMiniType> = {
   [SOCKET_EVENTS.notificationNew]: notificationSchema,
   [SOCKET_EVENTS.activityNew]: activitySchema,
   [SOCKET_EVENTS.storyNew]: storyNewPayloadSchema,
+  'game:update': gameRefSchema,
+  'game:watchers': gameWatchersSchema,
 };
 export class FakeSocket {
   connected = false;

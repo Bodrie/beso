@@ -33,15 +33,32 @@ export const NOTIFICATION_TYPES = [
   'FOLLOW_REQUESTED',
   /** The actor let the member follow their private account. */
   'FOLLOW_ACCEPTED',
+  /** Games (ADR 0032), `game` set: the actor asked for one, said yes, moved, or it ended. */
+  'GAME_INVITED',
+  'GAME_ACCEPTED',
+  /** One row per game, new again with every move; none while the member has the game open. */
+  'GAME_TURN',
+  'GAME_ENDED',
 ] as const;
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 
 /**
+ * The game a notification is about, and how it went for the member once it is over. The name of
+ * the game is a plain word here: what a game is lives in `@beso/shared/games`, off the first paint.
+ */
+export const notificationGameSchema = z.object({
+  id: z.uuid(),
+  type: z.string(),
+  outcome: z.nullable(z.enum(['won', 'lost', 'drawn'])),
+});
+export type NotificationGame = z.infer<typeof notificationGameSchema>;
+
+/**
  * Something that happened to the viewer's own things. `actor` is null for an earned badge and
- * for the end of the member's own poll; `post` is set for everything but a follow, an invite
- * and a badge; `comment` for the comment types; `achievementKey` for a badge; `readAt` once
- * the viewer has seen it.
+ * for the end of the member's own poll; `post` is set for everything but a follow, an invite,
+ * a badge and a game; `comment` for the comment types; `achievementKey` for a badge; `game`
+ * for the game types; `readAt` once the viewer has seen it.
  */
 export const notificationSchema = z.object({
   id: z.uuid(),
@@ -50,6 +67,8 @@ export const notificationSchema = z.object({
   achievementKey: z.nullable(z.string()),
   post: z.nullable(excerptSchema),
   comment: z.nullable(excerptSchema),
+  /** Absent in what a tab cached before games existed. */
+  game: z._default(z.nullable(notificationGameSchema), null),
   readAt: z.nullable(z.iso.datetime()),
   createdAt: z.iso.datetime(),
   /**
@@ -115,19 +134,24 @@ export const NOTIFICATION_PHRASES: Record<
   },
   FOLLOW_REQUESTED: { phrase: 'asked to follow you', quotes: null, kind: 'follows' },
   FOLLOW_ACCEPTED: { phrase: 'accepted your follow request', quotes: null, kind: 'follows' },
+  GAME_INVITED: { phrase: 'invited you to a game', quotes: null, kind: 'games' },
+  GAME_ACCEPTED: { phrase: 'accepted your invitation to a game', quotes: null, kind: 'games' },
+  GAME_TURN: { phrase: 'made a move: it is your turn', quotes: null, kind: 'games' },
+  GAME_ENDED: { phrase: 'finished a game with you', quotes: null, kind: 'games' },
 };
 
 /** Where the member answers the people who asked to follow them (ADR 0025). */
 export const FOLLOW_REQUESTS_PATH = '/follow-requests';
 
 /**
- * Where a notification leads: the post (at the comment, for comment types), the actor, or the
- * member's own badges (`/badges` redirects to the profile tab). A request to follow leads to
- * where it is answered.
+ * Where a notification leads: the post (at the comment, for comment types), the game, the actor,
+ * or the member's own badges (`/badges` redirects to the profile tab). A request to follow leads
+ * to where it is answered.
  */
 export function notificationLink(notification: Notification): string {
-  const { post, comment, actor } = notification;
+  const { post, comment, actor, game } = notification;
   if (notification.type === 'FOLLOW_REQUESTED') return FOLLOW_REQUESTS_PATH;
+  if (game) return `/games/${game.id}`;
   if (post && comment) return `/p/${post.id}?comment=${comment.id}`;
   if (post) return `/p/${post.id}`;
   if (actor) return `/u/${actor.username}`;

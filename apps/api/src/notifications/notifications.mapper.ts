@@ -12,6 +12,11 @@ export const notificationSelect = {
   actor: { select: userSummarySelect },
   post: { select: { id: true, content: true } },
   comment: { select: { id: true, content: true } },
+  // Whose notification it is, to say how the game went for them.
+  userId: true,
+  game: {
+    select: { id: true, type: true, status: true, winnerId: true },
+  },
 } satisfies Prisma.NotificationSelect;
 
 export type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof notificationSelect }>;
@@ -32,6 +37,20 @@ export function toNotification(
     achievementKey: row.achievementKey,
     post: row.post ? { id: row.post.id, excerpt: excerpt(row.post.content) } : null,
     comment: row.comment ? { id: row.comment.id, excerpt: excerpt(row.comment.content) } : null,
+    game: row.game
+      ? {
+          id: row.game.id,
+          type: row.game.type,
+          outcome:
+            row.game.status !== 'finished'
+              ? null
+              : row.game.winnerId === null
+                ? 'drawn'
+                : row.game.winnerId === row.userId
+                  ? 'won'
+                  : 'lost',
+        }
+      : null,
     readAt: row.readAt === null ? null : row.readAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     ...group,

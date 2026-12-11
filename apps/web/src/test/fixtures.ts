@@ -31,7 +31,8 @@ export function testId(
     | 'report'
     | 'option'
     | 'story'
-    | 'passkey',
+    | 'passkey'
+    | 'game',
   n: number,
 ): string {
   const prefix = {
@@ -46,6 +47,7 @@ export function testId(
     option: '01a14600',
     story: '01a14700',
     passkey: '01a14800',
+    game: '01a14900',
   }[kind];
   return `${prefix}-0000-7000-8000-${String(n).padStart(12, '0')}`;
 }
@@ -89,12 +91,14 @@ export function makeUser(overrides: Partial<UserPrivate> = {}): UserPrivate {
       pushMessages: true,
       pushSocial: true,
       pushPreviews: true,
+      pushGames: true,
       showRing: true,
       showAchievements: true,
       hideGettingStarted: false,
       messagesFrom: 'everyone',
       showOnline: true,
       showSeen: true,
+      gameInvites: 'everyone',
       notificationsOff: [],
       timeZone: 'Europe/Sofia',
     },
@@ -235,6 +239,7 @@ export function makeActivity(type: ActivityType, overrides: Partial<Activity> = 
     post: null,
     comment: null,
     targetUser: null,
+    game: null,
     createdAt: new Date(BASE_TIME - sequence * 60_000).toISOString(),
     ...overrides,
   };
@@ -253,6 +258,7 @@ export function makeNotification(
     achievementKey: null,
     post: null,
     comment: null,
+    game: null,
     readAt: null,
     createdAt: new Date(BASE_TIME - sequence * 60_000).toISOString(),
     others: 0,

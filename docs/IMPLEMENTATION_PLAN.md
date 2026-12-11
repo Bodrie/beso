@@ -81,8 +81,8 @@ F2a achievements: engine, first groups ✅ 2026-10-22        │
 F2b achievements: recognition, community, hidden, time zone ✅ 2026-10-22 │  v2.9  (step 2)
 F3  polls + frequent jobs                                   │
 F4  weekly digest                                           ─┘
-F5  games: engine, Connect Four, watching                   ─┐  v2.10 (step 3)
-F6  chess                                                   ─┘
+F5  games: engine ✅, watching ✅, Connect Four              ─┐  v2.10 (step 3)
+F6  chess ✅ 2026-12-11                                      ─┘
 F7  events                                                  ─┐  v2.11 (step 4)
 F8  stories                                                 ─┘
 F9  one-to-one calls                                           v2.12 (step 5)
@@ -848,6 +848,12 @@ _Owner, 2026-10-23: not for now; parked in `BACKLOG.md` (Ideas). The frequent jo
 
 ### F5. Games: the engine, Connect Four and watching · L · ADR 0023 "Turn-based games" (step 3)
 
+*Status 2026-12-11: the engine, invitations, watching, notifications and the activity line shipped
+with chess (F6, ADR 0032; `REBUILD_PLAN.md` §4.12). Still open from this slice: Connect Four
+itself (one `GameRules` and its board), the badges listed in F2's catalogue for F5 and F6, a
+game invitation from a chat thread's header. As built, the players are two columns of `games`
+rather than a `game_players` table, and the game's state is a `position` column plus the record.*
+
 The best fit of the new features: it reuses the socket, notifications, profiles and the feed, and
 gives members something to do together.
 
@@ -885,7 +891,11 @@ gives members something to do together.
   (board, hub), e2e (bob challenges alice and they play to a win while carol watches the moves
   arrive).
 
-### F6. Chess · L (step 3)
+### F6. Chess · L (step 3) · ✅ 2026-12-11 (ADR 0032)
+
+*As built: the board is our own (64 named buttons; react-chessboard draws the pieces only, its
+board is not accessible), correspondence is 1, 3 or 7 days a move, live is 5+0, 10+5, 15+10 with
+`claim-timeout` and the frequent job. Left for later: the chess badges, ratings.*
 
 - `chess.js` (BSD-2) on both sides inside the engine contract (FEN as the state, SAN for moves,
   every draw rule it knows); a board from `react-chessboard` (MIT; not chessground, which is GPL-3),

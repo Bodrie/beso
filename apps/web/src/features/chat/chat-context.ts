@@ -1,5 +1,6 @@
 import type { Message, SendMessageInput, UserSummary } from '@beso/shared';
 import { createContext, useContext } from 'react';
+import type { ChatSocket } from '@/lib/socket';
 
 /** What the receiving tab knew when a message was pushed. */
 export type MessageContext = {
@@ -30,6 +31,12 @@ export type ChatContextValue = {
   subscribeToMessages: (
     listener: (message: Message, context: MessageContext) => void,
   ) => () => void;
+  /**
+   * The one socket, for a lazy screen whose own pushes it carries (a game being watched, ADR
+   * 0032): the provider still owns it, connects and disconnects it, and nobody else calls
+   * `io()`. Null until it exists; listeners are added while `connected` and taken off again.
+   */
+  getSocket: () => ChatSocket | null;
 };
 
 export const ChatContext = createContext<ChatContextValue | null>(null);

@@ -19,6 +19,11 @@ export function saveJsonFile(filename: string, data: unknown): void {
   saveBlob(filename, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 }
 
+/** Hands the browser a file to save: the text as it is (a game's PGN). */
+export function saveTextFile(filename: string, text: string, type = 'text/plain'): void {
+  saveBlob(filename, new Blob([text], { type }));
+}
+
 /**
  * `…/uploads/message/0192….webp` → `beso-0192….webp`. A name without an extension (the local
  * preview of a picture still on its way) gets one from the file's type.

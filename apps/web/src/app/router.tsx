@@ -113,6 +113,18 @@ export const routes: RouteObject[] = [
                 }),
               },
               {
+                path: 'games',
+                lazy: async () => ({
+                  Component: (await import('@/features/games/routes')).GamesPage,
+                }),
+              },
+              {
+                path: 'games/:gameId',
+                lazy: async () => ({
+                  Component: (await import('@/features/games/routes')).GamePage,
+                }),
+              },
+              {
                 path: 'search',
                 lazy: async () => ({
                   Component: (await import('@/features/search/search-page')).SearchPage,

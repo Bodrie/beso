@@ -50,6 +50,7 @@ export type NotificationInput = {
   postId?: string | null;
   commentId?: string | null;
   achievementKey?: string | null;
+  gameId?: string | null;
 };
 
 /**
@@ -240,6 +241,7 @@ export class NotificationsService {
       postId: input.postId ?? null,
       commentId: input.commentId ?? null,
       achievementKey: input.achievementKey ?? null,
+      gameId: input.gameId ?? null,
     };
     const existing = await this.prisma.notification.findFirst({ where: key, select: { id: true } });
     const row = existing
@@ -265,6 +267,14 @@ export class NotificationsService {
     postId?: string;
   }): Promise<void> {
     await this.prisma.notification.deleteMany({ where });
+  }
+
+  /**
+   * What a game's notifications said is over (ADR 0032): the invitation once it was answered,
+   * "your move" once the game ended. Read or not, for both players.
+   */
+  async retractGame(gameId: string, types: NotificationType[]): Promise<void> {
+    await this.prisma.notification.deleteMany({ where: { gameId, type: { in: types } } });
   }
 
   /**

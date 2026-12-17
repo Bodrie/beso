@@ -73,6 +73,16 @@
   /* The sign-in poster's ground: the brand blue itself, a deep navy in the dark theme. */
   --poster: oklch(0.5 0.15 241);
   --poster-foreground: oklch(1 0 0);
+  /* The chess board (ADR 0032): the same in both themes, as a board on a table is. The squares
+     are the brand's blue and its palest tint; what a square is marked with (the last move, the
+     piece picked up, a king in check) is a wash over its colour, and where a piece may go is a
+     dot. */
+  --chess-light: oklch(0.93 0.02 240);
+  --chess-dark: oklch(0.6 0.09 240);
+  --chess-last: oklch(0.87 0.15 95 / 0.6);
+  --chess-selected: oklch(0.74 0.17 150 / 0.65);
+  --chess-check: oklch(0.62 0.23 27 / 0.75);
+  --chess-target: oklch(0.25 0.02 255 / 0.38);
 }
 
 .dark {
@@ -152,6 +162,12 @@
   --color-story-foreground: var(--story-foreground);
   --color-story-sand-foreground: var(--story-sand-foreground);
   --color-story-stage: var(--story-stage);
+  --color-chess-light: var(--chess-light);
+  --color-chess-dark: var(--chess-dark);
+  --color-chess-last: var(--chess-last);
+  --color-chess-selected: var(--chess-selected);
+  --color-chess-check: var(--chess-check);
+  --color-chess-target: var(--chess-target);
   --color-badge-bronze: var(--badge-bronze);
   --color-badge-bronze-foreground: var(--badge-bronze-foreground);
   --color-badge-silver: var(--badge-silver);

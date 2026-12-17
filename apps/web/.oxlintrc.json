@@ -19,7 +19,7 @@
       "error",
       {
         "roles": ["log"],
-        "tags": ["ul"]
+        "tags": ["ul", "section"]
       }
     ],
     "no-restricted-imports": [

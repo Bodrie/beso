@@ -114,12 +114,17 @@ export const NOTIFICATION_KINDS = [
   'reposts',
   'badges',
   'polls',
+  'games',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Who may start a chat with a member or add them to a group (R23). */
 export const MESSAGES_FROM = ['everyone', 'following', 'nobody'] as const;
 export type MessagesFrom = (typeof MESSAGES_FROM)[number];
+
+/** Who may invite a member to a game (ADR 0032): anyone, the people they follow, or nobody. */
+export const GAME_INVITES_FROM = ['everyone', 'following', 'nobody'] as const;
+export type GameInvitesFrom = (typeof GAME_INVITES_FROM)[number];
 
 /**
  * Account-level preferences, stored as JSON on the user row. Unknown keys are dropped and
@@ -136,6 +141,8 @@ export const userSettingsSchema = z.object({
   pushSocial: z._default(z.boolean(), true),
   /** Whether a message's words appear in its push notification, or only "New message". */
   pushPreviews: z._default(z.boolean(), true),
+  /** Invitations to a game, "your move" and results (ADR 0032). */
+  pushGames: z._default(z.boolean(), true),
   /** Others see the member's badges (F2); off hides them from everyone but the member. */
   showAchievements: z._default(z.boolean(), true),
   /** The Collector ring around the member's avatar (ADR 0021, "Rewards"); off removes it. */
@@ -150,6 +157,8 @@ export const userSettingsSchema = z.object({
    */
   showOnline: z._default(z.boolean(), true),
   showSeen: z._default(z.boolean(), true),
+  /** Who may invite the member to a game: anyone, the people they follow, or nobody. */
+  gameInvites: z._default(z.enum(GAME_INVITES_FROM), 'everyone'),
   /** The kinds of notification the member switched off (R25); a list that does not read is none. */
   // oxlint-disable-next-line promise/valid-params -- zod's catch (a fallback), not a promise's
   notificationsOff: z._default(z.catch(z.array(z.enum(NOTIFICATION_KINDS)), []), []),
@@ -171,12 +180,14 @@ export const updateSettingsSchema = z.object({
   pushMessages: z.optional(z.boolean()),
   pushSocial: z.optional(z.boolean()),
   pushPreviews: z.optional(z.boolean()),
+  pushGames: z.optional(z.boolean()),
   showAchievements: z.optional(z.boolean()),
   showRing: z.optional(z.boolean()),
   hideGettingStarted: z.optional(z.boolean()),
   messagesFrom: z.optional(z.enum(MESSAGES_FROM)),
   showOnline: z.optional(z.boolean()),
   showSeen: z.optional(z.boolean()),
+  gameInvites: z.optional(z.enum(GAME_INVITES_FROM)),
   notificationsOff: z.optional(z.array(z.enum(NOTIFICATION_KINDS))),
   timeZone: z.optional(z.nullable(timeZoneSchema)),
 });

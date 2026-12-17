@@ -1,5 +1,5 @@
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
-import { MESSAGES_FROM, type UserSummary } from '@beso/shared';
+import { GAME_INVITES_FROM, MESSAGES_FROM, type UserSummary } from '@beso/shared';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { UserAvatar } from '@/components/user-avatar';
@@ -94,6 +94,7 @@ export function PrivacyCard() {
   const badgesId = useId();
   const ringId = useId();
   const whoId = useId();
+  const gamesId = useId();
   const onlineId = useId();
   const seenId = useId();
   const blocked = useBlockedMembers();
@@ -154,6 +155,29 @@ export function PrivacyCard() {
           <p id={`${whoId}-help`} className="text-muted-foreground text-sm">
             It also decides who can add you to a group. Chats you already have go on, and you can
             always write first.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={gamesId}>Who can invite you to a game</Label>
+          <select
+            id={gamesId}
+            value={me.settings.gameInvites}
+            disabled={update.isPending}
+            aria-describedby={`${gamesId}-help`}
+            onChange={(event) => {
+              const gameInvites = GAME_INVITES_FROM.find((value) => value === event.target.value);
+              if (gameInvites) update.mutate({ gameInvites });
+            }}
+            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:text-sm"
+          >
+            {GAME_INVITES_FROM.map((value) => (
+              <option key={value} value={value}>
+                {WHO_MAY_WRITE[value]}
+              </option>
+            ))}
+          </select>
+          <p id={`${gamesId}-help`} className="text-muted-foreground text-sm">
+            Games you are playing go on, and you can always invite someone yourself.
           </p>
         </div>
         <Preference

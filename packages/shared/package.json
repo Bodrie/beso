@@ -24,6 +24,14 @@
     "./passkeys": {
       "types": "./dist/passkeys.d.ts",
       "import": "./dist/passkeys.js"
+    },
+    "./games": {
+      "types": "./dist/games.d.ts",
+      "import": "./dist/games.js"
+    },
+    "./chess": {
+      "types": "./dist/chess.d.ts",
+      "import": "./dist/chess.js"
     }
   },
   "files": [
@@ -38,6 +46,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "chess.js": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

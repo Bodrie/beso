@@ -872,6 +872,96 @@ async function seed(): Promise<void> {
     }
   }
 
+  // --- games (ADR 0032): one being played between alice (white) and bob, bob to move, one
+  // that carol won against alice yesterday, and an invitation from carol that waits for bob.
+  // The records are real games, so the board, the move list and the replay have something.
+  const [gameAlice, gameBob, gameCarol] = users;
+  if (gameAlice && gameBob && gameCarol) {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const DAYS_3 = 3 * 24 * 60 * 60;
+    const record = (gameId: string, moves: string[], startedMinutesAgo: number) =>
+      moves.map((notation, ply) => ({
+        gameId,
+        ply,
+        seat: ply % 2,
+        notation,
+        createdAt: minutesAgo(startedMinutesAgo - (ply + 1) * 7),
+      }));
+    // The Italian game, five moves in: white has just castled.
+    const italian = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3', 'd6', 'O-O'];
+    const playing = await prisma.game.create({
+      data: {
+        type: 'chess',
+        status: 'active',
+        mode: 'correspondence',
+        baseSeconds: DAYS_3,
+        visibility: 'public',
+        createdById: gameAlice.id,
+        firstPlayerId: gameAlice.id,
+        secondPlayerId: gameBob.id,
+        position: 'r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 b kq - 1 6',
+        moveCount: italian.length,
+        turnSeat: 1,
+        createdAt: minutesAgo(120),
+        startedAt: minutesAgo(100),
+        lastMoveAt: minutesAgo(100 - italian.length * 7),
+        deadlineAt: new Date(Date.now() + (DAYS_3 - 20 * 60) * 1000),
+      },
+      select: { id: true },
+    });
+    await prisma.gameMove.createMany({ data: record(playing.id, italian, 100) });
+    // Légal's mate: carol, with white, lets her queen go and mates with the small pieces.
+    const legal = [
+      'e4',
+      'e5',
+      'Nf3',
+      'd6',
+      'Bc4',
+      'Bg4',
+      'Nc3',
+      'g6',
+      'Nxe5',
+      'Bxd1',
+      'Bxf7+',
+      'Ke7',
+      'Nd5#',
+    ];
+    const won = await prisma.game.create({
+      data: {
+        type: 'chess',
+        status: 'finished',
+        mode: 'correspondence',
+        baseSeconds: DAYS_3,
+        visibility: 'public',
+        createdById: gameCarol.id,
+        firstPlayerId: gameCarol.id,
+        secondPlayerId: gameAlice.id,
+        position: 'rn1q1bnr/ppp1kB1p/3p2p1/3NN3/4P3/8/PPPP1PPP/R1BbK2R b KQ - 2 7',
+        moveCount: legal.length,
+        winnerId: gameCarol.id,
+        endReason: 'checkmate',
+        createdAt: minutesAgo(26 * 60),
+        startedAt: minutesAgo(25 * 60),
+        lastMoveAt: minutesAgo(25 * 60 - legal.length * 7),
+        finishedAt: minutesAgo(25 * 60 - legal.length * 7),
+      },
+      select: { id: true },
+    });
+    await prisma.gameMove.createMany({ data: record(won.id, legal, 25 * 60) });
+    await prisma.game.create({
+      data: {
+        type: 'chess',
+        mode: 'correspondence',
+        baseSeconds: DAYS_3,
+        createdById: gameCarol.id,
+        firstPlayerId: gameBob.id,
+        secondPlayerId: gameCarol.id,
+        position: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        createdAt: minutesAgo(30),
+      },
+    });
+  }
+
   // --- a private account (ADR 0025). Made after everything above, so the random data keeps
   // its shape, and dated before everyone else, so the lists of people (newest first) keep
   // their order and their first pages.

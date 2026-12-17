@@ -124,6 +124,15 @@ export const queryKeys = {
     byUser: (userId: string) => ['stories', 'user', userId] as const,
     viewers: (storyId: string) => ['stories', 'viewers', storyId] as const,
   },
+  /** Games (ADR 0032): the member's own lists, the games to watch, and one game. */
+  games: {
+    all: ['games'] as const,
+    lists: ['games', 'list'] as const,
+    open: ['games', 'list', 'open'] as const,
+    finished: ['games', 'list', 'finished'] as const,
+    watch: ['games', 'list', 'watch'] as const,
+    detail: (gameId: string) => ['games', 'detail', gameId] as const,
+  },
   conversations: {
     all: ['conversations'] as const,
     list: ['conversations', 'list'] as const,

@@ -27,6 +27,11 @@ type PeoplePickerProps = {
   /** Focus the search box when the picker appears (a disclosure opened it). */
   focusOnMount?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
+  /**
+   * What the picked person is for. A chat (the default) leaves out whoever is not taking
+   * messages (R23); anything else has a rule of its own, which the server applies when asked.
+   */
+  purpose?: 'chat' | 'other';
 };
 
 /** Search for members; a row calls `onPick`. The viewer is never offered. */
@@ -39,6 +44,7 @@ export function PeoplePicker({
   id,
   focusOnMount = false,
   inputRef,
+  purpose = 'chat',
 }: PeoplePickerProps) {
   const me = useCurrentUser();
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -94,13 +100,14 @@ export function PeoplePicker({
         <ul aria-label="People" className="max-h-72 space-y-1 overflow-y-auto">
           {results.map((user) => {
             const selected = selectedIds.includes(user.id);
+            const closed = purpose === 'chat' && !user.canMessage;
             return (
               <li key={user.id}>
                 <button
                   type="button"
                   aria-pressed={multiple ? selected : undefined}
                   // Their own choice of who may write to them or add them to a chat (R23).
-                  disabled={!user.canMessage}
+                  disabled={closed}
                   className={cn(
                     'hover:bg-muted flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left disabled:pointer-events-none disabled:opacity-60',
                     selected && 'bg-accent/60',
@@ -112,7 +119,7 @@ export function PeoplePicker({
                     <span className="block truncate text-sm font-semibold">{user.name}</span>
                     <span className="text-muted-foreground block truncate text-xs">
                       @{user.username}
-                      {user.canMessage ? null : ' · not taking messages'}
+                      {closed ? ' · not taking messages' : null}
                     </span>
                   </span>
                   {selected ? (

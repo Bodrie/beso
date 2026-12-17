@@ -119,6 +119,9 @@ catalog:
   frimousse: 0.4.0
   opus-recorder: 8.0.5
   react-easy-crop: 6.2.4
+  # games (ADR 0032): the rules of chess on both sides, the board in the browser
+  chess.js: 1.4.0
+  react-chessboard: 5.12.4
   dayjs: 1.11.23
   msw: 3.0.3
   '@axe-core/playwright': 4.14.0

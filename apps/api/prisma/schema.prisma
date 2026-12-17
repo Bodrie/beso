@@ -98,6 +98,11 @@ model User {
   pollVotes         PollVote[]
   stories           Story[]
   storyViews        StoryView[]
+  gamesCreated      Game[]               @relation("GameCreator")
+  gamesFirst        Game[]               @relation("GameFirstPlayer")
+  gamesSecond       Game[]               @relation("GameSecondPlayer")
+  gamesWon          Game[]               @relation("GameWinner")
+  gamesWatched      GameWatcher[]
   passkeys          Passkey[]
   identities        Identity[]
   challenges        WebauthnChallenge[]
@@ -717,6 +722,123 @@ model StoryView {
   @@map("story_views")
 }
 
+enum GameType {
+  chess
+
+  @@map("game_type")
+}
+
+enum GameStatus {
+  invited
+  active
+  finished
+  declined
+  cancelled
+
+  @@map("game_status")
+}
+
+enum GameMode {
+  correspondence
+  live
+
+  @@map("game_mode")
+}
+
+enum GameVisibility {
+  public
+  followers
+  players
+
+  @@map("game_visibility")
+}
+
+/// A turn-based game between two members (ADR 0032). The row is the game as it stands: the
+/// position in the game's own notation (a FEN, in chess), whose move it is and by when; the
+/// record is `game_moves`, and the referee replays it before judging a move. Seat 0 moves
+/// first. Either player's account going takes the game with it. `deadline_at` is when the
+/// player to move is out of time: their days for a move by correspondence, what is left on their
+/// clock in a live game (or the few minutes a live player has for a first move, after which the
+/// game never counted). No timer runs anywhere: the clocks are these two columns of
+/// milliseconds as they stood at the last move, and `last_move_at`. A finished game without a
+/// winner is a draw.
+model Game {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  type              GameType
+  status            GameStatus     @default(invited)
+  mode              GameMode
+  baseSeconds       Int            @map("base_seconds")
+  incrementSeconds  Int            @default(0) @map("increment_seconds")
+  visibility        GameVisibility @default(followers)
+  createdById       String         @map("created_by_id") @db.Uuid
+  firstPlayerId     String         @map("first_player_id") @db.Uuid
+  secondPlayerId    String         @map("second_player_id") @db.Uuid
+  position          String
+  moveCount         Int            @default(0) @map("move_count")
+  turnSeat          Int?           @map("turn_seat") @db.SmallInt
+  deadlineAt        DateTime?      @map("deadline_at") @db.Timestamptz(3)
+  firstClockMs      Int?           @map("first_clock_ms")
+  secondClockMs     Int?           @map("second_clock_ms")
+  drawOfferedBySeat Int?           @map("draw_offered_by_seat") @db.SmallInt
+  winnerId          String?        @map("winner_id") @db.Uuid
+  /// One of `GAME_END_REASONS` (shared) once the game is finished.
+  endReason         String?        @map("end_reason")
+  /// The game this one is the rematch of; a game has one rematch at most.
+  rematchOfId       String?        @unique @map("rematch_of_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt         DateTime?      @map("started_at") @db.Timestamptz(3)
+  finishedAt        DateTime?      @map("finished_at") @db.Timestamptz(3)
+  lastMoveAt        DateTime?      @map("last_move_at") @db.Timestamptz(3)
+
+  createdBy     User           @relation("GameCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  firstPlayer   User           @relation("GameFirstPlayer", fields: [firstPlayerId], references: [id], onDelete: Cascade)
+  secondPlayer  User           @relation("GameSecondPlayer", fields: [secondPlayerId], references: [id], onDelete: Cascade)
+  winner        User?          @relation("GameWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+  rematchOf     Game?          @relation("GameRematch", fields: [rematchOfId], references: [id], onDelete: SetNull)
+  rematch       Game?          @relation("GameRematch")
+  moves         GameMove[]
+  watchers      GameWatcher[]
+  notifications Notification[]
+  activities    Activity[]
+
+  @@index([firstPlayerId, status])
+  @@index([secondPlayerId, status])
+  @@index([status, deadlineAt])
+  @@index([status, lastMoveAt(sort: Desc)])
+  @@index([winnerId])
+  @@map("games")
+}
+
+/// The record of a game, one row per move in the game's notation (SAN, in chess). `ply` counts
+/// from 0, so the key refuses a second move at the same place. `spent_ms`: a live game's time.
+model GameMove {
+  gameId    String   @map("game_id") @db.Uuid
+  ply       Int
+  seat      Int      @db.SmallInt
+  notation  String
+  spentMs   Int?     @map("spent_ms")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, ply])
+  @@map("game_moves")
+}
+
+/// Who opened a game they were not playing, once each: what the watching badge counts.
+model GameWatcher {
+  gameId      String   @map("game_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  firstSeenAt DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, userId])
+  @@index([userId])
+  @@map("game_watchers")
+}
+
 /// follower_id <> followee_id is enforced by a CHECK constraint added by hand
 /// in the initial migration (Prisma has no schema syntax for it) and in the service.
 model Follow {
@@ -758,6 +880,8 @@ enum ActivityType {
   USER_REGISTERED
   POST_REPOSTED
   POST_QUOTED
+  GAME_WON
+  GAME_DRAWN
 
   @@map("activity_type")
 }
@@ -771,12 +895,15 @@ model Activity {
   postId       String?      @map("post_id") @db.Uuid
   commentId    String?      @map("comment_id") @db.Uuid
   targetUserId String?      @map("target_user_id") @db.Uuid
+  /// The game of the game types (ADR 0032).
+  gameId       String?      @map("game_id") @db.Uuid
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   actor      User     @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
   post       Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
   comment    Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
   targetUser User?    @relation("ActivityTargetUser", fields: [targetUserId], references: [id], onDelete: Cascade)
+  game       Game?    @relation(fields: [gameId], references: [id], onDelete: Cascade)
 
   @@index([actorId, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc), id(sort: Desc)])
@@ -798,6 +925,10 @@ enum NotificationType {
   POLL_ENDED
   FOLLOW_REQUESTED
   FOLLOW_ACCEPTED
+  GAME_INVITED
+  GAME_ACCEPTED
+  GAME_TURN
+  GAME_ENDED
 
   @@map("notification_type")
 }
@@ -815,6 +946,8 @@ model Notification {
   achievementKey String?          @map("achievement_key")
   postId         String?          @map("post_id") @db.Uuid
   commentId      String?          @map("comment_id") @db.Uuid
+  /// The game of the game types (ADR 0032); part of what makes a row the same event again.
+  gameId         String?          @map("game_id") @db.Uuid
   readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -822,6 +955,7 @@ model Notification {
   actor   User?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
   post    Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
   comment Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  game    Game?    @relation(fields: [gameId], references: [id], onDelete: Cascade)
 
   @@unique([userId, type, actorId, postId, commentId])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])

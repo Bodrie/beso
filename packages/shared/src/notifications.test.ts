@@ -19,6 +19,7 @@ const notification = (overrides: Partial<Notification>): Notification => ({
   achievementKey: null,
   post: { id: POST, excerpt: 'Hello world' },
   comment: null,
+  game: null,
   readAt: null,
   createdAt: '2026-10-22T10:00:00.000Z',
   others: 0,

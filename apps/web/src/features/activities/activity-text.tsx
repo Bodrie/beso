@@ -102,6 +102,27 @@ export function ActivityText({ activity }: { activity: Activity }) {
           ) : null}
         </>
       );
+    case 'GAME_WON':
+    case 'GAME_DRAWN': {
+      // A game others may watch (ADR 0032); what was played is a plain word ("chess").
+      const other = activity.targetUser ? <UserLink user={activity.targetUser} /> : 'someone';
+      const game = activity.game ? (
+        <Link to={`/games/${activity.game.id}`} className="text-muted-foreground hover:underline">
+          {activity.game.type}
+        </Link>
+      ) : (
+        'a game'
+      );
+      return activity.type === 'GAME_WON' ? (
+        <>
+          {actor} beat {other} at {game}
+        </>
+      ) : (
+        <>
+          {actor} and {other} drew at {game}
+        </>
+      );
+    }
     case 'PROFILE_UPDATED':
       return <>{actor} updated their profile</>;
     case 'USER_REGISTERED':

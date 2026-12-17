@@ -11,6 +11,7 @@ export const activitySelect = {
   post: { select: { id: true, content: true, authorId: true } },
   comment: { select: { id: true, content: true } },
   targetUser: { select: userSummarySelect },
+  game: { select: { id: true, type: true } },
 } satisfies Prisma.ActivitySelect;
 
 export type ActivityRow = Prisma.ActivityGetPayload<{ select: typeof activitySelect }>;
@@ -30,6 +31,7 @@ export function toActivity(row: ActivityRow, assetsBase: string): Activity {
     post: row.post ? { id: row.post.id, excerpt: excerpt(row.post.content) } : null,
     comment: row.comment ? { id: row.comment.id, excerpt: excerpt(row.comment.content) } : null,
     targetUser: row.targetUser ? toUserSummary(row.targetUser, assetsBase) : null,
+    game: row.game,
     createdAt: row.createdAt.toISOString(),
   };
 }

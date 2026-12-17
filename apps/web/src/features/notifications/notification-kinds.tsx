@@ -21,6 +21,10 @@ const KINDS: Record<NotificationKind, { label: string; description: string }> = 
   reposts: { label: 'Reposts and quotes', description: 'Someone reposts or quotes your post.' },
   badges: { label: 'Badges', description: 'You earn a badge. Off, you still earn them, quietly.' },
   polls: { label: 'Polls', description: 'A poll you asked or voted in has closed.' },
+  games: {
+    label: 'Games',
+    description: 'Someone invites you to a game, it is your move, or a game has ended.',
+  },
 };
 
 /**

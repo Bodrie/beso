@@ -33,6 +33,7 @@ export function PushSettings() {
   const messagesId = useId();
   const previewsId = useId();
   const socialId = useId();
+  const gamesId = useId();
   const switchable = device.state === 'on' || device.state === 'off';
 
   return (
@@ -68,6 +69,13 @@ export function PushSettings() {
             description="What the bell shows: reactions to your posts and comments, replies, mentions, reposts and new followers."
             checked={me.settings.pushSocial}
             onCheckedChange={(checked) => update.mutate({ pushSocial: checked })}
+          />
+          <Preference
+            id={gamesId}
+            label="Games"
+            description="An invitation to a game, your move, and how a game ended."
+            checked={me.settings.pushGames}
+            onCheckedChange={(checked) => update.mutate({ pushGames: checked })}
           />
         </>
       ) : null}

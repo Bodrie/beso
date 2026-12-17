@@ -379,6 +379,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // The same function for the provider's life: screens that listen through it depend on it.
+  const getSocket = useCallback(() => socketRef.current, []);
+
   const value = useMemo<ChatContextValue>(
     () => ({
       connected,
@@ -390,6 +393,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       markRead,
       activateConversation,
       subscribeToMessages,
+      getSocket,
     }),
     [
       connected,
@@ -400,6 +404,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       markRead,
       activateConversation,
       subscribeToMessages,
+      getSocket,
     ],
   );
 

@@ -4,6 +4,7 @@ import { apiErrorSchema } from './errors.js';
 import { uuidSchema } from './common.js';
 import { tooLong } from './messages.js';
 import type { Activity } from './activities.js';
+import type { GameRef, GameWatchAck, GameWatchers } from './games.js';
 import type { PostLinkPayload } from './links.js';
 import type { Notification } from './notifications.js';
 import { cursorQuerySchema, paginatedSchema } from './pagination.js';
@@ -460,6 +461,10 @@ export type ServerToClientEvents = {
   [SOCKET_EVENTS.activityNew]: (activity: Activity) => void;
   [SOCKET_EVENTS.postLink]: (payload: PostLinkPayload) => void;
   [SOCKET_EVENTS.storyNew]: (payload: StoryNewPayload) => void;
+  // Games (ADR 0032): the names and the shapes are `@beso/shared/games`' (`GAME_SOCKET_EVENTS`),
+  // typed here by their literals so the socket's type knows them at no cost to the first paint.
+  'game:update': (payload: GameRef) => void;
+  'game:watchers': (payload: GameWatchers) => void;
   [SOCKET_EVENTS.exception]: (error: z.infer<typeof apiErrorSchema>) => void;
 };
 
@@ -473,4 +478,6 @@ export type ClientToServerEvents = {
     ack: (result: MarkReadAck) => void,
   ) => void;
   [SOCKET_EVENTS.typing]: (payload: TypingPayload) => void;
+  'game:watch': (payload: GameRef, ack: (result: GameWatchAck) => void) => void;
+  'game:unwatch': (payload: GameRef) => void;
 };

@@ -3,6 +3,7 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { AssetsService } from '../assets/assets.service.js';
 import { ActivityRecordedEvent } from '../events/activity.events.js';
 import { CommentCreatedEvent } from '../events/comment.events.js';
+import { GameEndedEvent } from '../events/game.events.js';
 import {
   PostCreatedEvent,
   PostLikedEvent,
@@ -102,6 +103,24 @@ export class ActivitiesListener {
       type: 'COMMENT_CREATED',
       postId: event.postId,
       commentId: event.commentId,
+    });
+  }
+
+  /**
+   * A game with a result that others may watch (ADR 0032): "alice beat bob", told as the
+   * winner's doing, or as the first player's when nobody won. One between the two of them
+   * alone, or one that never counted, is nobody else's news.
+   */
+  @OnEvent(GameEndedEvent.EVENT)
+  onGameEnded(event: GameEndedEvent): Promise<void> {
+    if (!event.finished || !event.watchable) return Promise.resolve();
+    const [first, second] = event.playerIds;
+    const actorId = event.winnerId ?? first;
+    return this.record({
+      actorId,
+      type: event.winnerId === null ? 'GAME_DRAWN' : 'GAME_WON',
+      targetUserId: actorId === first ? second : first,
+      gameId: event.gameId,
     });
   }
 

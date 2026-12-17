@@ -31,6 +31,7 @@ function rowFor(overrides: Partial<ActivityRow> = {}): ActivityRow {
     post: { id: 'post-1', content: 'carol wrote this', authorId: 'carol' },
     comment: null,
     targetUser: null,
+    game: null,
     ...overrides,
   };
 }

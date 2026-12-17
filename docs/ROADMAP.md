@@ -50,7 +50,7 @@ and few members online at once. The slices are Track F of `IMPLEMENTATION_PLAN.m
 | 2 | ~~Achievements (F2)~~ ✅ 2026-10-22 | turns sign-ups into members (the first badges are an onboarding checklist) and rewards welcoming, replying and being worth reading | 120 badges (tiers counted) in seven groups, 22 of them hidden, plus the ones later slices add; no streaks; shown on the profile with a switch |
 | 2 | Polls (F3) | the cheapest way to start a conversation | 2–4 options, one vote, a closing time; brings the frequent job runner the later steps need |
 | 2 | Weekly digest (F4) | brings back members who drifted away | Monday morning in their time zone, only when there is something to say, one-click unsubscribe |
-| 3 | Games that others can watch (F5, F6) | something to do together that fits the realtime platform | a shared engine, Connect Four, then chess with clocks; correspondence play first since few are online at once |
+| 3 | Games that others can watch (F5, F6): ~~the engine and chess~~ ✅ 2026-12-11 (ADR 0032); Connect Four and the game badges still open | something to do together that fits the realtime platform | a shared engine, Connect Four, then chess with clocks; correspondence play first since few are online at once. Chess came first at the owner's word, with the engine |
 | 4 | Events (F7) | a local community meets | RSVP, reminders, a calendar file, an optional group chat for the people going |
 | 4 | Stories (F8) | the light "what are my friends up to" | pictures and text for 24 hours, a ring row, replies in chat; no video |
 | 5 | One-to-one calls (F9) | the last thing members leave the app for | WebRTC with a managed relay for the networks that need one; group calls need a media server and wait |

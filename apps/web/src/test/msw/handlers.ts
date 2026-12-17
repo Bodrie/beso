@@ -8,6 +8,7 @@ import { notificationHandlers } from './notifications';
 import { passkeyHandlers } from './passkeys';
 import { postHandlers } from './posts';
 import { pushHandlers } from './push';
+import { gameHandlers } from './games';
 import { storyHandlers } from './stories';
 import { tagHandlers } from './tags';
 import { userHandlers } from './users';
@@ -29,6 +30,7 @@ export const handlers = [
   ...achievementHandlers,
   ...postHandlers,
   ...storyHandlers,
+  ...gameHandlers,
   ...userHandlers,
   ...activityHandlers,
   ...notificationHandlers,

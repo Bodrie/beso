@@ -157,6 +157,23 @@ export class AccountService {
         },
       },
     });
+    // Games are read by either seat, which the user's relations would split in two.
+    const games = await this.prisma.game.findMany({
+      where: { OR: [{ firstPlayerId: userId }, { secondPlayerId: userId }] },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        winnerId: true,
+        endReason: true,
+        createdAt: true,
+        finishedAt: true,
+        firstPlayer: { select: { id: true, username: true } },
+        secondPlayer: { select: { id: true, username: true } },
+        moves: { select: { notation: true }, orderBy: { ply: 'asc' } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
     const url = (key: string | null) => (key === null ? null : this.assets.url(key));
     const [google] = user.identities;
     return {
@@ -248,6 +265,28 @@ export class AccountService {
         storyId: view.storyId,
         viewedAt: iso(view.viewedAt),
       })),
+      games: games.map((game) => {
+        const first = game.firstPlayer.id === userId;
+        return {
+          id: game.id,
+          type: game.type,
+          status: game.status,
+          opponent: (first ? game.secondPlayer : game.firstPlayer).username,
+          seat: first ? 0 : 1,
+          outcome:
+            game.status !== 'finished'
+              ? null
+              : game.winnerId === null
+                ? ('drawn' as const)
+                : game.winnerId === userId
+                  ? ('won' as const)
+                  : ('lost' as const),
+          endReason: game.endReason,
+          moves: game.moves.map((move) => move.notation),
+          createdAt: iso(game.createdAt),
+          finishedAt: game.finishedAt ? iso(game.finishedAt) : null,
+        };
+      }),
       passkeys: user.passkeys.map((passkey) => ({
         name: passkey.name,
         createdAt: iso(passkey.createdAt),

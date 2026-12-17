@@ -323,6 +323,38 @@ test.describe('accessibility (signed in)', () => {
     await audits('dark');
   });
 
+  test('games: the list, a game with its board and the invitation, light and dark', async ({
+    page,
+  }) => {
+    const audits = async (theme: string) => {
+      await page.goto('/games');
+      await expect(page.getByRole('heading', { level: 1, name: 'Games' })).toBeVisible();
+      // The seed left alice a game against bob, and one she lost to carol.
+      const playing = page.getByRole('region', { name: 'Your games' });
+      await expect(playing.getByRole('link')).toHaveCount(1);
+      await audit(page, `/games (${theme})`);
+      await page.getByRole('button', { name: 'Invite someone' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Invite to a game of chess' });
+      await expect(dialog.getByRole('searchbox')).toBeVisible();
+      await audit(page, `invitation to a game (${theme})`);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await playing.getByRole('link').click();
+      const board = page.getByRole('region', { name: /^Chess board/ });
+      // White has castled in the seeded game.
+      await expect(board.getByRole('button', { name: 'g1, white king' })).toBeVisible();
+      await audit(page, `a game of chess (${theme})`);
+      // Looking back through the record, which marks other squares.
+      await page.getByRole('button', { name: 'Previous move' }).click();
+      await expect(page.getByText(/^Looking back/)).toBeVisible();
+      await audit(page, `a game of chess, looking back (${theme})`);
+    };
+    await audits('light');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audits('dark');
+  });
+
   test('follow requests of a private account, light and dark', async ({ browser }) => {
     const context = await contextAs(browser, 'dana');
     const dana = await context.newPage();

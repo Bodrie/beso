@@ -238,6 +238,14 @@ describe('games (ADR 0032)', () => {
     expect(illegal.fields).toEqual({ move: 'e5 cannot be played here' });
     await aliceAgent.post(`/api/v1/games/${id}/moves`).send({ ply: 0, move: 'x' }).expect(400);
     await carolAgent.post(`/api/v1/games/${id}/moves`).send({ ply: 0, move: 'e4' }).expect(404);
+    // Nor may a player pass, which chess.js reads "--" as (audit 2026-12-18); the game stays
+    // at ply 0, as the first move below shows.
+    const pass = errorOf(
+      (await aliceAgent.post(`/api/v1/games/${id}/moves`).send({ ply: 0, move: '--' }).expect(400))
+        .body,
+    );
+    expect(pass.fields).toEqual({ move: '-- cannot be played here' });
+    await aliceAgent.post(`/api/v1/games/${id}/moves`).send({ ply: 0, move: '--+' }).expect(400);
 
     const first = await play(id, ['e2e4']);
     expect(first).toMatchObject({ moveCount: 1, turn: 1 });

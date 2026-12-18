@@ -12,6 +12,12 @@ export const CHESS_START: string = DEFAULT_POSITION;
 /** A move by its squares, as a board hands it over: "e2e4", "e7e8q". */
 const SQUARES_MOVE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
 
+/**
+ * What chess.js writes for a null move: the side to move passing its turn, which analysis
+ * needs and a game never allows. It reads "--" so (and "--+", "--!?", …) as any other move.
+ */
+const NULL_MOVE = '--';
+
 /** The game replayed from the start. Throws when the record is not a game of chess. */
 export function chessFrom(moves: readonly string[]): Chess {
   const chess = new Chess();
@@ -44,13 +50,17 @@ function playChess(record: GameRecord, move: string, seat: Seat): PlayResult {
   }
   if (seatOf(chess.turn()) !== seat) return { ok: false, error: 'It is not your move' };
   const squares = SQUARES_MOVE.exec(move.toLowerCase());
+  const refused: PlayResult = { ok: false, error: `${move} cannot be played here` };
   try {
     const made = squares
       ? chess.move({ from: squares[1] ?? '', to: squares[2] ?? '', promotion: squares[3] })
       : chess.move(move);
+    // Nobody passes in chess (audit 2026-12-18). A record that already holds a pass is still
+    // replayed as chess.js reads it, so such a game goes on instead of becoming unreadable.
+    if (made.san === NULL_MOVE) return refused;
     return { ok: true, position: chess.fen(), notation: made.san, end: endOf(chess, seat) };
   } catch {
-    return { ok: false, error: `${move} cannot be played here` };
+    return refused;
   }
 }
 

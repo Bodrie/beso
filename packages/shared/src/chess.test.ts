@@ -37,11 +37,24 @@ describe('chessRules', () => {
     });
     expect(chessRules.play(start, 'e2e5', 0).ok).toBe(false);
     expect(chessRules.play(start, 'hello', 0).ok).toBe(false);
+    // chess.js reads "--" (with or without a check sign) as a turn passed; nobody passes.
+    expect(chessRules.play(start, '--', 0)).toEqual({
+      ok: false,
+      error: '-- cannot be played here',
+    });
+    expect(chessRules.play(start, '--+', 0).ok).toBe(false);
+    expect(chessRules.play({ position: CHESS_START, moves: ['e4'] }, '--', 1).ok).toBe(false);
     // A record that is not a game of chess is said to be that, not blamed on the move.
     expect(chessRules.play({ position: CHESS_START, moves: ['Qh5'] }, 'e4', 0)).toEqual({
       ok: false,
       error: 'The record of this game cannot be read',
     });
+  });
+
+  it('goes on with a game whose record already holds a pass, from before passes were refused', () => {
+    const record: GameRecord = { position: CHESS_START, moves: ['e4', '--'] };
+    expect(chessRules.play(record, 'd4', 0)).toMatchObject({ ok: true, notation: 'd4' });
+    expect(chessSteps(['e4', '--', 'd4']).map((step) => step.san)).toEqual(['e4', '--', 'd4']);
   });
 
   it('ends the game on mate, for the side that gave it', () => {

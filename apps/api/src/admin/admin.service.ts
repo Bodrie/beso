@@ -56,18 +56,29 @@ export class AdminService implements OnApplicationBootstrap {
   }
 
   /**
-   * `ADMIN_EMAILS` is authoritative when set: the listed accounts become admins, every other
-   * admin becomes a member. Unset, the roles stay as they are (the seed's, for one).
+   * `ADMIN_EMAILS` is authoritative when set: the listed accounts whose address is confirmed
+   * become admins, every other admin becomes a member (`listedRole`, the rule sign-in and a
+   * change of address apply to one account). Unset, the roles stay as they are (the seed's).
    */
   async onApplicationBootstrap(): Promise<void> {
     if (this.adminEmails.length === 0) return;
     const [promoted, demoted] = await this.prisma.$transaction([
       this.prisma.user.updateMany({
-        where: { email: { in: this.adminEmails, mode: 'insensitive' }, role: 'member' },
+        where: {
+          email: { in: this.adminEmails, mode: 'insensitive' },
+          emailVerifiedAt: { not: null },
+          role: 'member',
+        },
         data: { role: 'admin' },
       }),
       this.prisma.user.updateMany({
-        where: { email: { notIn: this.adminEmails, mode: 'insensitive' }, role: 'admin' },
+        where: {
+          role: 'admin',
+          OR: [
+            { email: { notIn: this.adminEmails, mode: 'insensitive' } },
+            { emailVerifiedAt: null },
+          ],
+        },
         data: { role: 'member' },
       }),
     ]);

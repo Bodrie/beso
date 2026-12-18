@@ -10,6 +10,7 @@ import type {
   Session,
   UserPrivate,
 } from '@beso/shared';
+import { listedRole } from '../admin/admin-role.js';
 import { CAPTCHA, CaptchaUnavailableError, type CaptchaVerifier } from '../captcha/captcha.js';
 import {
   badRequest,
@@ -160,7 +161,14 @@ export class AuthService {
   async login(input: LoginData, meta: RequestMeta): Promise<AuthResult> {
     const user = await this.prisma.user.findUnique({
       where: { email: input.email },
-      select: { id: true, email: true, passwordHash: true, role: true, suspendedAt: true },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        passwordHash: true,
+        role: true,
+        suspendedAt: true,
+      },
     });
     // Always run a verification so response time does not reveal whether the email exists.
     const valid = await verifyPassword(
@@ -178,7 +186,7 @@ export class AuthService {
   async signInAs(userId: string, meta: RequestMeta): Promise<AuthResult> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, role: true, suspendedAt: true },
+      select: { id: true, email: true, emailVerifiedAt: true, role: true, suspendedAt: true },
     });
     if (!user) throw unauthorized('This account no longer exists');
     return this.admit(user, meta);
@@ -186,14 +194,23 @@ export class AuthService {
 
   /** What every sign-in does once the member is known. */
   private async admit(
-    user: { id: string; email: string; role: 'member' | 'admin'; suspendedAt: Date | null },
+    user: {
+      id: string;
+      email: string;
+      emailVerifiedAt: Date | null;
+      role: 'member' | 'admin';
+      suspendedAt: Date | null;
+    },
     meta: RequestMeta,
   ): Promise<AuthResult> {
     if (user.suspendedAt) throw suspended();
-    // An address on ADMIN_EMAILS that registered after the last start becomes an admin here.
-    if (user.role === 'member' && this.adminEmails.includes(user.email.toLowerCase())) {
-      await this.prisma.user.update({ where: { id: user.id }, data: { role: 'admin' } });
-      this.logger.log({ userId: user.id }, 'Promoted to admin at sign-in (ADMIN_EMAILS)');
+    // A listed address that registered or was confirmed after the last start becomes an admin
+    // here, and only once it is confirmed (audit 2026-12-18): typing an address into the
+    // registration form proves nothing about its inbox.
+    const role = listedRole(this.adminEmails, user);
+    if (role !== null && role !== user.role) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { role } });
+      this.logger.log({ userId: user.id, role }, 'Role set at sign-in (ADMIN_EMAILS)');
     }
     return this.session(user.id, meta);
   }
@@ -258,7 +275,7 @@ export class AuthService {
     rawToken: string,
     rawRefreshToken: string | undefined,
   ): Promise<VerifiedSession | null> {
-    const userId = await this.emailTokens.consume(rawToken, 'verify_email');
+    const { userId } = await this.emailTokens.consume(rawToken, 'verify_email');
     const confirmed = await this.prisma.user.updateMany({
       where: { id: userId, emailVerifiedAt: null },
       data: { emailVerifiedAt: new Date() },
@@ -325,7 +342,7 @@ export class AuthService {
     newPassword: string,
     meta: RequestMeta,
   ): Promise<AuthResult> {
-    const userId = await this.emailTokens.consume(rawToken, 'password_reset');
+    const { userId } = await this.emailTokens.consume(rawToken, 'password_reset');
     const passwordHash = await hashPassword(newPassword);
     const [, , confirmed] = await this.prisma.$transaction([
       // The same for a Google account connected to it (ADR 0028). Asked before the new hash is
@@ -408,11 +425,14 @@ export class AuthService {
       throw validationError({ newEmail: 'That is already your address' });
     }
     await this.assertNewEmailFree(input.newEmail, userId);
+    // The link before the pending address: a request refused at the hourly cap changes nothing,
+    // so no link mailed earlier is left pointing at a pending address it was not sent to.
+    const token = await this.changeEmailLink(userId, input.newEmail);
     await this.prisma.user.update({
       where: { id: userId },
       data: { pendingEmail: input.newEmail },
     });
-    await this.mailEmailChange(userId, user, input.newEmail, { notice: true });
+    await this.mailEmailChange(userId, user, input.newEmail, token, { notice: true });
     this.logger.log({ userId }, 'Email change requested');
     return this.users.getPrivateById(userId);
   }
@@ -423,7 +443,8 @@ export class AuthService {
       select: { email: true, name: true, pendingEmail: true },
     });
     if (!user.pendingEmail) throw badRequest('No change of address is pending');
-    await this.mailEmailChange(userId, user, user.pendingEmail, { notice: false });
+    const token = await this.changeEmailLink(userId, user.pendingEmail);
+    await this.mailEmailChange(userId, user, user.pendingEmail, token, { notice: false });
   }
 
   async cancelEmailChange(userId: string): Promise<UserPrivate> {
@@ -438,12 +459,17 @@ export class AuthService {
    * confirmed by the link itself, so the account opens if it was still waiting.
    */
   async confirmEmailChange(rawToken: string): Promise<ConfirmEmailChangeResponse> {
-    const userId = await this.emailTokens.consume(rawToken, 'change_email');
+    const { userId, sentTo } = await this.emailTokens.consume(rawToken, 'change_email');
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true, name: true, pendingEmail: true, emailVerifiedAt: true },
+      select: { email: true, name: true, pendingEmail: true, emailVerifiedAt: true, role: true },
     });
-    if (!user.pendingEmail) throw badRequest(INVALID_LINK, { token: INVALID_LINK });
+    // A link proves its own inbox and no other: it confirms the address it was mailed to, and
+    // only while that address is still the one waiting (audit 2026-12-18). A change asked for
+    // since, or a link from before the address was kept with it, confirms nothing.
+    if (!user.pendingEmail || user.pendingEmail !== sentTo) {
+      throw badRequest(INVALID_LINK, { token: INVALID_LINK });
+    }
     const newEmail = user.pendingEmail;
     try {
       await this.assertNewEmailFree(newEmail, userId);
@@ -451,10 +477,17 @@ export class AuthService {
       await this.prisma.user.update({ where: { id: userId }, data: { pendingEmail: null } });
       throw error;
     }
+    const now = new Date();
+    // The role follows the address: an admin by ADMIN_EMAILS who moves to an address the list
+    // does not name is a member from here on, not at the next start (audit 2026-12-18).
+    const role = listedRole(this.adminEmails, { email: newEmail, emailVerifiedAt: now });
     await this.prisma.user.update({
       where: { id: userId },
-      data: { email: newEmail, pendingEmail: null, emailVerifiedAt: new Date() },
+      data: { email: newEmail, pendingEmail: null, emailVerifiedAt: now, ...(role && { role }) },
     });
+    if (role !== null && role !== user.role) {
+      this.logger.log({ userId, role }, 'Role set with the new address (ADMIN_EMAILS)');
+    }
     // What was mailed to the address the account just left must not act on it any more: a reset
     // link there would hand the account to whoever reads that inbox.
     await this.emailTokens.voidAll(userId, 'change_email', 'password_reset', 'verify_email');
@@ -479,14 +512,20 @@ export class AuthService {
     throw conflict(message, { newEmail: message });
   }
 
+  /** A change-of-address link good for `newEmail` alone, or the 429 once the hour's are used. */
+  private async changeEmailLink(userId: string, newEmail: string): Promise<string> {
+    const token = await this.emailTokens.issue(userId, 'change_email', new Date(), newEmail);
+    if (!token) throw tooManyRequests('Enough emails were sent for now. Try again later.');
+    return token;
+  }
+
   private async mailEmailChange(
     userId: string,
     user: { email: string; name: string },
     newEmail: string,
+    token: string,
     options: { notice: boolean },
   ): Promise<void> {
-    const token = await this.emailTokens.issue(userId, 'change_email');
-    if (!token) throw tooManyRequests('Enough emails were sent for now. Try again later.');
     await this.email.sendEmailChangeConfirm({ email: newEmail, name: user.name }, token);
     if (!options.notice) return;
     void this.email

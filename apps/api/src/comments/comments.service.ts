@@ -319,9 +319,12 @@ export class CommentsService {
     return this.summary(viewerId, commentId);
   }
 
-  /** Removes the viewer's reaction, if any. */
+  /**
+   * Removes the viewer's reaction, if any. A comment closed to the viewer is not there by its id,
+   * as for reacting: this answered its counts to anyone who named it (audit 2026-12-18).
+   */
   async unreact(viewerId: string, commentId: string): Promise<ReactionSummary> {
-    await this.assertExists(commentId);
+    await this.assertReadable(viewerId, commentId);
     await this.prisma.$transaction(async (tx) => {
       const removed = await tx.commentReaction.deleteMany({
         where: { commentId, userId: viewerId },
@@ -352,11 +355,6 @@ export class CommentsService {
       throw forbidden('Only the comment author or the post author can delete a comment');
     }
     await this.prisma.comment.delete({ where: { id: commentId } });
-  }
-
-  private async assertExists(commentId: string): Promise<void> {
-    const count = await this.prisma.comment.count({ where: { id: commentId } });
-    if (count === 0) throw notFound('Comment not found');
   }
 
   /**

@@ -60,6 +60,17 @@ export type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable';
 let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
 /**
+ * What a request whose session could not be renewed just now fails with: not its own 401, which
+ * would read as "signed out" (`fetchMe` answers null for it, and the sign-in page shows over a
+ * session that may be fine), but the server being out of reach (audit 2026-12-18).
+ */
+const SESSION_UNAVAILABLE: ApiError = {
+  statusCode: 503,
+  code: 'SERVICE_UNAVAILABLE',
+  message: 'Could not reach the server. Try again in a moment.',
+};
+
+/**
  * Refreshes the session at most once at a time per tab (single flight) and, where
  * the Web Locks API exists, at most once at a time per browser: the refresh token
  * is single-use, so two tabs refreshing together would otherwise log everyone out.
@@ -132,7 +143,8 @@ async function send<T>(
       if (response.status === 401) {
         const outcome = await refreshSession();
         if (outcome === 'refreshed') return send(method, path, options, attempt + 1);
-        if (outcome === 'rejected') notifySessionLost();
+        if (outcome === 'unavailable') throw new ApiClientError(SESSION_UNAVAILABLE);
+        notifySessionLost();
       } else if (response.status === 403 && error.code === 'EMAIL_NOT_VERIFIED') {
         // The address was confirmed in another browser; this tab's token says otherwise until
         // it is reissued, so one refresh and one retry (review L4).

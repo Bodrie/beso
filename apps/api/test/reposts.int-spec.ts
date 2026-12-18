@@ -4,6 +4,7 @@ import {
   accountExportSchema,
   activityListSchema,
   apiErrorSchema,
+  conversationSchema,
   notificationListSchema,
   postListSchema,
   postSchema,
@@ -221,5 +222,30 @@ describe('reposts and quotes', () => {
     );
     expect(exported.reposts).toEqual([]);
     await bobAgent.put(`/api/v1/posts/${post.id}/repost`).expect(204);
+  });
+
+  it('leaves a suspended member’s post alone: no quote, repost, like or chat share by its id', async () => {
+    // Audit 2026-12-18: no list shows it, but by its id it could be acted on, and a quote
+    // answered with its words.
+    const gone = await createUser(t.prisma);
+    const post = await createPost(await agentFor(t, gone), {
+      content: 'Said before the suspension',
+    });
+    await t.prisma.user.update({ where: { id: gone.id }, data: { suspendedAt: new Date() } });
+
+    const quoted = await bobAgent
+      .post('/api/v1/posts')
+      .send({ content: 'Look at this', quotedPostId: post.id })
+      .expect(400);
+    expect(JSON.stringify(quoted.body)).not.toContain('Said before the suspension');
+    await bobAgent.put(`/api/v1/posts/${post.id}/repost`).expect(404);
+    await bobAgent.put(`/api/v1/posts/${post.id}/like`).expect(404);
+    const chat = conversationSchema.parse(
+      (await bobAgent.put(`/api/v1/conversations/direct/${carol.id}`).expect(200)).body,
+    );
+    await bobAgent
+      .post(`/api/v1/conversations/${chat.id}/messages`)
+      .send({ content: 'Seen this?', postId: post.id })
+      .expect(400);
   });
 });

@@ -125,23 +125,35 @@ export class PasskeysService {
     return { ...options };
   }
 
-  /** The browser's answer: checked against the challenge handed out, then kept. */
+  /**
+   * The browser's answer: checked against the challenge handed out, then kept, within the limit
+   * again. `options` checks it when a ceremony starts, but several started below it and finished
+   * together went past it (audit 2026-12-18); the count and the insert hold the member's row.
+   */
   async add(userId: string, input: AddPasskeyData, now = new Date()): Promise<Passkey> {
     const info = await this.verifiedRegistration(userId, input.response, now);
     let row: PasskeyRow;
     try {
-      row = await this.prisma.passkey.create({
-        data: {
-          userId,
-          credentialId: info.credential.id,
-          publicKey: Buffer.from(info.credential.publicKey),
-          counter: BigInt(info.credential.counter),
-          transports: info.credential.transports ?? [],
-          synced: info.credentialDeviceType === 'multiDevice',
-          name: input.name,
-          createdAt: now,
-        },
-        select: passkeySelect,
+      row = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
+        if ((await tx.passkey.count({ where: { userId } })) >= PASSKEY_MAX_PER_ACCOUNT) {
+          throw badRequest(
+            `An account can have ${PASSKEY_MAX_PER_ACCOUNT} passkeys. Remove one you no longer use first.`,
+          );
+        }
+        return tx.passkey.create({
+          data: {
+            userId,
+            credentialId: info.credential.id,
+            publicKey: Buffer.from(info.credential.publicKey),
+            counter: BigInt(info.credential.counter),
+            transports: info.credential.transports ?? [],
+            synced: info.credentialDeviceType === 'multiDevice',
+            name: input.name,
+            createdAt: now,
+          },
+          select: passkeySelect,
+        });
       });
     } catch (error) {
       const taken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';

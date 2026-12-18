@@ -341,7 +341,11 @@ describe('ChatGateway', () => {
     ) => void;
     const token = await jwt.signAsync({ sub: summary(1).id, sid: SIGN_IN });
     const handshake = () => {
-      const socket = { handshake: { headers: {}, auth: { token } }, data: {} };
+      const socket = {
+        handshake: { headers: {}, auth: { token } },
+        data: {},
+        conn: { readyState: 'open' },
+      };
       return new Promise<{ socket: typeof socket; error?: Error }>((resolve) =>
         middleware(socket, (error) => resolve({ socket, error })),
       );

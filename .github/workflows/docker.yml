@@ -3,11 +3,14 @@ name: Docker images
 # Called by CI (ci.yml) once every check, the integration tests and the end-to-end tests
 # have passed, so nothing untested is ever published: the box pulls `latest` on a timer.
 # Three images: the API, the web server and the one-shot migrations (apps/migrate) that compose
-# runs before the API; they move together. On pull requests they are built only (catches
-# Dockerfile breakage); on pushes to main they are published to GHCR as `latest` + `sha-…`, on release tags `vX.Y.Z` as
-# `X.Y.Z`, `X.Y` (the semver patterns drop the `v`) and `latest`. The server pulls what `TAG`
-# in its .env points at. The caller's event and ref apply here, and its concurrency group
-# covers this workflow too.
+# runs before the API. On pull requests they are built only (catches Dockerfile breakage).
+# Otherwise they are published in two steps, so that a name the box may pull always names one
+# release (ADR 0033): each image is pushed as `sha-<short>` alone, and once all three are there
+# the `release` job points the names at them, migrate first: `latest` on a push to main, and
+# `X.Y.Z` and `X.Y` on a release tag `vX.Y.Z` (the semver patterns drop the `v`; a tag never
+# moves `latest`, which would take the box back to the tagged commit). The server pulls what
+# `TAG` in its .env points at and refuses three images of different commits (deploy/update.sh).
+# The caller's event and ref apply here, and its concurrency group covers this workflow too.
 on:
   workflow_call:
 
@@ -40,6 +43,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only the commit's own tag here: the names the box follows move in `release`, after all
+      # three images exist. The labels carry the commit (`org.opencontainers.image.revision`),
+      # which is how update.sh tells one release from a mix.
       - name: Tags and labels
         id: meta
         uses: docker/metadata-action@v5
@@ -48,9 +54,6 @@ jobs:
           tags: |
             type=ref,event=pr
             type=sha,prefix=sha-
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
 
       - name: Build${{ github.event_name != 'pull_request' && ' and push' || '' }}
         uses: docker/build-push-action@v6
@@ -70,3 +73,63 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,scope=${{ matrix.app }},mode=max
+
+  # Every image of the commit is on GHCR now (a failed build stops the workflow before this job,
+  # so a red run moves no name). The names are pointed at them without a rebuild, one image after
+  # the other, migrate first: a box with an older update.sh that pulled in between gets new
+  # migrations with the old API, never the new API without its migrations.
+  release:
+    if: github.event_name != 'pull_request'
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Only the names come out of this step: `beso` is a placeholder for the image.
+      - name: The commit's tag
+        id: source
+        uses: docker/metadata-action@v5
+        with:
+          images: beso
+          tags: type=sha,prefix=sha-
+
+      - name: The names that follow it
+        id: names
+        uses: docker/metadata-action@v5
+        with:
+          images: beso
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point the names at this commit's images
+        env:
+          SOURCE: ${{ steps.source.outputs.tags }}
+          NAMES: ${{ steps.names.outputs.tags }}
+        run: |
+          source="$(head -n 1 <<<"$SOURCE")"
+          source="${source#beso:}"
+          names=()
+          while read -r name; do
+            if [[ -n "$name" ]]; then names+=("${name#beso:}"); fi
+          done <<<"$NAMES"
+          if [[ ${#names[@]} -eq 0 ]]; then
+            echo "Nothing to point at ${source}."
+            exit 0
+          fi
+          for app in migrate api web; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/beso-${app}"
+            targets=()
+            for name in "${names[@]}"; do targets+=(-t "${image}:${name}"); done
+            docker buildx imagetools create "${targets[@]}" "${image}:${source}"
+            echo "${image}: ${names[*]} -> ${source}"
+          done

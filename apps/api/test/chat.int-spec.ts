@@ -23,6 +23,7 @@ import sharp from 'sharp';
 import type { Socket } from 'socket.io-client';
 import request from 'supertest';
 import { MAX_SOCKETS_PER_USER } from '../src/chat/chat.gateway.js';
+import { AccessTokensService } from '../src/tokens/access-tokens.service.js';
 import { type TestApp, createTestApp } from './setup/app.js';
 import { TEST_PASSWORD, type CreatedUser, type TestAgent, createUser } from './setup/factories.js';
 import {
@@ -152,6 +153,45 @@ describe('chat', () => {
       await Promise.all(opened.map(connected));
 
       expect((await connectError(extra)).message).toBe('Too many connections');
+    });
+
+    it('gives the slot back for a connection that closed while it was being checked', async () => {
+      // Audit 2026-12-18: socket.io drops such a socket without a "disconnect", so the slot the
+      // handshake took for it was never given back, and five of them locked the member out.
+      const dana = await createUser(t.prisma);
+      const { token } = await sessionFor(t, dana);
+      const tokens = t.app.get(AccessTokensService);
+      const verify = tokens.verify.bind(tokens);
+      let checking = () => {};
+      const reached = new Promise<void>((resolve) => {
+        checking = resolve;
+      });
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const held = vi.spyOn(tokens, 'verify').mockImplementationOnce(async (raw) => {
+        checking();
+        await released;
+        return verify(raw);
+      });
+      try {
+        const leaving = connect(t, { token });
+        sockets.push(leaving);
+        leaving.connect();
+        await reached;
+        leaving.disconnect();
+        // Long enough for the server to see the transport close, then the check answers.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      } finally {
+        held.mockRestore();
+      }
+
+      const opened = Array.from({ length: MAX_SOCKETS_PER_USER }, () => connect(t, { token }));
+      sockets.push(...opened);
+      await Promise.all(opened.map(connected));
     });
 
     it('closes a socket when its access token expires', async () => {

@@ -255,19 +255,22 @@ export class FollowsService {
   /**
    * Users following `userId`, most recent follow first. A private account shows the list to
    * its followers only (ADR 0025); to everyone else it is empty, as the profile says why.
+   * Across a block, or for a suspended member, there is no list either, and nobody the viewer
+   * is blocked with nor anybody suspended is in one (ADR 0016; audit 2026-12-18). The counts
+   * on the profile keep them, as they do for likes.
    */
   async followers(
     viewerId: string,
     userId: string,
     query: CursorQuery,
   ): Promise<Paginated<UserPublic>> {
-    await this.users.assertExists(userId);
-    if (await this.visibility.isClosedTo(viewerId, userId)) return NOBODY;
+    const blocked = await this.listable(viewerId, userId);
+    if (!blocked) return NOBODY;
     const cursor = decodeCursor(query.cursor);
     const rows = await this.prisma.follow.findMany({
       where: {
         AND: [
-          { followeeId: userId },
+          { followeeId: userId, followerId: { notIn: blocked } },
           cursor ? keysetAfter(cursor, (id) => ({ followerId: { lt: id } })) : {},
         ],
       },
@@ -287,19 +290,19 @@ export class FollowsService {
     );
   }
 
-  /** Users that `userId` follows, most recent follow first; closed like `followers`. */
+  /** Users that `userId` follows, most recent follow first; closed and narrowed like `followers`. */
   async following(
     viewerId: string,
     userId: string,
     query: CursorQuery,
   ): Promise<Paginated<UserPublic>> {
-    await this.users.assertExists(userId);
-    if (await this.visibility.isClosedTo(viewerId, userId)) return NOBODY;
+    const blocked = await this.listable(viewerId, userId);
+    if (!blocked) return NOBODY;
     const cursor = decodeCursor(query.cursor);
     const rows = await this.prisma.follow.findMany({
       where: {
         AND: [
-          { followerId: userId },
+          { followerId: userId, followeeId: { notIn: blocked } },
           cursor ? keysetAfter(cursor, (id) => ({ followeeId: { lt: id } })) : {},
         ],
       },
@@ -317,5 +320,19 @@ export class FollowsService {
       (row) => ({ createdAt: row.createdAt, id: row.followeeId }),
       (row) => toUserPublic(row.followee, this.assets.base, viewerId),
     );
+  }
+
+  /**
+   * Whether the viewer may see `userId`'s followers and followees: null when not (a block either
+   * way, a suspension, a private account they do not follow), otherwise the members to leave out
+   * of the list (`VisibilityService.blockedIds`). A 404 for a member who does not exist.
+   */
+  private async listable(viewerId: string, userId: string): Promise<string[] | null> {
+    await this.users.assertExists(userId);
+    const blocked = await this.visibility.blockedIds(viewerId);
+    if (blocked.includes(userId) || (await this.visibility.isClosedTo(viewerId, userId))) {
+      return null;
+    }
+    return blocked;
   }
 }

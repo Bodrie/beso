@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { chessFrom, chessPgn, chessRules, chessSteps, chessView, CHESS_START } from './chess.js';
 import type { GameRecord } from './games.js';
 
@@ -37,10 +38,70 @@ describe('chessRules', () => {
     });
     expect(chessRules.play(start, 'e2e5', 0).ok).toBe(false);
     expect(chessRules.play(start, 'hello', 0).ok).toBe(false);
+    // chess.js reads "--" (with or without a check sign) as a turn passed; nobody passes.
+    expect(chessRules.play(start, '--', 0)).toEqual({
+      ok: false,
+      error: '-- cannot be played here',
+    });
+    expect(chessRules.play(start, '--+', 0).ok).toBe(false);
+    expect(chessRules.play({ position: CHESS_START, moves: ['e4'] }, '--', 1).ok).toBe(false);
     // A record that is not a game of chess is said to be that, not blamed on the move.
     expect(chessRules.play({ position: CHESS_START, moves: ['Qh5'] }, 'e4', 0)).toEqual({
       ok: false,
       error: 'The record of this game cannot be read',
+    });
+  });
+
+  it('goes on with a game whose record already holds a pass, from before passes were refused', () => {
+    const record: GameRecord = { position: CHESS_START, moves: ['e4', '--'] };
+    expect(chessRules.play(record, 'd4', 0)).toMatchObject({ ok: true, notation: 'd4' });
+    expect(chessSteps(['e4', '--', 'd4']).map((step) => step.san)).toEqual(['e4', '--', 'd4']);
+  });
+
+  it('plays a long game on move by move without replaying it every time', () => {
+    // Audit 2026-12-18: each move replayed the whole record first, about 60 µs a ply, so the
+    // work grew with the square of the game's length. Counted in moves chess.js makes, not in
+    // time: one per ply here for the game itself and one for the referee, some 11,000 before.
+    let seed = 20_261_218;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const chooser = new Chess();
+    let record: GameRecord = { position: chessRules.start(), moves: [] };
+    const moves = vi.spyOn(Chess.prototype, 'move');
+    try {
+      while (record.moves.length < 150) {
+        const options = chooser.moves({ verbose: true });
+        const quiet = options.filter((option) => option.piece !== 'p' && !option.captured);
+        const pool = quiet.length > 0 && random() < 0.85 ? quiet : options;
+        const choice = pool[Math.floor(random() * pool.length)] ?? options[0];
+        if (!choice) break;
+        chooser.move(choice);
+        const result = chessRules.play(record, choice.san, chessRules.turn(record.position));
+        if (!result.ok) throw new Error(`${choice.san}: ${result.error}`);
+        record = { position: result.position, moves: [...record.moves, result.notation] };
+        if (result.end) break;
+      }
+      expect(record.moves.length).toBeGreaterThan(100);
+      expect(moves.mock.calls.length).toBeLessThanOrEqual(2 * record.moves.length + 1);
+    } finally {
+      moves.mockRestore();
+    }
+    expect(record.position).toBe(chessFrom(record.moves).fen());
+    // The game itself takes a moment to generate; under a full `pnpm check` that passed five
+    // seconds once.
+  }, 20_000);
+
+  it('keeps a game as it was when a move is refused', () => {
+    const moves = ['e4', 'e5', 'Nf3'];
+    const record: GameRecord = { position: chessFrom(moves).fen(), moves };
+    expect(chessRules.play(record, 'e4', 1).ok).toBe(false);
+    expect(chessRules.play(record, 'Nc6', 0).ok).toBe(false);
+    expect(chessRules.play(record, '--', 1).ok).toBe(false);
+    expect(chessRules.play(record, 'Nc6', 1)).toMatchObject({
+      ok: true,
+      position: chessFrom([...moves, 'Nc6']).fen(),
     });
   });
 

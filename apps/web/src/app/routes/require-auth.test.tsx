@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw/http';
 import { alice } from '@/test/fixtures';
-import { apiError, signedInAs } from '@/test/msw/handlers';
+import { apiError, signedInAs, unauthorized } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
@@ -11,6 +11,26 @@ describe('RequireAuth', () => {
     signedInAs(alice);
     server.use(
       http.get('*/api/v1/auth/me', () => apiError(503, 'SERVICE_UNAVAILABLE', 'restarting'), {
+        once: true,
+      }),
+    );
+    renderApp('/settings');
+    const user = userEvent.setup();
+
+    expect(await screen.findByText(/could not check your session/i)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+  });
+
+  it('does not take a session it could not renew just now for a signed-out one', async () => {
+    // Audit 2026-12-18: the access token ran out during a deploy, so `me` answered 401 and the
+    // refresh got no answer; the page showed the sign-in form over a session that was fine.
+    signedInAs(alice);
+    server.use(
+      http.get('*/api/v1/auth/me', () => unauthorized(), { once: true }),
+      http.post('*/api/v1/auth/refresh', () => apiError(503, 'SERVICE_UNAVAILABLE', 'restarting'), {
         once: true,
       }),
     );

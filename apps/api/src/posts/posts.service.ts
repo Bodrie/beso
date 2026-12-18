@@ -100,10 +100,19 @@ export class PostsService {
     if (input.quotedPostId) {
       const original = await this.prisma.post.findUnique({
         where: { id: input.quotedPostId },
-        select: { id: true, authorId: true, author: { select: { isPrivate: true } } },
+        select: {
+          id: true,
+          authorId: true,
+          author: { select: { isPrivate: true, suspendedAt: true } },
+        },
       });
-      // A private account's post the author cannot read is no post to them (ADR 0025).
-      if (!original || (await this.visibility.isClosedTo(authorId, original.authorId))) {
+      // A private account's post the author cannot read is no post to them (ADR 0025), nor is a
+      // suspended member's: the new quote answered with its words (audit 2026-12-18).
+      if (
+        !original ||
+        original.author.suspendedAt !== null ||
+        (await this.visibility.isClosedTo(authorId, original.authorId))
+      ) {
         throw badRequest('Unknown post', { quotedPostId: 'Unknown post' });
       }
       await this.visibility.assertNotBlocked(authorId, original.authorId);

@@ -150,6 +150,42 @@ describe('chat privacy', () => {
     expect((await conversation(tomAgent, tomsGroup.id)).members).toHaveLength(2);
   });
 
+  it('nor next to someone they are blocked with, whoever does the adding', async () => {
+    // Audit 2026-12-18: a third member, on good terms with both, could bring them together.
+    const [uma, tom, sam, wes] = await Promise.all([
+      createUser(t.prisma, { name: 'Uma Ulm' }),
+      createUser(t.prisma, { name: 'Tom Tull' }),
+      createUser(t.prisma),
+      createUser(t.prisma),
+    ]);
+    const [umaAgent, samAgent] = await Promise.all([agentFor(uma), agentFor(sam)]);
+    await umaAgent.put(`/api/v1/users/${tom.id}/block`).expect(204);
+
+    const samsGroup = await createGroup(samAgent, 'Friends', [uma.id]);
+    const adding = await refusal(
+      await samAgent
+        .post(`/api/v1/conversations/${samsGroup.id}/members`)
+        .send({ userIds: [tom.id] })
+        .expect(400),
+    );
+    expect(adding.fields?.userIds).toBe('Tom Tull has limited who can add them to chats');
+    const both = await refusal(
+      await samAgent
+        .post('/api/v1/conversations')
+        .send({ title: 'Everyone', memberIds: [uma.id, tom.id] })
+        .expect(400),
+    );
+    expect(both.fields?.memberIds).toMatch(/have limited who can add them to chats$/);
+    // Someone blocked with nobody there joins as ever.
+    await samAgent
+      .post(`/api/v1/conversations/${samsGroup.id}/members`)
+      .send({ userIds: [wes.id] })
+      .expect(200);
+    expect(memberIds(await conversation(samAgent, samsGroup.id))).toEqual(
+      [sam.id, uma.id, wes.id].toSorted(),
+    );
+  });
+
   it('shows a read mark only between members who both show "Seen"', async () => {
     const [ann, ben, cat] = await Promise.all([
       createUser(t.prisma),

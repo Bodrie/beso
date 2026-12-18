@@ -55,7 +55,8 @@ can do) is the second half of this decision and lands with B5b.
   are promoted at startup and at sign-in (so an address can be listed before it registers)
   and every other admin is demoted at startup; when it is empty the roles are left alone (the
   seed makes alice an admin for the demo). There is no admin UI for roles: the list is the
-  owner's, in `.env`.
+  owner's, in `.env`. *Amended by ADR 0033: a listed address counts only once it is confirmed,
+  and the role follows a confirmed change of address.*
 - **The role travels in the access token** next to `ev`, so `RolesGuard` (after the
   `AuthGuard`) needs no lookup; a change of role takes effect within the token's fifteen
   minutes. Admin routes carry `@Roles('admin')` and answer `403 FORBIDDEN` to everyone else;

@@ -37,21 +37,33 @@
 	# keeps it out of Cloudflare) and a browser only for an hour. The API's own file route says
 	# the same for setups without this server (`apps/api/src/uploads/cache-control.ts`, whose
 	# test reads the two header lines below): change both together.
+	# The volume answers reads only. This block is tried before `/api/*`, so anything else under
+	# the path is an upload the API must get (`POST /api/v1/uploads/voice`; file_server answered
+	# it 404 until 2026-12-18), with the client address as every API request has it.
 	handle_path /api/v1/uploads/* {
-		root * /srv/uploads
-		@story {
-			file
-			path /story/*
+		@write not method GET HEAD
+		handle @write {
+			rewrite * /api/v1/uploads{path}
+			reverse_proxy {$API_UPSTREAM:api:3000} {
+				header_up X-Forwarded-For {header.CF-Connecting-IP}
+			}
 		}
-		@lasting {
-			file
-			not path /story/*
+		handle {
+			root * /srv/uploads
+			@story {
+				file
+				path /story/*
+			}
+			@lasting {
+				file
+				not path /story/*
+			}
+			@missing not file
+			header @story Cache-Control "private, max-age=3600"
+			header @lasting Cache-Control "public, max-age=31536000, immutable"
+			header @missing Cache-Control "no-store"
+			file_server
 		}
-		@missing not file
-		header @story Cache-Control "private, max-age=3600"
-		header @lasting Cache-Control "public, max-age=31536000, immutable"
-		header @missing Cache-Control "no-store"
-		file_server
 	}
 
 	# API and realtime. The client address comes from Cloudflare's header when present;

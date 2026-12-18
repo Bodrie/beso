@@ -341,6 +341,55 @@ describe('notifications', () => {
     );
   });
 
+  it('says nothing about a post the member cannot open: its author blocked, blocking or suspended', async () => {
+    // Audit 2026-12-18: a reply to a member's comment carries the words of the post it is
+    // under, which is someone else's; only a private author used to be asked about.
+    const pia = await createUser(t.prisma);
+    const quinn = await createUser(t.prisma);
+    const rex = await createUser(t.prisma);
+    await holdEveryBadge(t.prisma, pia, quinn, rex);
+    const { agent: piaAgent } = await sessionFor(t, pia);
+    const { agent: quinnAgent } = await sessionFor(t, quinn);
+    const { agent: rexAgent } = await sessionFor(t, rex);
+    const reply = (agent: TestAgent, postId: string, parentId: string) =>
+      agent
+        .post(`/api/v1/posts/${postId}/comments`)
+        .send({ content: 'A reply', parentId })
+        .expect(201);
+    const quinnsRows = () => t.prisma.notification.count({ where: { userId: quinn.id } });
+
+    // Quinn answers Pia's post and Bob replies to Quinn: Quinn hears of it, with Pia's words.
+    const piasPost = await createPost(piaAgent, 'Pia writes this');
+    const underPia = await comment(quinnAgent, piasPost.id, 'Quinn answers');
+    await reply(bobAgent, piasPost.id, underPia.id);
+    expect((await list(quinnAgent)).map((n) => [n.type, n.post?.excerpt])).toEqual([
+      ['COMMENT_REPLIED', 'Pia writes this'],
+    ]);
+    expect(await unread(quinnAgent)).toBe(1);
+
+    // Pia blocks Quinn: the row written before leaves the list and the count, and another
+    // reply under her post writes nothing.
+    await piaAgent.put(`/api/v1/users/${quinn.id}/block`).expect(204);
+    expect(await list(quinnAgent)).toEqual([]);
+    expect(await unread(quinnAgent)).toBe(0);
+    await reply(carolAgent, piasPost.id, underPia.id);
+    expect(await quinnsRows()).toBe(1);
+
+    // The same for an author who is suspended.
+    const rexsPost = await createPost(rexAgent, 'Rex writes this');
+    const underRex = await comment(quinnAgent, rexsPost.id, 'Quinn answers Rex');
+    await reply(bobAgent, rexsPost.id, underRex.id);
+    expect((await list(quinnAgent)).map((n) => n.post?.excerpt)).toEqual(['Rex writes this']);
+    await t.prisma.user.update({ where: { id: rex.id }, data: { suspendedAt: new Date() } });
+    expect(await list(quinnAgent)).toEqual([]);
+    // Nobody replies under a suspended member's post any more (ADR 0033 §9), so nothing is written.
+    await carolAgent
+      .post(`/api/v1/posts/${rexsPost.id}/comments`)
+      .send({ content: 'A reply', parentId: underRex.id })
+      .expect(404);
+    expect(await quinnsRows()).toBe(2);
+  });
+
   it('pages with the cursor, newest first', async () => {
     const reader = await createUser(t.prisma);
     const { agent } = await sessionFor(t, reader);

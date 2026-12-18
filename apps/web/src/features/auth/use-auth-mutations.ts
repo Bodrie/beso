@@ -6,6 +6,7 @@ import type {
   ResetPasswordInput,
   VerifyEmailInput,
 } from '@beso/shared';
+import { toast } from 'sonner';
 import {
   forgotPassword,
   login,
@@ -79,15 +80,20 @@ export function useResetPassword() {
   });
 }
 
+/**
+ * Only the server's answer ends the session: it deletes it and clears the cookies. A sign-out
+ * that did not get through (no connection, the API down) leaves the member signed in and says
+ * so, instead of showing the sign-in page over a session that is still open, which the other
+ * tabs and the next reload would find again (audit 2026-12-18).
+ */
 export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => logout(),
-    // The cookies are gone either way; make the UI (and the other tabs) agree even if the
-    // request failed.
-    onSettled: () => {
+    onSuccess: () => {
       endSession(queryClient, { deliberate: true });
       announceSessionChange();
     },
+    onError: () => toast.error('Could not sign out. Check your connection and try again.'),
   });
 }

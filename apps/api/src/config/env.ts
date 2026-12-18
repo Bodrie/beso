@@ -98,9 +98,10 @@ export const envSchema = z
      */
     JOBS_ENABLED: z.stringbool().default(true),
     /**
-     * Comma-separated addresses of the admins (ADR 0016). When set, matching accounts are
-     * promoted at startup and at sign-in and every other admin is demoted at startup; when empty
-     * the roles are left as they are (the seed's, or whatever was set before).
+     * Comma-separated addresses of the admins (ADR 0016). When set, an account is an admin exactly
+     * while its address is listed and confirmed (ADR 0033): applied to everyone at startup and to
+     * one account at its sign-in and at a confirmed change of address; when empty the roles are
+     * left as they are (the seed's, or whatever was set before).
      */
     ADMIN_EMAILS: z.string().default('').transform(parseEmails),
     /**

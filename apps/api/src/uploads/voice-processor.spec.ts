@@ -39,6 +39,17 @@ describe('inspectOggOpus', () => {
       ),
     ).toBeNull();
   });
+
+  it('refuses positions that go back, which would hide the length from the limit', () => {
+    // Audit 2026-12-18: a minute of audio on the pages before, a second claimed by the last.
+    const filler = [Buffer.alloc(40, 0xfc)];
+    const stream = Buffer.concat([
+      oggPage({ headerType: 0x02, granule: 0n, sequence: 0, packets: [opusHead()] }),
+      oggPage({ headerType: 0, granule: 48_000n * 60n, sequence: 1, packets: filler }),
+      oggPage({ headerType: 0x04, granule: 48_000n, sequence: 2, packets: filler }),
+    ]);
+    expect(inspectOggOpus(stream)).toBeNull();
+  });
 });
 
 describe('VoiceProcessor', () => {

@@ -105,8 +105,33 @@ export class GamesService {
     if (input.opponentId === userId) {
       throw badRequest('Invite someone else', { opponentId: 'Invite someone else' });
     }
+    await this.assertInvitable(userId, input.opponentId);
+    const pace = GAME_PACES[input.pace];
+    const inviterFirst =
+      input.plays === 'first' || (input.plays === 'random' && randomInt(2) === 0);
+    const id = await this.createInvitation(userId, input.opponentId, {
+      type: input.type,
+      mode: pace.mode,
+      baseSeconds: pace.baseSeconds,
+      incrementSeconds: pace.incrementSeconds,
+      visibility: input.visibility,
+      createdById: userId,
+      firstPlayerId: inviterFirst ? userId : input.opponentId,
+      secondPlayerId: inviterFirst ? input.opponentId : userId,
+      position: RULES[input.type].start(),
+    });
+    await this.invited(id, userId, input.opponentId);
+    return this.read(id, userId);
+  }
+
+  /**
+   * Whether `userId` may invite `opponentId` now: a confirmed member, not suspended, not blocked
+   * either way, who takes invitations from them (their `gameInvites`). A rematch is an invitation
+   * too and asks the same: it skipped the member's own choice (audit 2026-12-18).
+   */
+  private async assertInvitable(userId: string, opponentId: string): Promise<void> {
     const opponent = await this.prisma.user.findUnique({
-      where: { id: input.opponentId },
+      where: { id: opponentId },
       select: {
         id: true,
         name: true,
@@ -128,32 +153,35 @@ export class GamesService {
     ) {
       throw forbidden(`${opponent.name} is not taking invitations to games`);
     }
-    await this.assertRoomForAnInvitation(userId, opponent.id);
-    const pace = GAME_PACES[input.pace];
-    const inviterFirst =
-      input.plays === 'first' || (input.plays === 'random' && randomInt(2) === 0);
-    const row = await this.prisma.game.create({
-      data: {
-        type: input.type,
-        mode: pace.mode,
-        baseSeconds: pace.baseSeconds,
-        incrementSeconds: pace.incrementSeconds,
-        visibility: input.visibility,
-        createdById: userId,
-        firstPlayerId: inviterFirst ? userId : opponent.id,
-        secondPlayerId: inviterFirst ? opponent.id : userId,
-        position: RULES[input.type].start(),
-      },
-      select: { id: true },
+  }
+
+  /**
+   * Writes an invitation once there is room for it. Both members' rows are held, in one order,
+   * while the room is counted and the row written: two invitations between them, or two from one
+   * member at the cap, could otherwise both pass the counts (audit 2026-12-18).
+   */
+  private async createInvitation(
+    userId: string,
+    opponentId: string,
+    data: Prisma.GameUncheckedCreateInput,
+  ): Promise<string> {
+    const [low, high] = [userId, opponentId].toSorted();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM users WHERE id IN (${low}::uuid, ${high}::uuid) ORDER BY id FOR NO KEY UPDATE`;
+      await this.assertRoomForAnInvitation(tx, userId, opponentId);
+      return (await tx.game.create({ data, select: { id: true } })).id;
     });
-    await this.invited(row.id, userId, opponent.id);
-    return this.read(row.id, userId);
   }
 
   /** One invitation between two members at a time, and not a pile of them from one. */
-  private async assertRoomForAnInvitation(userId: string, opponentId: string): Promise<void> {
+  private async assertRoomForAnInvitation(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    opponentId: string,
+  ): Promise<void> {
     const [between, mine] = await Promise.all([
-      this.prisma.game.count({
+      tx.game.count({
         where: {
           status: 'invited',
           OR: [
@@ -162,7 +190,7 @@ export class GamesService {
           ],
         },
       }),
-      this.prisma.game.count({ where: { status: 'invited', createdById: userId } }),
+      tx.game.count({ where: { status: 'invited', createdById: userId } }),
     ]);
     if (between > 0) {
       throw conflict('An invitation between the two of you is already waiting for an answer');
@@ -326,6 +354,7 @@ export class GamesService {
   async resign(userId: string, gameId: string, now = new Date()): Promise<Game> {
     const game = await this.mine(gameId, userId);
     if (game.status !== 'active') throw conflict('This game is not being played');
+    await this.assertClockRunning(game, now);
     const [first, second] = playersOf(game);
     const counts = game.moveCount >= COUNTS_FROM_MOVES;
     const winnerId = userId === first ? second : first;
@@ -352,6 +381,7 @@ export class GamesService {
     const game = await this.mine(gameId, userId);
     if (game.status !== 'active') throw conflict('This game is not being played');
     if (game.moveCount < COUNTS_FROM_MOVES) throw badRequest('Make a move first');
+    await this.assertClockRunning(game, now);
     const seat = this.seatOf(game, userId);
     const [first, second] = playersOf(game);
     if (game.drawOfferedBySeat === otherSeat(seat)) {
@@ -382,6 +412,18 @@ export class GamesService {
       await this.changed(gameId, playersOf(game));
     }
     return this.read(gameId, userId);
+  }
+
+  /**
+   * What a player asks once the clock of the player to move ran out comes too late: the game is
+   * over on time, as for a move (audit 2026-12-18: the one who had run out could still agree to
+   * a draw offered before, and either could resign a game already lost on time).
+   */
+  private async assertClockRunning(game: RefereeRow, now: Date): Promise<void> {
+    if (game.deadlineAt !== null && now.getTime() > game.deadlineAt.getTime()) {
+      await this.timeOut(game, now);
+      throw conflict('The time on the clock ran out');
+    }
   }
 
   /**
@@ -416,27 +458,23 @@ export class GamesService {
     }
     const [first, second] = playersOf(game);
     const opponentId = userId === first ? second : first;
-    await this.visibility.assertNotBlocked(userId, opponentId);
-    await this.assertRoomForAnInvitation(userId, opponentId);
-    const row = await this.prisma.game.create({
-      data: {
-        type: game.type,
-        mode: game.mode,
-        baseSeconds: game.baseSeconds,
-        incrementSeconds: game.incrementSeconds,
-        visibility: game.visibility,
-        createdById: userId,
-        firstPlayerId: second,
-        secondPlayerId: first,
-        position: RULES[game.type].start(),
-        rematchOfId: gameId,
-      },
-      select: { id: true },
+    await this.assertInvitable(userId, opponentId);
+    const id = await this.createInvitation(userId, opponentId, {
+      type: game.type,
+      mode: game.mode,
+      baseSeconds: game.baseSeconds,
+      incrementSeconds: game.incrementSeconds,
+      visibility: game.visibility,
+      createdById: userId,
+      firstPlayerId: second,
+      secondPlayerId: first,
+      position: RULES[game.type].start(),
+      rematchOfId: gameId,
     });
-    await this.invited(row.id, userId, opponentId);
+    await this.invited(id, userId, opponentId);
     // The page of the game that was played shows where the next one is.
     await this.changed(gameId, [first, second]);
-    return this.read(row.id, userId);
+    return this.read(id, userId);
   }
 
   /**
@@ -632,10 +670,19 @@ export class GamesService {
         select: { id: true, status: true },
       });
       for (const game of games) {
-        // oxlint-disable-next-line no-await-in-loop -- the few games two members share
-        await (game.status === 'invited'
-          ? this.refuse(event.blockerId, game.id)
-          : this.resign(event.blockerId, game.id));
+        // Each on its own: one that moved on at this moment (a 409) used to stop the others
+        // (audit 2026-12-18).
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- the few games two members share
+          await (game.status === 'invited'
+            ? this.refuse(event.blockerId, game.id)
+            : this.resign(event.blockerId, game.id));
+        } catch (error) {
+          this.logger.warn(
+            { err: error, gameId: game.id, blockerId: event.blockerId },
+            'Could not end a game across a block',
+          );
+        }
       }
     } catch (error) {
       this.logger.error(

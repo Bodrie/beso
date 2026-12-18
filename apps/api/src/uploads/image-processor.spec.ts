@@ -23,6 +23,19 @@ describe('ImageProcessor', () => {
     expect(meta.width).toBe(512);
   });
 
+  it('takes an AVIF picture, which sharp calls heif', async () => {
+    // Audit 2026-12-18: the format the form offers was refused with a 415.
+    const avif = await sharp({
+      create: { width: 64, height: 48, channels: 3, background: '#336699' },
+    })
+      .avif()
+      .toBuffer();
+    expect((await sharp(avif).metadata()).format).toBe('heif');
+
+    const result = await processor.process(avif, 'post');
+    expect(result).toMatchObject({ width: 64, height: 48, contentType: 'image/webp' });
+  });
+
   it('keeps post images inside 1920px without enlarging', async () => {
     const small = await processor.process(await image(800, 600), 'post');
     expect([small.width, small.height]).toEqual([800, 600]);

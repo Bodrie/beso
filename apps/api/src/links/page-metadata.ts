@@ -23,8 +23,14 @@ const WANTED = new Set([...TITLE_KEYS, ...DESCRIPTION_KEYS, ...IMAGE_KEYS]);
 
 /** How far into a page a `<meta charset>` is looked for (the standard asks for the first 1024). */
 const CHARSET_SCAN_BYTES = 4096;
-const META_CHARSET = /<meta[^>]{0,200}?charset\s*=\s*["']?\s*([\w-]{1,40})/i;
-const HEADER_CHARSET = /charset\s*=\s*["']?\s*([\w-]{1,40})/i;
+/**
+ * `charset=`, then the name, perhaps quoted with spaces inside the quote. The spaces after a quote
+ * are matched only after one: `\s*["']?\s*` let a long run of spaces be split between the two in
+ * quadratically many ways before failing, and the linked site writes both the header and the
+ * page (audit 2026-12-18).
+ */
+const META_CHARSET = /<meta[^>]{0,200}?charset\s*=\s*(?:["']\s*)?([\w-]{1,40})/i;
+const HEADER_CHARSET = /charset\s*=\s*(?:["']\s*)?([\w-]{1,40})/i;
 
 /**
  * Control characters, and the invisible ones that turn text around or hide in it (the

@@ -74,15 +74,24 @@ export class NotificationsService {
    * anything else stands alone. Rows stay one per person and event, so taking a like back still
    * removes exactly its row. `notificationGroupKey` in shared is the same rule for the web.
    * Nothing from someone the member blocked, who blocked them, or whom they muted (ADR 0016);
-   * actor-less rows (badges) always pass.
+   * actor-less rows (badges) always pass. Nothing about a post the member cannot open now either
+   * (its author blocked, blocking, suspended or closed to them): a row written before the block
+   * would show the post's words and lead to a page that is not there (audit 2026-12-18).
    */
   private async grouped(userId: string): Promise<Prisma.Sql> {
-    const hidden = await this.visibility.silencedIds(userId);
+    const [hidden, unreadable] = await Promise.all([
+      this.visibility.silencedIds(userId),
+      this.visibility.unreadableAuthorIds(userId),
+    ]);
     return Prisma.sql`
       SELECT n.id, n.created_at, n.read_at, n.actor_id, ${GROUP_KEY} AS group_key
       FROM notifications n
       WHERE n.user_id = ${userId}::uuid
         AND (n.actor_id IS NULL OR NOT (n.actor_id = ANY(${hidden}::uuid[])))
+        AND NOT EXISTS (
+          SELECT 1 FROM posts p
+          WHERE p.id = n.post_id AND p.author_id = ANY(${unreadable}::uuid[])
+        )
     `;
   }
 
@@ -210,8 +219,10 @@ export class NotificationsService {
    * the one row, new and unread again, rather than adding another; the unique key covers the
    * types whose subjects are all set, this lookup the ones with a null subject. A badge and the
    * end of one's own poll have no actor, so those two rules do not apply to them. Nobody is told
-   * about a post they cannot open either (ADR 0025): a mention in a private account's post, or a
-   * quote by one, would lead to a page that is not there.
+   * about a post they cannot open either (`canRead`): a mention in a private account's post, or a
+   * quote by one, would lead to a page that is not there (ADR 0025), and a reply under the post
+   * of someone they are blocked with, or who is suspended, would show its words (audit
+   * 2026-12-18).
    */
   async notify(input: NotificationInput): Promise<Notification | null> {
     if (input.actorId !== null) {
@@ -224,7 +235,7 @@ export class NotificationsService {
         where: { id: input.postId },
         select: { authorId: true },
       });
-      if (post && (await this.visibility.isClosedTo(input.userId, post.authorId))) return null;
+      if (post && !(await this.visibility.canRead(input.userId, post.authorId))) return null;
     }
     // A kind the member switched off in Settings (R25) is not written, and so not pushed.
     const recipient = await this.prisma.user.findUnique({

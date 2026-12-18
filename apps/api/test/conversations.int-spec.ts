@@ -526,4 +526,35 @@ describe('conversations', () => {
       expect(apiErrorSchema.parse(tooLong.body).fields?.q).toEqual(expect.any(String));
     });
   });
+
+  describe('roles at one moment', () => {
+    it('never leaves a group without an admin when two admins demote each other at once', async () => {
+      // Audit 2026-12-18: each read two admins before either wrote, and both went through.
+      const role = (agent: TestAgent, id: string, userId: string) =>
+        agent.put(`/api/v1/conversations/${id}/members/${userId}/role`).send({ role: 'member' });
+      for (let round = 0; round < 3; round += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- one group after the other
+        const group = await createGroup(aliceAgent, `Twin admins ${round}`, [bob.id, carol.id]);
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await aliceAgent
+          .put(`/api/v1/conversations/${group.id}/members/${bob.id}/role`)
+          .send({ role: 'admin' })
+          .expect(200);
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        const answers = await Promise.all([
+          role(aliceAgent, group.id, bob.id),
+          role(bobAgent, group.id, alice.id),
+        ]);
+        // Whoever was demoted first is no admin by the time the other's demotion is read.
+        expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([
+          200, 403,
+        ]);
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        const admins = await t.prisma.conversationMember.count({
+          where: { conversationId: group.id, role: 'admin' },
+        });
+        expect(admins).toBe(1);
+      }
+    });
+  });
 });

@@ -84,10 +84,16 @@ export class ImageProcessor {
     return { width, height };
   }
 
-  /** Header-only sniffing; the pixel budget is enforced when the image is actually decoded. */
+  /**
+   * Header-only sniffing; the pixel budget is enforced when the image is actually decoded.
+   * sharp calls an AVIF file `heif` (the container both share) with AV1 inside, so that one is
+   * named `avif` here and was refused before (audit 2026-12-18); HEIC, `heif` with HEVC, stays
+   * out.
+   */
   private async detectFormat(input: Buffer): Promise<string | undefined> {
     try {
-      return (await sharp(input, { limitInputPixels: false }).metadata()).format;
+      const { format, compression } = await sharp(input, { limitInputPixels: false }).metadata();
+      return format === 'heif' && compression === 'av1' ? 'avif' : format;
     } catch {
       return undefined;
     }

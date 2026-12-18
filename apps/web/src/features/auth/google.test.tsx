@@ -4,6 +4,7 @@ import type { UserPrivate } from '@beso/shared';
 import { TEST_PASSWORD, alice } from '@/test/fixtures';
 import { mockDb, signedInAs } from '@/test/msw/handlers';
 import { renderApp } from '@/test/render';
+import { googleMessage } from './google-messages';
 
 // Connecting leaves the app for Google; the test only needs to know where the browser was sent.
 const leave = vi.hoisted(() => ({ leaveTo: vi.fn() }));
@@ -84,6 +85,17 @@ describe('signing in with Google (ADR 0028)', () => {
     renderApp('/login?google=%3Cscript%3E');
 
     await screen.findByRole('link', GOOGLE);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('knows no outcome every object inherits, and does not fall over on one', async () => {
+    // Audit 2026-12-18: `?google=__proto__` handed the page an object to render as text.
+    expect(['__proto__', 'constructor', 'toString'].map(googleMessage)).toEqual([null, null, null]);
+    mockDb.googleSignIn = true;
+    renderApp('/login?google=__proto__');
+
+    await screen.findByRole('link', GOOGLE);
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

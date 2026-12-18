@@ -76,6 +76,8 @@ type SocketData = {
   typingQueue?: Promise<void>;
   /** The games this socket has open, with their players (ADR 0032): left on disconnect. */
   games?: Map<string, readonly string[]>;
+  /** Watching and unwatching games, in order (see onGameWatch). */
+  gameQueue?: Promise<unknown>;
 };
 type ChatSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
@@ -173,6 +175,13 @@ export class ChatGateway
           next(new Error('Too many connections'));
           return;
         }
+        // Closed while the session was being looked up: socket.io drops such a socket without a
+        // "disconnect", so a slot taken for it was never given back (audit 2026-12-18). Open
+        // here, it is still open when socket.io looks, in the same turn, and will be connected.
+        if (socket.conn.readyState !== 'open') {
+          next(new Error('Connection closed'));
+          return;
+        }
         this.socketsByUser.set(session.userId, open + 1);
         socket.data.userId = session.userId;
         socket.data.signInId = session.signInId;
@@ -266,7 +275,21 @@ export class ChatGateway
         },
       };
     }
-    const { gameId } = parsed.data;
+    // The check is async; chaining per socket keeps an "unwatch" from overtaking the "watch"
+    // before it, and a second "watch" from counting the socket twice (audit 2026-12-18: either
+    // left a watcher counted until the socket closed).
+    const watching = (socket.data.gameQueue ?? Promise.resolve()).then(() =>
+      this.watchGame(socket, userId, parsed.data.gameId),
+    );
+    socket.data.gameQueue = watching;
+    return watching;
+  }
+
+  private async watchGame(
+    socket: ChatSocket,
+    userId: string,
+    gameId: string,
+  ): Promise<GameWatchAck> {
     try {
       const open = (socket.data.games ??= new Map<string, readonly string[]>());
       const known = open.get(gameId);
@@ -292,15 +315,25 @@ export class ChatGateway
     }
   }
 
-  /** The socket closed the game; a payload that does not read is dropped, as for typing. */
+  /**
+   * The socket closed the game; a payload that does not read is dropped, as for typing. It waits
+   * for the socket's watching before it, which may still be checking the game.
+   */
   @SubscribeMessage(GAME_SOCKET_EVENTS.unwatch)
   onGameUnwatch(@ConnectedSocket() socket: ChatSocket, @MessageBody() body: unknown): void {
     const parsed = gameRefSchema.safeParse(body);
-    const playerIds = parsed.success ? socket.data.games?.get(parsed.data.gameId) : undefined;
-    if (!parsed.success || !playerIds) return;
-    socket.data.games?.delete(parsed.data.gameId);
-    void socket.leave(gameRoom(parsed.data.gameId));
-    this.leftGame(parsed.data.gameId, socket.data.userId, playerIds);
+    if (!parsed.success) return;
+    const { gameId } = parsed.data;
+    socket.data.gameQueue = (socket.data.gameQueue ?? Promise.resolve())
+      .then(() => {
+        const playerIds = socket.data.games?.get(gameId);
+        if (!playerIds) return undefined;
+        socket.data.games?.delete(gameId);
+        void socket.leave(gameRoom(gameId));
+        this.leftGame(gameId, socket.data.userId, playerIds);
+        return undefined;
+      })
+      .catch((error: unknown) => this.logger.warn({ err: error, gameId }, 'Could not unwatch'));
   }
 
   private leftGame(gameId: string, userId: string, playerIds: readonly string[]): void {

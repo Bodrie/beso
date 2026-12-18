@@ -346,6 +346,16 @@ describe('passkeys (ADR 0027)', () => {
       .send({ password: TEST_PASSWORD })
       .expect(400);
     expect(messageOf(full.body)).toMatch(/^An account can have 10 passkeys/);
+
+    // A ceremony started below the limit and finished after it was reached is refused too: the
+    // limit was checked at the start only (audit 2026-12-18).
+    const late = await send(aliceAgent, device().register(await challengeFor(alice.id))).expect(
+      400,
+    );
+    expect(messageOf(late.body)).toMatch(/^An account can have 10 passkeys/);
+    expect(await t.prisma.passkey.count({ where: { userId: alice.id } })).toBe(
+      PASSKEY_MAX_PER_ACCOUNT,
+    );
   });
 
   it('lists the passkeys in the export, without their keys, and clears unanswered challenges', async () => {

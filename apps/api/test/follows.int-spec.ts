@@ -225,4 +225,46 @@ describe('follows', () => {
     expect(await known(viewerAgent, star.id)).toEqual({ items: [], total: 0 });
     await viewerAgent.get(`/api/v1/users/${MISSING}/followers/known`).expect(404);
   });
+
+  it('leaves blocked and suspended members out of both lists, and shows none of theirs', async () => {
+    // Audit 2026-12-18: the lists asked only whether the account was private.
+    const viewer = await createUser(t.prisma);
+    const star = await createUser(t.prisma);
+    const friend = await createUser(t.prisma);
+    const blocker = await createUser(t.prisma);
+    const blocked = await createUser(t.prisma);
+    const suspended = await createUser(t.prisma);
+    const others = [friend, blocker, blocked, suspended];
+    // Each of them follows the star, and the star follows each of them back.
+    await t.prisma.follow.createMany({
+      data: others.flatMap((user) => [
+        { followerId: user.id, followeeId: star.id },
+        { followerId: star.id, followeeId: user.id },
+      ]),
+    });
+    const viewerAgent = await agentFor(t, viewer);
+    await (await agentFor(t, blocker)).put(`/api/v1/users/${viewer.id}/block`).expect(204);
+    await viewerAgent.put(`/api/v1/users/${blocked.id}/block`).expect(204);
+    await t.prisma.user.update({ where: { id: suspended.id }, data: { suspendedAt: new Date() } });
+    const ids = async (agent: TestAgent, path: string) =>
+      userListSchema
+        .parse((await agent.get(`/api/v1/users/${path}`).expect(200)).body)
+        .items.map((user) => user.id)
+        .toSorted();
+
+    expect(await ids(viewerAgent, `${star.id}/followers`)).toEqual([friend.id]);
+    expect(await ids(viewerAgent, `${star.id}/following`)).toEqual([friend.id]);
+    // Whoever is blocked either way, or suspended, has no lists for the viewer.
+    for (const user of [blocker, blocked, suspended]) {
+      // oxlint-disable-next-line no-await-in-loop -- three members, two requests each
+      expect(await ids(viewerAgent, `${user.id}/followers`)).toEqual([]);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await ids(viewerAgent, `${user.id}/following`)).toEqual([]);
+    }
+    // The star, blocked by nobody, still sees everyone but the suspended member.
+    const starAgent = await agentFor(t, star);
+    const shown = [friend, blocker, blocked].map((user) => user.id).toSorted();
+    expect(await ids(starAgent, `${star.id}/followers`)).toEqual(shown);
+    expect(await ids(starAgent, `${star.id}/following`)).toEqual(shown);
+  });
 });

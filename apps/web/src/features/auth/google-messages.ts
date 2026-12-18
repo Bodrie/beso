@@ -16,7 +16,11 @@ const MESSAGES: Record<Problem, string> = {
   off: 'Signing in with Google is not switched on here.',
 };
 
-const isProblem = (outcome: string): outcome is Problem => outcome in MESSAGES;
+/**
+ * Its own keys only: `in` also finds what every object inherits, so `?google=__proto__` gave
+ * the page an object to render as text, and it fell over (audit 2026-12-18).
+ */
+const isProblem = (outcome: string): outcome is Problem => Object.hasOwn(MESSAGES, outcome);
 
 /** The sentence for a `?google=` outcome, or null for one that is none of ours. */
 export function googleMessage(outcome: string | null): string | null {

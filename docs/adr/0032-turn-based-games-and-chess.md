@@ -28,8 +28,9 @@ spare.
   three times). A new game is one implementation of the contract and one line in `RULES`.
 - **Chess is chess.js behind that contract** (`@beso/shared/chess`, BSD-2): FEN, SAN, mate,
   stalemate, repetition, the fifty-move rule, insufficient material. A move comes in as SAN or
-  as its squares (`e2e4`, `e7e8q`) and is kept as SAN. Out of time is a loss unless the other
-  side has nothing to mate with. Two entries, because a list of games needs no rules:
+  as its squares (`e2e4`, `e7e8q`) and is kept as SAN (never `--`, chess.js's null move:
+  amended by ADR 0033). Out of time is a loss unless the other side has nothing to mate
+  with. Two entries, because a list of games needs no rules:
   `@beso/shared/games` (what a game is) and `@beso/shared/chess` (the rules and the library),
   neither re-exported from the main entry.
 - **Every change is one guarded `UPDATE`.** A move carries the `ply` its sender saw; the

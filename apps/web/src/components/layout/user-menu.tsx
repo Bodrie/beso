@@ -46,7 +46,7 @@ export function UserMenu() {
 
   // Ending the session makes the RequireAuth route redirect to /login by itself.
   const handleLogout = () => {
-    logout.mutate(undefined, { onSettled: () => toast.success('Signed out') });
+    logout.mutate(undefined, { onSuccess: () => toast.success('Signed out') });
   };
 
   return (

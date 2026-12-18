@@ -8,7 +8,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces the run under way. On main and on a tag a run is never
+  # cut short, since it may be publishing images (ADR 0033): the next one waits for it instead.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -155,7 +157,8 @@ jobs:
           retention-days: 7
 
   # Every push to main is deployed (the box follows `latest`), so images are published only
-  # after everything above passed. Pull requests build them without pushing.
+  # after everything above passed, and `latest` moves only once all three are there
+  # (docker.yml). Pull requests build them without pushing.
   images:
     name: Docker images
     needs: [checks, integration, e2e]

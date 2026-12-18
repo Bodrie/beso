@@ -22,7 +22,8 @@ to every local user (L20).
   schema and migrations; entrypoint `prisma`, default command `migrate deploy`). Compose has a
   `migrate` service (`restart: "no"`) and the API depends on it with
   `service_completed_successfully`, so any `docker compose up -d` migrates before the API
-  starts. CI publishes the three images together.
+  starts. CI publishes the three images together (*made so by ADR 0033: `latest` moves once
+  all three exist, and `update.sh` starts three images of one commit or none*).
 - **The API image has no Prisma CLI.** `.pnpmfile.cjs` removes the optional peers
   `@prisma/client` → `prisma`, `typescript` and `@nestjs/swagger` → `typescript` before
   resolution (neither runs in production: the `prisma-client` generator writes the client at

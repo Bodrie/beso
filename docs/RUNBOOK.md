@@ -419,13 +419,20 @@ is streamed out of the api container), so the nightly runs cannot collide with t
 ## 4. Releases (pull-based)
 
 1. Merge to `main`: once every CI job (checks, integration, e2e) has passed, CI runs
-   `.github/workflows/docker.yml`, which publishes `ghcr.io/<owner>/beso-api`, `beso-web`
-   and `beso-migrate` tagged `latest` and `sha-<short>`. A git tag `vX.Y.Z` (same CI run) also
-   publishes `X.Y.Z` and `X.Y`: the image tags drop the `v`, so git tag `v2.0.0` is image
-   `2.0.0`. A red run publishes nothing, so the box keeps what it has.
+   `.github/workflows/docker.yml`, which pushes `ghcr.io/<owner>/beso-api`, `beso-web` and
+   `beso-migrate` as `sha-<short>` and, once all three are there, points `latest` at them
+   (migrate first). A git tag `vX.Y.Z` gets `X.Y.Z` and `X.Y` the same way: the image tags
+   drop the `v`, so git tag `v2.0.0` is image `2.0.0`; a tag never moves `latest`. A red run
+   moves no name, so the box keeps what it has, and a run on `main` is never cancelled by the
+   next push: that one waits (ADR 0033).
 2. The box runs `update.sh` every 5 minutes (output in `journalctl -u beso-update`). It pulls
    `migrate`, `api` and `web` only, all or nothing (a failed pull restarts nothing and fails
-   the unit); when an image, the compose file or `.env` changed since its last successful run,
+   the unit), and starts them only when all three are images of one commit (the
+   `org.opencontainers.image.revision` label): otherwise it says "… are not one release
+   (commits: …)", restarts nothing, fails the unit and tries again 5 minutes later. If that
+   message stays, the three names point at different commits on GHCR: run the last green CI
+   run's `release` job again, or pin `TAG=sha-<short>` of one commit. When an image, the
+   compose file or `.env` changed since its last successful run,
    or a service is not running, it runs the migrations on their own
    (`docker compose run --rm migrate`) and then `docker compose up -d`. Otherwise it does
    nothing. It remembers what it applied as a hash in `.update-state`; delete that file to
@@ -498,7 +505,7 @@ volumes) before it is needed.
 | Tunnel reconnects | normal after an IP change; if it stays "Down", `docker compose --profile tunnel restart cloudflared` and check the token in `.env` |
 | Migrations manually | `docker compose run --rm migrate` (= `prisma migrate deploy`); any other Prisma command through the same image, e.g. `docker compose run --rm migrate migrate status` |
 | Update Postgres or cloudflared | not done by `update.sh`; when you choose to (a Postgres minor release, a cloudflared fix): `docker compose --profile tunnel pull postgres cloudflared && docker compose --profile tunnel up -d`. `postgres:17-alpine` stays on major 17; a major upgrade needs a dump and restore (§5) |
-| Updater output | `journalctl -u beso-update --since today`; `systemctl status beso-update` shows a failed run (a pull that failed, migrations that failed) |
+| Updater output | `journalctl -u beso-update --since today`; `systemctl status beso-update` shows a failed run (a pull that failed, images of different commits, migrations that failed); which commit an image is: `docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' ghcr.io/bodrie/beso-api:latest` |
 | Database shell | `docker compose exec postgres psql -U beso -d beso` |
 | Disk | `df -h /var/lib/docker /home/beso` and `docker system df`: if Frigate records to the same disk it can fill it, and a full disk takes Postgres down. `update.sh` runs `docker image prune -f`, which is host-wide but removes only untagged images that no container uses |
 | Mail not arriving | `docker compose logs --since 1h api \| grep -iE 'mail\|smtp'`: `EAUTH` = wrong API key in `SMTP_URL`; a connection timeout = the network blocks port 465, use `smtp.resend.com:2465` (also implicit TLS). A registration whose mail failed still created the account: sign in and press *Send the email again*. Resend → Emails for bounces; DNS records still DNS-only and verified |

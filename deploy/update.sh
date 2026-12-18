@@ -6,6 +6,10 @@
 #   longer hold back a release, and no new cloudflared or Postgres arrives unannounced.
 # - The three come from one release and move together: when any pull fails (an outage, a package
 #   still private), nothing is restarted and the unit fails, so `systemctl status` shows it.
+#   Pulled, they must be images of one commit (the `org.opencontainers.image.revision` label CI
+#   gives them): CI moves `latest` for all three only once each exists, but a pull can still
+#   meet the moment between two of them, and three images of different commits are never
+#   started together (ADR 0033): nothing is restarted, the unit fails, the next run retries.
 # - `up -d` runs only when the configuration (.env, compose file) or an image changed since the
 #   last successful run, or a service is not running: every `up -d` also runs the one-shot
 #   migrate service, which is harmless but needless every 5 minutes.
@@ -30,8 +34,29 @@ fingerprint() {
   } | sha256sum | cut -d' ' -f1
 }
 
+# The image of each of ours, from the resolved config (`config --images migrate api web` would
+# add postgres, which they depend on): service names sit two spaces in, their `image:` four.
+ours_images() {
+  compose config | awk -v ours=" ${ours[*]} " '
+    /^[^ ]/ { listing = ($0 == "services:"); next }
+    listing && /^  [^ ]/ { service = $1; sub(/:$/, "", service); next }
+    listing && /^    image: / && index(ours, " " service " ") { print $2 }
+  '
+}
+
 if ! compose pull --quiet "${ours[@]}"; then
   echo "Pulling ${ours[*]} failed; nothing was restarted." >&2
+  exit 1
+fi
+
+revisions="$(
+  ours_images | while read -r image; do
+    docker image inspect "$image" \
+      --format '{{ with index .Config.Labels "org.opencontainers.image.revision" }}{{ . }}{{ else }}none{{ end }}'
+  done | sort -u
+)"
+if [[ -z "$revisions" || "$revisions" == none || "$revisions" == *$'\n'* ]]; then
+  echo "${ours[*]} are not one release (commits: ${revisions//$'\n'/, }); nothing was restarted." >&2
   exit 1
 fi
 

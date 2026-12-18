@@ -245,6 +245,21 @@ describe('comments', () => {
       expect(again.total).toBe(1);
     });
 
+    it('answers nothing about a comment closed to the viewer when a reaction is taken back', async () => {
+      // Audit 2026-12-18: the counts of any comment came back to whoever named it.
+      const privateOne = await createUser(t.prisma);
+      const stranger = await agentFor(t, await createUser(t.prisma));
+      const privateAgent = await agentFor(t, privateOne);
+      const postId = await createPost(privateAgent, 'For my followers');
+      const id = await comment(privateAgent, postId, 'Mine too');
+      await privateAgent.put(`/api/v1/comments/${id}/reaction`).send({ type: 'LOVE' }).expect(200);
+      await t.prisma.user.update({ where: { id: privateOne.id }, data: { isPrivate: true } });
+
+      const refused = await stranger.delete(`/api/v1/comments/${id}/reaction`).expect(404);
+      expect(apiErrorSchema.parse(refused.body).code).toBe('NOT_FOUND');
+      await stranger.put(`/api/v1/comments/${id}/reaction`).send({ type: 'LIKE' }).expect(404);
+    });
+
     it('validates the reaction type and the comment', async () => {
       const postId = await createPost(posterAgent, 'Validate');
       const id = await comment(commenterAgent, postId, 'hi');

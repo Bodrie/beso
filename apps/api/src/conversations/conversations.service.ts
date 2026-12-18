@@ -452,10 +452,15 @@ export class ConversationsService {
   private async assertShareable(meId: string, postId: string): Promise<void> {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
-      select: { authorId: true },
+      select: { authorId: true, author: { select: { suspendedAt: true } } },
     });
-    // A private account's post the sender cannot read is no post to them (ADR 0025).
-    if (!post || (await this.visibility.isClosedTo(meId, post.authorId))) {
+    // A private account's post the sender cannot read is no post to them (ADR 0025), nor is a
+    // suspended member's (audit 2026-12-18).
+    if (
+      !post ||
+      post.author.suspendedAt !== null ||
+      (await this.visibility.isClosedTo(meId, post.authorId))
+    ) {
       throw badRequest('Unknown post', { postId: 'Unknown post' });
     }
     await this.visibility.assertNotBlocked(meId, post.authorId);
@@ -916,13 +921,13 @@ export class ConversationsService {
       throw badRequest('Unknown member', { [field]: 'Someone on the list does not exist' });
     }
     // Nobody is pulled into a chat past a block or past their own choice of who may write to
-    // them (R23). The words do not say which of the two it was.
-    const closed = new Set(
-      await this.visibility.closedTo(
-        meId,
-        unique.filter((userId) => !present.has(userId)),
-      ),
-    );
+    // them (R23), nor next to someone they are blocked with, which a third member could arrange:
+    // the group would show each the other's words (audit 2026-12-18). The words do not say
+    // which it was.
+    const newcomers = unique.filter((userId) => !present.has(userId));
+    const closed = new Set(await this.visibility.closedTo(meId, newcomers));
+    const across = await this.visibility.blockedAmong([...present, ...newcomers]);
+    for (const userId of newcomers) if (across.has(userId)) closed.add(userId);
     if (closed.size > 0) {
       const names = found.filter((person) => closed.has(person.id)).map((person) => person.name);
       const message =

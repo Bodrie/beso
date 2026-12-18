@@ -382,7 +382,11 @@ describe('notifications', () => {
     expect((await list(quinnAgent)).map((n) => n.post?.excerpt)).toEqual(['Rex writes this']);
     await t.prisma.user.update({ where: { id: rex.id }, data: { suspendedAt: new Date() } });
     expect(await list(quinnAgent)).toEqual([]);
-    await reply(carolAgent, rexsPost.id, underRex.id);
+    // Nobody replies under a suspended member's post any more (ADR 0033 §9), so nothing is written.
+    await carolAgent
+      .post(`/api/v1/posts/${rexsPost.id}/comments`)
+      .send({ content: 'A reply', parentId: underRex.id })
+      .expect(404);
     expect(await quinnsRows()).toBe(2);
   });
 

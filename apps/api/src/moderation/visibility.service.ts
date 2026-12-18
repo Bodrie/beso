@@ -179,7 +179,9 @@ export class VisibilityService {
    */
   async assertMayReach(viewerId: string, authorId: string, missing = 'Post not found') {
     await this.assertNotBlocked(viewerId, authorId);
-    if (await this.isClosedTo(viewerId, authorId)) throw notFound(missing);
+    // `canRead`, not only `isClosedTo`: a suspended member's post, which no list shows, could
+    // still be liked or reposted by its id (audit 2026-12-18).
+    if (!(await this.canRead(viewerId, authorId))) throw notFound(missing);
   }
 
   /**

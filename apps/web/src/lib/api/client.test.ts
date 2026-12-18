@@ -68,7 +68,7 @@ describe('api client', () => {
     unsubscribe();
   });
 
-  it('keeps the session when the refresh cannot be made, and fails the request alone', async () => {
+  it('keeps the session when the refresh cannot be made, and fails the request as unavailable', async () => {
     mockDb.refreshable = true;
     server.use(
       http.post('*/api/v1/auth/refresh', () =>
@@ -81,7 +81,8 @@ describe('api client', () => {
     const error = await rejection(api.get('/ping', pingSchema));
 
     stop();
-    expect(error.status).toBe(401);
+    // Not the request's own 401: that reads as "signed out" (audit 2026-12-18).
+    expect(error.error).toMatchObject({ statusCode: 503, code: 'SERVICE_UNAVAILABLE' });
     expect(lost).not.toHaveBeenCalled();
   });
 

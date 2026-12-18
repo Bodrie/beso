@@ -216,15 +216,25 @@ describe('auth', () => {
       const newRefresh = cookiesFrom(rotated.headers['set-cookie']).refresh_token;
       expect(newRefresh).toBeDefined();
       expect(newRefresh).not.toBe(oldRefresh);
+      const newest = cookiesFrom(
+        (
+          await request(t.server)
+            .post('/api/v1/auth/refresh')
+            .set('Cookie', `refresh_token=${newRefresh}`)
+            .expect(200)
+        ).headers['set-cookie'],
+      ).refresh_token;
 
-      // Replaying the rotated token is treated as theft: every session is revoked.
+      // Replaying a rotated token whose successor was used is treated as theft: every session
+      // is revoked. (Right after its rotation, with the successor unused, it is a retry whose
+      // answer was lost: test/sessions-race.int-spec.ts.)
       await request(t.server)
         .post('/api/v1/auth/refresh')
         .set('Cookie', `refresh_token=${oldRefresh}`)
         .expect(401);
       await request(t.server)
         .post('/api/v1/auth/refresh')
-        .set('Cookie', `refresh_token=${newRefresh}`)
+        .set('Cookie', `refresh_token=${newest}`)
         .expect(401);
     });
 

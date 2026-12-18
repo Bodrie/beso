@@ -24,15 +24,42 @@ export type SessionRow = {
 type Writer = Pick<PrismaService, 'refreshToken'> | Prisma.TransactionClient;
 
 /**
+ * How long a rotated token may come back as a retry (audit 2026-12-18, ADR 0033): the refresh
+ * went through but its answer, the new cookie, never reached the browser, which then presents
+ * the old token again. Only while the token it was rotated into was never used.
+ */
+export const REFRESH_RETRY_GRACE_MS = 60_000;
+
+const ROTATION_SELECT = {
+  id: true,
+  userId: true,
+  expiresAt: true,
+  revokedAt: true,
+  createdAt: true,
+  signInId: true,
+  replacedById: true,
+} satisfies Prisma.RefreshTokenSelect;
+type RotationRow = Prisma.RefreshTokenGetPayload<{ select: typeof ROTATION_SELECT }>;
+
+type Rotation =
+  | { outcome: 'rotated'; userId: string; issued: IssuedRefreshToken }
+  | { outcome: 'invalid' | 'expired' }
+  | { outcome: 'reused'; userId: string };
+
+/**
  * Opaque, single-use refresh tokens. Only a SHA-256 hash is stored. Rotation
  * claims the old token and issues the new one in one transaction (so a sign-in
  * that is open always has a live row, which is what `SignInsService` asks); presenting
  * an already-rotated token is treated as theft and revokes every session of
- * that user. `revokedAt` therefore means "rotated" and nothing else: every
+ * that user, unless it is the retry of a rotation whose answer was lost
+ * (`REFRESH_RETRY_GRACE_MS`). `revokedAt` therefore means "rotated" and nothing else: every
  * other way a session ends (logout, password change or reset, sign out
- * everywhere, the theft response itself) deletes the rows, so a token from an
- * ended session replayed later is merely invalid and can never be used to log
- * the owner out of the sessions that are still meant to work.
+ * everywhere, ending one session, the theft response itself) deletes the rows of the sessions
+ * it ends, the rotated ones included, so a token from an ended session replayed later is merely
+ * invalid and can never be used to log the owner out of the sessions that are still meant to
+ * work. A rotation takes the member's row `FOR SHARE` and every ending `FOR NO KEY UPDATE`
+ * (`lockMember`): an ending waits for the rotations under way and deletes what they wrote, and
+ * a rotation that comes after finds its row gone (audit 2026-12-18).
  */
 @Injectable()
 export class RefreshTokensService {
@@ -50,45 +77,88 @@ export class RefreshTokensService {
     return createHash('sha256').update(raw).digest('hex');
   }
 
-  issue(userId: string, meta: RequestMeta): Promise<IssuedRefreshToken> {
-    return this.issueWith(this.prisma, userId, meta);
+  async issue(userId: string, meta: RequestMeta): Promise<IssuedRefreshToken> {
+    const { id: _id, ...issued } = await this.issueWith(this.prisma, userId, meta);
+    return issued;
   }
 
   async rotate(raw: string, meta: RequestMeta): Promise<IssuedRefreshToken & { userId: string }> {
-    const existing = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash: this.hash(raw) },
-      select: {
-        id: true,
-        userId: true,
-        expiresAt: true,
-        revokedAt: true,
-        createdAt: true,
-        signInId: true,
-      },
-    });
-    if (!existing) throw unauthorized('Invalid refresh token');
-
-    if (existing.revokedAt !== null) {
-      await this.revokeAll(existing.userId);
-      throw unauthorized('Refresh token was already used; all sessions have been revoked');
-    }
-    if (existing.expiresAt <= new Date()) throw unauthorized('Refresh token expired');
-
-    const issued = await this.prisma.$transaction(async (tx) => {
-      const claimed = await tx.refreshToken.updateMany({
-        where: { id: existing.id, revokedAt: null },
-        data: { revokedAt: new Date() },
+    const hash = this.hash(raw);
+    const now = new Date();
+    const rotation = await this.prisma.$transaction(async (tx): Promise<Rotation> => {
+      const presented = await tx.refreshToken.findUnique({
+        where: { tokenHash: hash },
+        select: ROTATION_SELECT,
       });
-      if (claimed.count !== 1) return null;
-      // The new row is the same session: it keeps when it started, its sign-in, and notes this use.
-      return this.issueWith(tx, existing.userId, meta, existing.createdAt, existing.signInId);
-    });
-    if (!issued) {
-      await this.revokeAll(existing.userId);
-      throw unauthorized('Refresh token was already used; all sessions have been revoked');
-    }
+      if (!presented) return { outcome: 'invalid' };
+      await this.lockMember(tx, presented.userId, 'rotate');
+      if (presented.revokedAt === null && presented.expiresAt <= now) return { outcome: 'expired' };
+      const issued = await this.claim(tx, presented, meta, now);
+      if (issued) return { outcome: 'rotated', userId: presented.userId, issued };
 
-    return { userId: existing.userId, ...issued };
+      // Not claimed: rotated already (now or before), or deleted by an ending we waited for.
+      const token = await tx.refreshToken.findUnique({
+        where: { id: presented.id },
+        select: ROTATION_SELECT,
+      });
+      if (!token?.revokedAt) return { outcome: 'invalid' };
+      // A retry: rotated within the minute into a token that was never used. The chain goes on
+      // from that one, which is rotated in its place: if it was not lost but stolen from, its
+      // holder presents it later and that is reuse, which ends everything as ever.
+      const replacement =
+        token.replacedById !== null &&
+        now.getTime() - token.revokedAt.getTime() < REFRESH_RETRY_GRACE_MS
+          ? await tx.refreshToken.findUnique({
+              where: { id: token.replacedById },
+              select: ROTATION_SELECT,
+            })
+          : null;
+      const retried =
+        replacement && replacement.revokedAt === null && replacement.expiresAt > now
+          ? await this.claim(tx, replacement, meta, now)
+          : null;
+      return retried
+        ? { outcome: 'rotated', userId: token.userId, issued: retried }
+        : { outcome: 'reused', userId: token.userId };
+    });
+
+    switch (rotation.outcome) {
+      case 'rotated':
+        return { userId: rotation.userId, ...rotation.issued };
+      case 'invalid':
+        throw unauthorized('Invalid refresh token');
+      case 'expired':
+        throw unauthorized('Refresh token expired');
+      case 'reused':
+        await this.revokeAll(rotation.userId);
+        throw unauthorized('Refresh token was already used; all sessions have been revoked');
+    }
+  }
+
+  /**
+   * Claims a live token and issues its successor, which is the same session: it keeps when the
+   * session started and its sign-in, and notes this use. Null when the token was claimed first.
+   */
+  private async claim(
+    tx: Prisma.TransactionClient,
+    token: RotationRow,
+    meta: RequestMeta,
+    now: Date,
+  ): Promise<IssuedRefreshToken | null> {
+    const claimed = await tx.refreshToken.updateMany({
+      where: { id: token.id, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    if (claimed.count !== 1) return null;
+    const { id, ...issued } = await this.issueWith(
+      tx,
+      token.userId,
+      meta,
+      token.createdAt,
+      token.signInId,
+    );
+    await tx.refreshToken.update({ where: { id: token.id }, data: { replacedById: id } });
+    return issued;
   }
 
   /** The sign-in of `raw` when it is a live (unrotated, unexpired) refresh token of `userId`. */
@@ -102,14 +172,18 @@ export class RefreshTokensService {
       : null;
   }
 
-  /** Logout: the token simply ceases to exist. */
+  /**
+   * Logout: the session ceases to exist, its whole chain with it. The rotated tokens it left
+   * behind went too late before (audit 2026-12-18): one replayed after the logout was reuse,
+   * which ended every other session of the member.
+   */
   async revoke(raw: string): Promise<void> {
     const row = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: this.hash(raw) },
-      select: { userId: true },
+      select: { userId: true, signInId: true },
     });
     if (!row) return;
-    await this.prisma.refreshToken.deleteMany({ where: { tokenHash: this.hash(raw) } });
+    await this.endSessions(row.userId, { signInId: row.signInId });
     await this.ended(row.userId);
   }
 
@@ -119,18 +193,16 @@ export class RefreshTokensService {
    * access tokens are refused from then on and their sockets cut (ADR 0031).
    */
   async revokeOthers(userId: string, keepRaw: string | undefined): Promise<void> {
-    await this.prisma.refreshToken.deleteMany({
-      where: {
-        userId,
-        ...(keepRaw === undefined ? {} : { tokenHash: { not: this.hash(keepRaw) } }),
-      },
-    });
+    await this.endSessions(
+      userId,
+      keepRaw === undefined ? {} : { tokenHash: { not: this.hash(keepRaw) } },
+    );
     await this.ended(userId);
   }
 
   /** Sign out everywhere, password reset and the theft response: every session ends, sockets too. */
   async revokeAll(userId: string): Promise<void> {
-    await this.prisma.refreshToken.deleteMany({ where: { userId } });
+    await this.endSessions(userId, {});
     await this.events.emitAsync(SessionsRevokedEvent.EVENT, new SessionsRevokedEvent(userId));
     await this.ended(userId);
   }
@@ -184,10 +256,33 @@ export class RefreshTokensService {
    * (ADR 0031). False when the member has no such session.
    */
   async revokeOne(userId: string, signInId: string): Promise<boolean> {
-    const result = await this.prisma.refreshToken.deleteMany({ where: { userId, signInId } });
-    if (result.count === 0) return false;
+    if ((await this.endSessions(userId, { signInId })) === 0) return false;
     await this.ended(userId);
     return true;
+  }
+
+  /** Deletes the member's rows that `where` picks, once no rotation of theirs is under way. */
+  private async endSessions(userId: string, where: Prisma.RefreshTokenWhereInput): Promise<number> {
+    const { count } = await this.prisma.$transaction(async (tx) => {
+      await this.lockMember(tx, userId, 'end');
+      return tx.refreshToken.deleteMany({ where: { ...where, userId } });
+    });
+    return count;
+  }
+
+  /**
+   * Rotations share the member's row; an ending takes it for itself. Without it, sign out
+   * everywhere (or a password change, or ending one session) could delete the rows while a
+   * rotation was inserting its new one, which the delete did not see: that session lived on.
+   */
+  private async lockMember(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    purpose: 'rotate' | 'end',
+  ): Promise<void> {
+    await (purpose === 'rotate'
+      ? tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR SHARE`
+      : tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
   }
 
   private async ended(userId: string): Promise<void> {
@@ -200,7 +295,7 @@ export class RefreshTokensService {
     meta: RequestMeta,
     startedAt = new Date(),
     signInId?: string,
-  ): Promise<IssuedRefreshToken> {
+  ): Promise<IssuedRefreshToken & { id: string }> {
     const raw = randomBytes(32).toString('base64url');
     const now = new Date();
     const expiresAt = new Date(now.getTime() + this.ttlMs);
@@ -216,9 +311,9 @@ export class RefreshTokensService {
         // A new sign-in gets a new id (the column's default); a rotation passes its own on.
         ...(signInId === undefined ? {} : { signInId }),
       },
-      select: { signInId: true },
+      select: { id: true, signInId: true },
     });
     await writer.refreshToken.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } });
-    return { raw, expiresAt, signInId: created.signInId };
+    return { id: created.id, raw, expiresAt, signInId: created.signInId };
   }
 }

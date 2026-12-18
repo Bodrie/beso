@@ -967,20 +967,23 @@ model Notification {
 }
 
 model RefreshToken {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
-  userAgent  String?   @map("user_agent")
-  ip         String?
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  userAgent    String?   @map("user_agent")
+  ip           String?
   /// When the session started: carried along the rotation chain (a rotated token is a new row).
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   /// The last rotation (or the issue); the sessions list shows it as "last active".
-  lastUsedAt DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
   /// The sign-in this token descends from: new at sign-in, carried along the rotation chain,
   /// and the access token's `sid` (ADR 0022: a device's push subscription ends with it).
-  signInId   String    @default(uuid(7)) @map("sign_in_id") @db.Uuid
+  signInId     String    @default(uuid(7)) @map("sign_in_id") @db.Uuid
+  /// The token this one was rotated into (audit 2026-12-18, ADR 0033): this token presented again
+  /// within a minute while that one was never used is a retry whose answer was lost, not reuse.
+  replacedById String?   @map("replaced_by_id") @db.Uuid
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

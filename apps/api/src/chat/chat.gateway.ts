@@ -175,6 +175,13 @@ export class ChatGateway
           next(new Error('Too many connections'));
           return;
         }
+        // Closed while the session was being looked up: socket.io drops such a socket without a
+        // "disconnect", so a slot taken for it was never given back (audit 2026-12-18). Open
+        // here, it is still open when socket.io looks, in the same turn, and will be connected.
+        if (socket.conn.readyState !== 'open') {
+          next(new Error('Connection closed'));
+          return;
+        }
         this.socketsByUser.set(session.userId, open + 1);
         socket.data.userId = session.userId;
         socket.data.signInId = session.signInId;
@@ -320,10 +327,11 @@ export class ChatGateway
     socket.data.gameQueue = (socket.data.gameQueue ?? Promise.resolve())
       .then(() => {
         const playerIds = socket.data.games?.get(gameId);
-        if (!playerIds) return;
+        if (!playerIds) return undefined;
         socket.data.games?.delete(gameId);
         void socket.leave(gameRoom(gameId));
         this.leftGame(gameId, socket.data.userId, playerIds);
+        return undefined;
       })
       .catch((error: unknown) => this.logger.warn({ err: error, gameId }, 'Could not unwatch'));
   }

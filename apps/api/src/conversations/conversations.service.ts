@@ -709,6 +709,7 @@ export class ConversationsService {
       return;
     }
     const line = await this.prisma.$transaction(async (tx) => {
+      await this.lockedRoles(tx, id);
       await tx.conversationMember.delete({
         where: { conversationId_userId: { conversationId: id, userId: meId } },
       });
@@ -735,6 +736,9 @@ export class ConversationsService {
     if (!target) throw notFound('That person is not in the group');
     const remaining = memberIdsOf(row).filter((memberId) => memberId !== userId);
     const line = await this.prisma.$transaction(async (tx) => {
+      const roles = await this.lockedRoles(tx, id);
+      if (roles.get(meId) !== 'admin') throw forbidden('Only group admins can do that');
+      if (!roles.has(userId)) throw notFound('That person is not in the group');
       await tx.conversationMember.delete({
         where: { conversationId_userId: { conversationId: id, userId } },
       });
@@ -821,14 +825,20 @@ export class ConversationsService {
     const row = await this.groupForAdmin(meId, id);
     const target = row.members.find((member) => member.user.id === userId);
     if (!target) throw notFound('That person is not in the group');
-    if (target.role === role) return this.withUnreadOne(row, meId);
-    const admins = row.members.filter((member) => member.role === 'admin').length;
-    if (role === 'member' && admins <= 1) {
-      throw badRequest('A group needs at least one admin', {
-        role: 'Make someone else an admin first',
-      });
-    }
     const line = await this.prisma.$transaction(async (tx) => {
+      // The roles as they are now, with the group held: two admins demoting each other at one
+      // moment both counted two admins and left the group with none (audit 2026-12-18).
+      const roles = await this.lockedRoles(tx, id);
+      if (roles.get(meId) !== 'admin') throw forbidden('Only group admins can do that');
+      const current = roles.get(userId);
+      if (current === undefined) throw notFound('That person is not in the group');
+      if (current === role) return null;
+      const admins = [...roles.values()].filter((each) => each === 'admin').length;
+      if (role === 'member' && admins <= 1) {
+        throw badRequest('A group needs at least one admin', {
+          role: 'Make someone else an admin first',
+        });
+      }
       await tx.conversationMember.update({
         where: { conversationId_userId: { conversationId: id, userId } },
         data: { role },
@@ -840,7 +850,25 @@ export class ConversationsService {
         title: null,
       });
     });
+    if (!line) return this.withUnreadOne(row, meId);
     return this.announceChange(meId, id, line);
+  }
+
+  /**
+   * Holds the group while its members or roles change and reads the roles as they are now
+   * (audit 2026-12-18): what was read before the transaction may be stale. Every change that can
+   * leave a group without an admin takes it first, as additions take the group for the cap.
+   */
+  private async lockedRoles(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<Map<string, ConversationRole>> {
+    await tx.$queryRaw`SELECT id FROM conversations WHERE id = ${id}::uuid FOR UPDATE`;
+    const members = await tx.conversationMember.findMany({
+      where: { conversationId: id },
+      select: { userId: true, role: true },
+    });
+    return new Map(members.map((member) => [member.userId, member.role]));
   }
 
   /**

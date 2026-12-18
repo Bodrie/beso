@@ -122,17 +122,14 @@ export class RefreshTokensService {
         : { outcome: 'reused', userId: token.userId };
     });
 
-    switch (rotation.outcome) {
-      case 'rotated':
-        return { userId: rotation.userId, ...rotation.issued };
-      case 'invalid':
-        throw unauthorized('Invalid refresh token');
-      case 'expired':
-        throw unauthorized('Refresh token expired');
-      case 'reused':
-        await this.revokeAll(rotation.userId);
-        throw unauthorized('Refresh token was already used; all sessions have been revoked');
+    if (rotation.outcome === 'rotated') return { userId: rotation.userId, ...rotation.issued };
+    if (rotation.outcome !== 'reused') {
+      throw unauthorized(
+        rotation.outcome === 'invalid' ? 'Invalid refresh token' : 'Refresh token expired',
+      );
     }
+    await this.revokeAll(rotation.userId);
+    throw unauthorized('Refresh token was already used; all sessions have been revoked');
   }
 
   /**

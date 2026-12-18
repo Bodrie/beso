@@ -41,27 +41,76 @@ function endOf(chess: Chess, mover: Seat): GameEnd | null {
   return null;
 }
 
+/**
+ * Games played lately, each as it stands after its record, keyed by that record (audit
+ * 2026-12-18): judging a move replayed the whole game first, about 60 µs a ply, so every move of
+ * a long game cost more than the one before. A game played on finds itself here and makes the
+ * one move; a record that is not here (another process, a move the caller did not keep) is
+ * replayed as ever. At most `KEPT_PLIES_MAX` plies are kept, the least recent go first.
+ */
+const kept = new Map<string, { chess: Chess; plies: number }>();
+const KEPT_PLIES_MAX = 20_000;
+let keptPlies = 0;
+const recordKey = (moves: readonly string[]): string => moves.join(' ');
+
+/** The game after `moves`, taken out of `kept` (it is about to change) or replayed. */
+function gameAfter(moves: readonly string[]): Chess {
+  const key = recordKey(moves);
+  const found = kept.get(key);
+  if (!found) return chessFrom(moves);
+  kept.delete(key);
+  keptPlies -= found.plies;
+  return found.chess;
+}
+
+function keep(moves: readonly string[], chess: Chess): void {
+  kept.set(recordKey(moves), { chess, plies: moves.length });
+  keptPlies += moves.length;
+  for (const [key, game] of kept) {
+    if (keptPlies <= KEPT_PLIES_MAX) break;
+    kept.delete(key);
+    keptPlies -= game.plies;
+  }
+}
+
 function playChess(record: GameRecord, move: string, seat: Seat): PlayResult {
   let chess: Chess;
   try {
-    chess = chessFrom(record.moves);
+    chess = gameAfter(record.moves);
   } catch {
     return { ok: false, error: 'The record of this game cannot be read' };
   }
-  if (seatOf(chess.turn()) !== seat) return { ok: false, error: 'It is not your move' };
+  if (seatOf(chess.turn()) !== seat) {
+    keep(record.moves, chess);
+    return { ok: false, error: 'It is not your move' };
+  }
   const squares = SQUARES_MOVE.exec(move.toLowerCase());
   const refused: PlayResult = { ok: false, error: `${move} cannot be played here` };
+  let made: Move;
   try {
-    const made = squares
+    // chess.js changes nothing when it refuses a move.
+    made = squares
       ? chess.move({ from: squares[1] ?? '', to: squares[2] ?? '', promotion: squares[3] })
       : chess.move(move);
-    // Nobody passes in chess (audit 2026-12-18). A record that already holds a pass is still
-    // replayed as chess.js reads it, so such a game goes on instead of becoming unreadable.
-    if (made.san === NULL_MOVE) return refused;
-    return { ok: true, position: chess.fen(), notation: made.san, end: endOf(chess, seat) };
   } catch {
+    keep(record.moves, chess);
     return refused;
   }
+  // Nobody passes in chess (audit 2026-12-18). A record that already holds a pass is still
+  // replayed as chess.js reads it, so such a game goes on instead of becoming unreadable.
+  if (made.san === NULL_MOVE) {
+    chess.undo();
+    keep(record.moves, chess);
+    return refused;
+  }
+  const result: PlayResult = {
+    ok: true,
+    position: chess.fen(),
+    notation: made.san,
+    end: endOf(chess, seat),
+  };
+  keep([...record.moves, made.san], chess);
+  return result;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
 } from '@beso/shared';
 import {
   type CreateGameInput,
+  GAME_OPEN_INVITES_MAX,
   GAME_SOCKET_EVENTS,
   type Game,
   type GameSummary,
@@ -18,6 +19,7 @@ import {
 } from '@beso/shared/games';
 import type { Socket } from 'socket.io-client';
 import request from 'supertest';
+import { conflict } from '../src/common/errors.js';
 import { GamesService } from '../src/games/games.service.js';
 import { JobsService } from '../src/jobs/jobs.service.js';
 import { type TestApp, createTestApp } from './setup/app.js';
@@ -516,6 +518,83 @@ describe('games (ADR 0032)', () => {
     expect(on).toMatchObject({ id: rematch.id, status: 'active', mySeat: 1 });
   });
 
+  it('asks the other player’s leave for a rematch, as for any invitation', async () => {
+    // Audit 2026-12-18: a rematch skipped the member's own choice of who may invite them.
+    const { id } = await started();
+    await play(id, SCHOLARS_MATE);
+    await t.prisma.user.update({
+      where: { id: alice.id },
+      data: { settings: { gameInvites: 'nobody' } },
+    });
+    const refused = await bobAgent.post(`/api/v1/games/${id}/rematch`).expect(403);
+    expect(errorOf(refused.body).message).toMatch(/is not taking invitations to games$/);
+  });
+
+  it('ends a game on time once the flag fell, whatever the player asks for', async () => {
+    // Audit 2026-12-18: the one who ran out could still take a draw offered before, and the
+    // other could resign a game already won on time.
+    const start = new Date('2026-12-18T10:00:00.000Z');
+    const at = (seconds: number) => new Date(start.getTime() + seconds * 1000);
+    const live = async () => {
+      const invitation = await invite({ pace: 'live-10-5' });
+      await games.accept(bob.id, invitation.id, start);
+      await games.move(alice.id, invitation.id, { ply: 0, move: 'e4' }, at(20));
+      await games.move(bob.id, invitation.id, { ply: 1, move: 'e5' }, at(50));
+      return invitation.id;
+    };
+    const onTime = { status: 'finished', result: { winner: 1, reason: 'timeout' } };
+
+    // White's clock runs from 50 s and falls at 650 s. Black offered a draw before that.
+    const drawn = await live();
+    await games.offerDraw(bob.id, drawn, at(60));
+    await expect(games.offerDraw(alice.id, drawn, at(700))).rejects.toMatchObject({
+      status: 409,
+      message: 'The time on the clock ran out',
+    });
+    expect(await read(aliceAgent, drawn)).toMatchObject(onTime);
+
+    const resigned = await live();
+    await expect(games.resign(bob.id, resigned, at(700))).rejects.toMatchObject({ status: 409 });
+    expect(await read(bobAgent, resigned)).toMatchObject(onTime);
+  });
+
+  it('keeps to the caps on invitations sent at the same moment', async () => {
+    // Audit 2026-12-18: the counts were read before any of them was written.
+    const many = await Promise.all(
+      Array.from({ length: GAME_OPEN_INVITES_MAX + 3 }, () => createUser(t.prisma)),
+    );
+    await Promise.allSettled(many.map((opponent) => inviteAs(alice, opponent)));
+    expect(await t.prisma.game.count({ where: { createdById: alice.id } })).toBe(
+      GAME_OPEN_INVITES_MAX,
+    );
+    await Promise.allSettled([inviteAs(bob, carol), inviteAs(carol, bob)]);
+    expect(
+      await t.prisma.game.count({
+        where: { OR: [{ createdById: bob.id }, { createdById: carol.id }] },
+      }),
+    ).toBe(1);
+  });
+
+  it('ends every game across a block, even when one of them cannot be ended', async () => {
+    // Audit 2026-12-18: the first that failed (a move at that moment, a 409) stopped the rest.
+    const first = await started();
+    const second = await started({ plays: 'second' });
+    const resign = vi.spyOn(games, 'resign').mockRejectedValueOnce(conflict('Moved on'));
+    try {
+      await aliceAgent.put(`/api/v1/users/${bob.id}/block`).expect(204);
+    } finally {
+      resign.mockRestore();
+    }
+    const statuses = await Promise.all(
+      [first.id, second.id].map(
+        async (id) =>
+          (await t.prisma.game.findUniqueOrThrow({ where: { id }, select: { status: true } }))
+            .status,
+      ),
+    );
+    expect(statuses.toSorted()).toEqual(['active', 'cancelled']);
+  });
+
   it('ends what two members had going when one blocks the other', async () => {
     const playing = await started();
     await play(playing.id, ['e4', 'e5']);
@@ -598,6 +677,35 @@ describe('games over the socket (ADR 0032)', () => {
       GAME_SOCKET_EVENTS.update,
       (payload) => payload.gameId === gameId,
     );
+
+  it('counts nobody who stopped watching before the check finished', async () => {
+    // Audit 2026-12-18: an "unwatch" that overtook its "watch", or a second "watch", left the
+    // socket counted until it closed.
+    const white = await member();
+    const black = await member();
+    const watcher = await member();
+    const latecomer = await member();
+    await watcher.agent.put(`/api/v1/users/${white.user.id}/follow`).expect(200);
+    await latecomer.agent.put(`/api/v1/users/${white.user.id}/follow`).expect(200);
+    const invitation = gameSchema.parse(
+      (
+        await white.agent
+          .post('/api/v1/games')
+          .send({ opponentId: black.user.id, visibility: 'followers' })
+          .expect(201)
+      ).body,
+    );
+    await black.agent.post(`/api/v1/games/${invitation.id}/accept`).expect(200);
+
+    const first = watch(watcher.socket, invitation.id);
+    watcher.socket.emit(GAME_SOCKET_EVENTS.unwatch, { gameId: invitation.id });
+    const again = watch(watcher.socket, invitation.id);
+    watcher.socket.emit(GAME_SOCKET_EVENTS.unwatch, { gameId: invitation.id });
+    expect(await first).toEqual({ ok: true, watchers: 1 });
+    expect(await again).toEqual({ ok: true, watchers: 1 });
+    // Both watches were taken back: the latecomer is the only one looking.
+    expect(await watch(latecomer.socket, invitation.id)).toEqual({ ok: true, watchers: 1 });
+  });
 
   it('tells the players and whoever watches that the game changed, counts the watchers, and spares a player at the board the notification', async () => {
     const white = await member();

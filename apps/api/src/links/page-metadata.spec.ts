@@ -130,6 +130,19 @@ describe('decodePage', () => {
     ).toContain('Привет');
   });
 
+  it('reads a quoted charset with spaces inside the quote, and gives up on spaces at once', () => {
+    expect(decodePage(cyrillic, 'text/html; charset=" windows-1251"')).toBe('Привет');
+    // Audit 2026-12-18: two `\s*` around an optional quote split a run of spaces in
+    // quadratically many ways before failing; the header is the linked site's to write.
+    const spaces = `text/html; charset=${' '.repeat(32_000)}!`;
+    const started = performance.now();
+    expect(decodePage(Buffer.from('Здравей'), spaces)).toBe('Здравей');
+    expect(
+      decodePage(Buffer.from(`<meta charset=${' '.repeat(4000)}!>Здравей`), 'text/html'),
+    ).toContain('Здравей');
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
   it('falls back to UTF-8, for an unknown charset too, and never throws', () => {
     expect(decodePage(Buffer.from('Здравей'), 'text/html')).toBe('Здравей');
     expect(decodePage(Buffer.from('Здравей'), 'text/html; charset=klingon-8')).toBe('Здравей');

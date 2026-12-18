@@ -44,8 +44,13 @@ export function inspectOggOpus(data: Buffer): OpusInfo | null {
       channels = data[tableEnd + 9] ?? 0;
       preSkip = data.readUInt16LE(tableEnd + 10);
     }
-    // -1 marks a page that completes no packet; the last real position is the length.
-    if (granule >= 0n) lastGranule = granule;
+    // -1 marks a page that completes no packet; the last real position is the length. Positions
+    // never go back in one stream: a last page that claimed less than an earlier one would hide
+    // the clip's length from the limit (audit 2026-12-18).
+    if (granule >= 0n) {
+      if (granule < lastGranule) return null;
+      lastGranule = granule;
+    }
     pages += 1;
     offset = bodyEnd;
   }

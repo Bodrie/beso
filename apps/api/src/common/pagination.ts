@@ -9,7 +9,16 @@ import { validationError } from './errors.js';
  */
 export type Keyset = { createdAt: Date; id: string };
 
-const cursorSchema = z.tuple([z.iso.datetime(), z.uuid()]);
+/**
+ * What a cursor may carry: a moment rows can have and a score the columns can hold. A forged one
+ * outside them (the year 0000, a score past 32 bits) reached the database and came back as a 500
+ * (audit 2026-12-18); now it is the same "Invalid cursor" as any other.
+ */
+const CURSOR_EARLIEST = Date.UTC(1970, 0, 1);
+const cursorMoment = z.iso.datetime().refine((value) => Date.parse(value) >= CURSOR_EARLIEST);
+const cursorScore = z.coerce.number().int().nonnegative().max(2_147_483_647);
+
+const cursorSchema = z.tuple([cursorMoment, z.uuid()]);
 
 export function encodeCursor(key: Keyset): string {
   return Buffer.from(`${key.createdAt.toISOString()}|${key.id}`, 'utf8').toString('base64url');
@@ -59,11 +68,7 @@ export function keysetAfterAscending<IdWhere extends object>(
  */
 export type RankedKeyset = Keyset & { score: number };
 
-const rankedCursorSchema = z.tuple([
-  z.coerce.number().int().nonnegative(),
-  z.iso.datetime(),
-  z.uuid(),
-]);
+const rankedCursorSchema = z.tuple([cursorScore, cursorMoment, z.uuid()]);
 
 export function encodeRankedCursor(key: RankedKeyset): string {
   return Buffer.from(`${key.score}|${key.createdAt.toISOString()}|${key.id}`, 'utf8').toString(

@@ -10,6 +10,7 @@ import type {
   Session,
   UserPrivate,
 } from '@beso/shared';
+import { listedRole } from '../admin/admin-role.js';
 import { CAPTCHA, CaptchaUnavailableError, type CaptchaVerifier } from '../captcha/captcha.js';
 import {
   badRequest,
@@ -160,7 +161,14 @@ export class AuthService {
   async login(input: LoginData, meta: RequestMeta): Promise<AuthResult> {
     const user = await this.prisma.user.findUnique({
       where: { email: input.email },
-      select: { id: true, email: true, passwordHash: true, role: true, suspendedAt: true },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        passwordHash: true,
+        role: true,
+        suspendedAt: true,
+      },
     });
     // Always run a verification so response time does not reveal whether the email exists.
     const valid = await verifyPassword(
@@ -178,7 +186,7 @@ export class AuthService {
   async signInAs(userId: string, meta: RequestMeta): Promise<AuthResult> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, role: true, suspendedAt: true },
+      select: { id: true, email: true, emailVerifiedAt: true, role: true, suspendedAt: true },
     });
     if (!user) throw unauthorized('This account no longer exists');
     return this.admit(user, meta);
@@ -186,14 +194,23 @@ export class AuthService {
 
   /** What every sign-in does once the member is known. */
   private async admit(
-    user: { id: string; email: string; role: 'member' | 'admin'; suspendedAt: Date | null },
+    user: {
+      id: string;
+      email: string;
+      emailVerifiedAt: Date | null;
+      role: 'member' | 'admin';
+      suspendedAt: Date | null;
+    },
     meta: RequestMeta,
   ): Promise<AuthResult> {
     if (user.suspendedAt) throw suspended();
-    // An address on ADMIN_EMAILS that registered after the last start becomes an admin here.
-    if (user.role === 'member' && this.adminEmails.includes(user.email.toLowerCase())) {
-      await this.prisma.user.update({ where: { id: user.id }, data: { role: 'admin' } });
-      this.logger.log({ userId: user.id }, 'Promoted to admin at sign-in (ADMIN_EMAILS)');
+    // A listed address that registered or was confirmed after the last start becomes an admin
+    // here, and only once it is confirmed (audit 2026-12-18): typing an address into the
+    // registration form proves nothing about its inbox.
+    const role = listedRole(this.adminEmails, user);
+    if (role !== null && role !== user.role) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { role } });
+      this.logger.log({ userId: user.id, role }, 'Role set at sign-in (ADMIN_EMAILS)');
     }
     return this.session(user.id, meta);
   }
@@ -445,7 +462,7 @@ export class AuthService {
     const { userId, sentTo } = await this.emailTokens.consume(rawToken, 'change_email');
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true, name: true, pendingEmail: true, emailVerifiedAt: true },
+      select: { email: true, name: true, pendingEmail: true, emailVerifiedAt: true, role: true },
     });
     // A link proves its own inbox and no other: it confirms the address it was mailed to, and
     // only while that address is still the one waiting (audit 2026-12-18). A change asked for
@@ -460,10 +477,17 @@ export class AuthService {
       await this.prisma.user.update({ where: { id: userId }, data: { pendingEmail: null } });
       throw error;
     }
+    const now = new Date();
+    // The role follows the address: an admin by ADMIN_EMAILS who moves to an address the list
+    // does not name is a member from here on, not at the next start (audit 2026-12-18).
+    const role = listedRole(this.adminEmails, { email: newEmail, emailVerifiedAt: now });
     await this.prisma.user.update({
       where: { id: userId },
-      data: { email: newEmail, pendingEmail: null, emailVerifiedAt: new Date() },
+      data: { email: newEmail, pendingEmail: null, emailVerifiedAt: now, ...(role && { role }) },
     });
+    if (role !== null && role !== user.role) {
+      this.logger.log({ userId, role }, 'Role set with the new address (ADMIN_EMAILS)');
+    }
     // What was mailed to the address the account just left must not act on it any more: a reset
     // link there would hand the account to whoever reads that inbox.
     await this.emailTokens.voidAll(userId, 'change_email', 'password_reset', 'verify_email');

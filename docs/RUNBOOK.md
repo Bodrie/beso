@@ -394,9 +394,10 @@ Docker network, which is why the tunnel route is `http://web:80` and never the b
 address). The `migrate` service applies pending Prisma migrations and exits; compose runs it
 to completion before it starts the API (and `docker compose ps -a` lists it as "Exited (0)").
 There is no seed in production; the first member registers through the
-app. An address listed in `ADMIN_EMAILS` is promoted at API start and at **sign-in** only:
-registration plus the confirmation link signs the browser in without a sign-in, so the first
-admin signs out and in once before **Admin** appears in the account menu.
+app. An address listed in `ADMIN_EMAILS` is promoted at API start and at **sign-in** only, and
+only once it is **confirmed** (ADR 0033): registration plus the confirmation link signs the
+browser in without a sign-in, so the first admin signs out and in once after confirming before
+**Admin** appears in the account menu.
 
 Enable the timers (updates every 5 minutes, backups nightly) from your own account, since
 `beso` has no sudo:
@@ -504,7 +505,7 @@ volumes) before it is needed.
 | Rotate `JWT_SECRET` | change it in `.env`, `docker compose up -d api` (every member must sign in again) |
 | Cache headers (after a web change) | `curl -sI http://127.0.0.1:8080/ \| grep -i cache-control` → `no-cache`; `curl -sI http://127.0.0.1:8080/assets/does-not-exist.js \| grep -iE 'HTTP\|content-type\|cache'` → `404`, `no-store`, never `text/html` |
 | Log size | each container keeps at most 5 × 20 MB (`logging` in `docker-compose.yml`); `docker compose logs --since 1h api` |
-| Admins | `ADMIN_EMAILS=you@example.com,other@example.com` in `.env`, then `docker compose up -d api`: the listed accounts become admins at the next start (or at their next sign-in), every other admin becomes a member. Admins get **Admin** in their account menu: the reports queue at `/admin`, where they settle reports, delete reported posts or comments and suspend members (`docker compose logs api \| grep -E 'Member (un)?suspended\|Report filed'` for the trail; `admin_actions` in the database keeps every action) |
+| Admins | `ADMIN_EMAILS=you@example.com,other@example.com` in `.env`, then `docker compose up -d api`: the listed accounts with a confirmed address become admins at the next start (or at their next sign-in), every other admin becomes a member. An admin who changes their address to one that is not listed is a member from the confirmation on: list the new address and restart first (ADR 0033). Admins get **Admin** in their account menu: the reports queue at `/admin`, where they settle reports, delete reported posts or comments and suspend members (`docker compose logs api \| grep -E 'Member (un)?suspended\|Report filed'` for the trail; `admin_actions` in the database keeps every action) |
 | Daily housekeeping | runs inside the API at 04:00 UTC (`JobsService`: expired email and refresh tokens, accounts unconfirmed for 30 days after one warning mail at day 23, uploads nobody attached within 24 h, notifications older than 90 days, and the size of uploads stored before sizes were kept, read once from the files). `docker compose logs --since 24h api \| grep -E 'Job (finished\|failed)'` shows one line per job with its count. Several API containers: `JOBS_ENABLED=false` in `.env` for all but one, or every job runs once per container |
 
 Migrations are applied before the new API starts. `update.sh` runs them on their own first,

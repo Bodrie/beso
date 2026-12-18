@@ -258,7 +258,7 @@ export class AuthService {
     rawToken: string,
     rawRefreshToken: string | undefined,
   ): Promise<VerifiedSession | null> {
-    const userId = await this.emailTokens.consume(rawToken, 'verify_email');
+    const { userId } = await this.emailTokens.consume(rawToken, 'verify_email');
     const confirmed = await this.prisma.user.updateMany({
       where: { id: userId, emailVerifiedAt: null },
       data: { emailVerifiedAt: new Date() },
@@ -325,7 +325,7 @@ export class AuthService {
     newPassword: string,
     meta: RequestMeta,
   ): Promise<AuthResult> {
-    const userId = await this.emailTokens.consume(rawToken, 'password_reset');
+    const { userId } = await this.emailTokens.consume(rawToken, 'password_reset');
     const passwordHash = await hashPassword(newPassword);
     const [, , confirmed] = await this.prisma.$transaction([
       // The same for a Google account connected to it (ADR 0028). Asked before the new hash is
@@ -408,11 +408,14 @@ export class AuthService {
       throw validationError({ newEmail: 'That is already your address' });
     }
     await this.assertNewEmailFree(input.newEmail, userId);
+    // The link before the pending address: a request refused at the hourly cap changes nothing,
+    // so no link mailed earlier is left pointing at a pending address it was not sent to.
+    const token = await this.changeEmailLink(userId, input.newEmail);
     await this.prisma.user.update({
       where: { id: userId },
       data: { pendingEmail: input.newEmail },
     });
-    await this.mailEmailChange(userId, user, input.newEmail, { notice: true });
+    await this.mailEmailChange(userId, user, input.newEmail, token, { notice: true });
     this.logger.log({ userId }, 'Email change requested');
     return this.users.getPrivateById(userId);
   }
@@ -423,7 +426,8 @@ export class AuthService {
       select: { email: true, name: true, pendingEmail: true },
     });
     if (!user.pendingEmail) throw badRequest('No change of address is pending');
-    await this.mailEmailChange(userId, user, user.pendingEmail, { notice: false });
+    const token = await this.changeEmailLink(userId, user.pendingEmail);
+    await this.mailEmailChange(userId, user, user.pendingEmail, token, { notice: false });
   }
 
   async cancelEmailChange(userId: string): Promise<UserPrivate> {
@@ -438,12 +442,17 @@ export class AuthService {
    * confirmed by the link itself, so the account opens if it was still waiting.
    */
   async confirmEmailChange(rawToken: string): Promise<ConfirmEmailChangeResponse> {
-    const userId = await this.emailTokens.consume(rawToken, 'change_email');
+    const { userId, sentTo } = await this.emailTokens.consume(rawToken, 'change_email');
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { email: true, name: true, pendingEmail: true, emailVerifiedAt: true },
     });
-    if (!user.pendingEmail) throw badRequest(INVALID_LINK, { token: INVALID_LINK });
+    // A link proves its own inbox and no other: it confirms the address it was mailed to, and
+    // only while that address is still the one waiting (audit 2026-12-18). A change asked for
+    // since, or a link from before the address was kept with it, confirms nothing.
+    if (!user.pendingEmail || user.pendingEmail !== sentTo) {
+      throw badRequest(INVALID_LINK, { token: INVALID_LINK });
+    }
     const newEmail = user.pendingEmail;
     try {
       await this.assertNewEmailFree(newEmail, userId);
@@ -479,14 +488,20 @@ export class AuthService {
     throw conflict(message, { newEmail: message });
   }
 
+  /** A change-of-address link good for `newEmail` alone, or the 429 once the hour's are used. */
+  private async changeEmailLink(userId: string, newEmail: string): Promise<string> {
+    const token = await this.emailTokens.issue(userId, 'change_email', new Date(), newEmail);
+    if (!token) throw tooManyRequests('Enough emails were sent for now. Try again later.');
+    return token;
+  }
+
   private async mailEmailChange(
     userId: string,
     user: { email: string; name: string },
     newEmail: string,
+    token: string,
     options: { notice: boolean },
   ): Promise<void> {
-    const token = await this.emailTokens.issue(userId, 'change_email');
-    if (!token) throw tooManyRequests('Enough emails were sent for now. Try again later.');
     await this.email.sendEmailChangeConfirm({ email: newEmail, name: user.name }, token);
     if (!options.notice) return;
     void this.email

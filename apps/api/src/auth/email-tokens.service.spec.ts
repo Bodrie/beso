@@ -60,6 +60,14 @@ describe('EmailTokensService.issue', () => {
     );
   });
 
+  it('keeps the address a change-of-address link is mailed to', async () => {
+    await service.issue('user-1', 'change_email', now, 'new@example.com');
+
+    expect(prisma.emailToken.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ kind: 'change_email', email: 'new@example.com' }),
+    });
+  });
+
   it('replaces older confirmation links with the new one', async () => {
     const raw = await service.issue('user-1', 'verify_email', now);
 
@@ -68,6 +76,23 @@ describe('EmailTokensService.issue', () => {
     expect(prisma.emailToken.updateMany).toHaveBeenCalledWith({
       where: { userId: 'user-1', kind: 'verify_email', usedAt: null },
       data: { usedAt: now },
+    });
+  });
+});
+
+describe('EmailTokensService.consume', () => {
+  it('hands back the owner and the address the link was mailed to', async () => {
+    const prisma = mockDeep<PrismaService>();
+    const service = new EmailTokensService(prisma);
+    prisma.emailToken.updateMany.mockResolvedValue({ count: 1 });
+    prisma.emailToken.findUniqueOrThrow.mockResolvedValue({
+      userId: 'user-1',
+      email: 'new@example.com',
+    } as never);
+
+    await expect(service.consume('raw', 'change_email')).resolves.toEqual({
+      userId: 'user-1',
+      sentTo: 'new@example.com',
     });
   });
 });

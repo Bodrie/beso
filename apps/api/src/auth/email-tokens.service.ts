@@ -58,8 +58,17 @@ export class EmailTokensService {
     return createHash('sha256').update(raw).digest('hex');
   }
 
-  /** A new link, or null when the account already had its share of this kind of mail lately. */
-  async issue(userId: string, kind: EmailTokenKind, now = new Date()): Promise<string | null> {
+  /**
+   * A new link, or null when the account already had its share of this kind of mail lately.
+   * `sentTo` is the address the link goes to when that address is what the link confirms (a
+   * change of address): `consume` hands it back, and the link is good for that address only.
+   */
+  async issue(
+    userId: string,
+    kind: EmailTokenKind,
+    now = new Date(),
+    sentTo: string | null = null,
+  ): Promise<string | null> {
     const policy = EMAIL_TOKEN_POLICY[kind];
     const recent = await this.prisma.emailToken.findMany({
       where: { userId, kind, createdAt: { gt: new Date(now.getTime() - HOUR_MS) } },
@@ -77,6 +86,7 @@ export class EmailTokensService {
         userId,
         kind,
         tokenHash: this.hash(raw),
+        email: sentTo,
         createdAt: now,
         expiresAt: new Date(now.getTime() + policy.ttlMs),
       },
@@ -95,8 +105,14 @@ export class EmailTokensService {
     return raw;
   }
 
-  /** Spends the token and returns its owner; every failure is the same 400 so nothing leaks. */
-  async consume(raw: string, kind: EmailTokenKind): Promise<string> {
+  /**
+   * Spends the token and returns its owner, with the address it was mailed to when it was
+   * issued with one; every failure is the same 400 so nothing leaks.
+   */
+  async consume(
+    raw: string,
+    kind: EmailTokenKind,
+  ): Promise<{ userId: string; sentTo: string | null }> {
     const tokenHash = this.hash(raw);
     const claimed = await this.prisma.emailToken.updateMany({
       where: { tokenHash, kind, usedAt: null, expiresAt: { gt: new Date() } },
@@ -105,9 +121,9 @@ export class EmailTokensService {
     if (claimed.count !== 1) throw badRequest(INVALID_LINK, { token: INVALID_LINK });
     const token = await this.prisma.emailToken.findUniqueOrThrow({
       where: { tokenHash },
-      select: { userId: true },
+      select: { userId: true, email: true },
     });
-    return token.userId;
+    return { userId: token.userId, sentTo: token.email };
   }
 
   /**

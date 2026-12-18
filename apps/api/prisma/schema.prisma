@@ -244,6 +244,9 @@ model EmailToken {
   userId    String         @map("user_id") @db.Uuid
   kind      EmailTokenKind
   tokenHash String         @unique @map("token_hash")
+  /// The address the link was mailed to, for a change of address (`change_email`): the link
+  /// confirms that address and no other (audit 2026-12-18). Null for the other kinds.
+  email     String?
   expiresAt DateTime       @map("expires_at") @db.Timestamptz(3)
   usedAt    DateTime?      @map("used_at") @db.Timestamptz(3)
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)

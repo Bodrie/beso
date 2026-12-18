@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { apiErrorSchema, meResponseSchema, sessionListSchema } from '@beso/shared';
 import request from 'supertest';
-import { EmailTokensService } from '../src/auth/email-tokens.service.js';
+import { EMAIL_TOKEN_POLICY, EmailTokensService } from '../src/auth/email-tokens.service.js';
 import { type TestApp, createTestApp } from './setup/app.js';
 import {
   TEST_PASSWORD,
@@ -245,6 +245,85 @@ describe('a change of address and the password', () => {
       .post('/api/v1/auth/login')
       .send({ email: next, password: TEST_PASSWORD })
       .expect(200);
+  });
+});
+
+// Audit 2026-12-18: a link proves its own inbox, so it confirms the address it was mailed to and
+// no other. Before, it confirmed whatever was pending when it was opened, and a request refused
+// at the hourly cap still left its address pending: anyone could take an address nobody had
+// registered, confirmed, without a mail ever reaching it.
+describe('a change-of-address link and the address it was mailed to', () => {
+  let t: TestApp;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await t.app.close();
+  });
+
+  const confirm = (token: string | null) =>
+    request(t.server).post('/api/v1/auth/email/confirm').send({ token });
+
+  it('a request refused at the hourly cap changes nothing, so no earlier link confirms its address', async () => {
+    const user = await createUser(t.prisma);
+    const agent = request.agent(t.server);
+    await login(agent, user.email);
+    // The hour's earlier requests, all but the last one the cap allows.
+    const tokens = t.app.get(EmailTokensService);
+    for (let i = 1; i < EMAIL_TOKEN_POLICY.change_email.perHour; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other, as a member asks
+      await tokens.issue(user.id, 'change_email', new Date(), `earlier-${i}@example.com`);
+    }
+    const mine = `mine-${randomUUID().slice(0, 8)}@example.com`;
+    await agent
+      .post('/api/v1/auth/email')
+      .send({ newEmail: mine, password: TEST_PASSWORD })
+      .expect(200);
+    const mineMail = await waitForEmail(mine, CONFIRM_SUBJECT);
+
+    const someoneElses = `someone-${randomUUID().slice(0, 8)}@example.com`;
+    await agent
+      .post('/api/v1/auth/email')
+      .send({ newEmail: someoneElses, password: TEST_PASSWORD })
+      .expect(429);
+    expect((await me(agent)).pendingEmail).toBe(mine);
+
+    await confirm(tokenIn(mineMail)).expect(200);
+    expect(await me(agent)).toMatchObject({ email: mine, pendingEmail: null });
+    expect((await readOutbox()).filter((m) => m.to === someoneElses)).toEqual([]);
+  });
+
+  it('confirms its address only while that address is the one waiting', async () => {
+    const user = await createUser(t.prisma);
+    const agent = request.agent(t.server);
+    await login(agent, user.email);
+    const mailed = `mailed-${randomUUID().slice(0, 8)}@example.com`;
+    await agent
+      .post('/api/v1/auth/email')
+      .send({ newEmail: mailed, password: TEST_PASSWORD })
+      .expect(200);
+    const mail = await waitForEmail(mailed, CONFIRM_SUBJECT);
+
+    // Another address is waiting now and this link was not voided (two requests that crossed).
+    const other = `other-${randomUUID().slice(0, 8)}@example.com`;
+    await t.prisma.user.update({ where: { id: user.id }, data: { pendingEmail: other } });
+    const refused = await confirm(tokenIn(mail)).expect(400);
+    expect(apiErrorSchema.parse(refused.body).fields).toHaveProperty('token');
+    expect(await me(agent)).toMatchObject({ email: user.email, pendingEmail: other });
+  });
+
+  it('confirms nothing with a link that carries no address (mailed before links kept one)', async () => {
+    const user = await createUser(t.prisma);
+    const agent = request.agent(t.server);
+    await login(agent, user.email);
+    const pending = `pending-${randomUUID().slice(0, 8)}@example.com`;
+    await t.prisma.user.update({ where: { id: user.id }, data: { pendingEmail: pending } });
+    const linkWithoutAddress = await t.app.get(EmailTokensService).issue(user.id, 'change_email');
+
+    await confirm(linkWithoutAddress).expect(400);
+    expect(await me(agent)).toMatchObject({ email: user.email, pendingEmail: pending });
   });
 });
 

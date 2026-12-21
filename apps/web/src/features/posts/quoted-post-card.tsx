@@ -66,7 +66,7 @@ export function QuotedPostCard({ embed, compact = false, className }: QuotedPost
         <PostImages
           images={embed.images}
           alt={`Posted by ${embed.author.name}`}
-          maxHeightClass="max-h-64"
+          maxHeight="16rem"
           className="mt-2 rounded-md"
         />
       )}

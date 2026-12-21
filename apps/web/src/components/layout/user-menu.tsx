@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useLogout } from '@/features/auth/use-auth-mutations';
 import { useCurrentUser } from '@/features/auth/current-user';
-import { useInstallPrompt } from '@/lib/install-prompt';
+import { InstallHelp } from '@/features/push/install-help';
+import { useInstallApp } from '@/features/push/use-install-app';
 
 // The header is on every first paint; the invite dialog loads when someone opens it.
 const InviteDialog = lazy(async () => ({
@@ -34,7 +35,7 @@ export function UserMenu() {
   const user = useCurrentUser();
   const navigate = useNavigate();
   const logout = useLogout();
-  const install = useInstallPrompt();
+  const install = useInstallApp();
   const [inviting, setInviting] = useState(false);
   // After choosing a page, focus belongs to that page (AppShell moves it to <main>), not back
   // on this button as Radix would do by default.
@@ -97,7 +98,7 @@ export function UserMenu() {
             </DropdownMenuItem>
           ) : null}
           {install.available ? (
-            <DropdownMenuItem onSelect={() => void install.install()}>
+            <DropdownMenuItem onSelect={install.start}>
               <DownloadIcon /> Install app
             </DropdownMenuItem>
           ) : null}
@@ -112,6 +113,7 @@ export function UserMenu() {
           <InviteDialog open onOpenChange={setInviting} />
         </Suspense>
       ) : null}
+      <InstallHelp way={install.help} onClose={install.closeHelp} />
     </>
   );
 }

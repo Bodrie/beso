@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isAppleMobile, isMacSafari, isStandalone } from './platform';
 
 /** Chromium's install offer, which the page may hold on to and show later (ADR 0022). */
 type InstallPromptEvent = Event & {
@@ -37,15 +38,29 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** Whether the browser offers installing the app, and the way to accept the offer. */
-export function useInstallPrompt(): { available: boolean; install: () => Promise<void> } {
-  const available = useSyncExternalStore(
+/**
+ * How this browser installs the app: `prompt` is Chromium's offer, which the page can make;
+ * Safari has none, so on iPhone and iPad (`home-screen`, Share → Add to Home Screen) and on a Mac
+ * (`dock`, File → Add to Dock) the member is shown the way. Null where there is no way, or the app
+ * is already installed and open.
+ */
+export type InstallWay = 'prompt' | 'home-screen' | 'dock';
+
+function manualWay(): Exclude<InstallWay, 'prompt'> | null {
+  if (typeof window === 'undefined' || isStandalone()) return null;
+  if (isAppleMobile()) return 'home-screen';
+  return isMacSafari() ? 'dock' : null;
+}
+
+/** How the app can be installed here, and the way to accept Chromium's offer. */
+export function useInstallPrompt(): { way: InstallWay | null; install: () => Promise<void> } {
+  const offered = useSyncExternalStore(
     subscribe,
     () => offer !== null,
     () => false,
   );
   return {
-    available,
+    way: offered ? 'prompt' : manualWay(),
     install: async () => {
       const current = offer;
       if (!current) return;

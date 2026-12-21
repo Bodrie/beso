@@ -7,33 +7,55 @@ const picture = (width: number | null, height: number | null, name = 'a') => ({
   height,
 });
 
+/** The frame around a single picture shown without a viewer: picture, its box, the frame. */
+const frameOf = (img: HTMLElement) => img.parentElement?.parentElement ?? null;
+const backdropIn = (container: HTMLElement) => container.querySelector('[data-backdrop]');
+
 describe('PostImages', () => {
-  it('shows a single portrait whole: its frame narrows to keep the height limit', () => {
-    render(<PostImages images={[picture(1200, 1600)]} alt="Posted by Alice" />);
+  it('shows a single portrait whole across the card, a blurred copy of it at the sides', () => {
+    const { container } = render(
+      <PostImages images={[picture(1200, 1600)]} alt="Posted by Alice" />,
+    );
 
     const img = screen.getByRole('img', { name: 'Posted by Alice' });
-    // The frame takes the picture's proportions, as wide as the card allows under 32rem
-    // (3:4 → 24rem; jsdom stores the calc() worked out).
-    expect(img.parentElement?.parentElement?.style.width).toBe('min(100%, 24rem)');
-    // Sized by its own proportions inside it, never cut to a box of another shape.
-    expect(img).toHaveAttribute('width', '1200');
-    expect(img).toHaveAttribute('height', '1600');
-    expect(img).not.toHaveClass('object-cover');
+    // The frame keeps the picture's proportions up to the height limit, so its space is held
+    // before the file arrives; the picture is fitted inside it, never cut.
+    expect(frameOf(img)?.style.aspectRatio).toBe('1200 / 1600');
+    expect(frameOf(img)?.style.maxHeight).toBe('32rem');
+    expect(img).toHaveClass('object-contain');
+    const backdrop = backdropIn(container);
+    expect(backdrop).toHaveAttribute('src', img.getAttribute('src'));
+    expect(backdrop).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('takes the height limit it is given (the post page, an embed)', () => {
-    render(<PostImages images={[picture(1600, 900)]} alt="Posted by Alice" maxHeight="16rem" />);
+  it('leaves the copy out where the picture always fills the frame', () => {
+    const { container } = render(
+      <PostImages images={[picture(1600, 900)]} alt="Posted by Alice" />,
+    );
+
+    expect(screen.getByRole('img', { name: 'Posted by Alice' })).toBeInTheDocument();
+    expect(backdropIn(container)).toBeNull();
+  });
+
+  it('takes the height limit it is given, and a low one narrows even a landscape', () => {
+    const { container } = render(
+      <PostImages images={[picture(1600, 900)]} alt="Posted by Alice" maxHeightRem={16} />,
+    );
 
     const img = screen.getByRole('img', { name: 'Posted by Alice' });
-    expect(img.parentElement?.parentElement?.style.width).toBe('min(100%, 28.4448rem)');
+    expect(frameOf(img)?.style.maxHeight).toBe('16rem');
+    expect(backdropIn(container)).not.toBeNull();
   });
 
   it('lets a picture without a stored size find its own width under the limit', () => {
-    render(<PostImages images={[picture(null, null)]} alt="Posted by Alice" />);
+    const { container } = render(
+      <PostImages images={[picture(null, null)]} alt="Posted by Alice" />,
+    );
 
     const img = screen.getByRole('img', { name: 'Posted by Alice' });
     expect(img.style.maxHeight).toBe('32rem');
-    expect(img.parentElement?.parentElement?.style.width).toBe('');
+    expect(frameOf(img)?.style.aspectRatio).toBe('');
+    expect(backdropIn(container)).toBeNull();
   });
 
   it('puts two to four pictures in the grid, each one opening the viewer', () => {

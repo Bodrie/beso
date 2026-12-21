@@ -80,7 +80,7 @@ export function SharedPostCard({ post: ref }: { post: SharedPostRef }) {
       <PostImages
         images={post.images}
         alt={`Posted by ${post.author.name}`}
-        maxHeight="12rem"
+        maxHeightRem={12}
         className="mt-2 rounded-md"
       />
     </Link>

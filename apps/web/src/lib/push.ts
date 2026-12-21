@@ -1,4 +1,5 @@
 import { type PushSubscriptionInput, pushSubscriptionSchema } from '@beso/shared';
+import { isAppleMobile, isStandalone } from './platform';
 
 /**
  * Web push in this browser (ADR 0022): the service worker, the subscription, and which member
@@ -18,18 +19,9 @@ export function pushSupported(): boolean {
   );
 }
 
-export function isStandalone(): boolean {
-  // Safari's own flag for a Home Screen app; everyone else answers the media query.
-  if ('standalone' in navigator && navigator.standalone) return true;
-  return window.matchMedia('(display-mode: standalone)').matches;
-}
-
 /** iPhone and iPad offer push only to the app added to the Home Screen (iOS 16.4 and later). */
 export function needsHomeScreen(): boolean {
-  const ios =
-    /iP(hone|ad|od)/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  return ios && !isStandalone();
+  return isAppleMobile() && !isStandalone();
 }
 
 let registration: Promise<ServiceWorkerRegistration | null> | null = null;

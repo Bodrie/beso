@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { Preference } from '@/features/settings/preference';
 import { useUpdateSettings } from '@/features/settings/use-settings';
-import { useInstallPrompt } from '@/lib/install-prompt';
+import { InstallHelp } from './install-help';
+import { useInstallApp } from './use-install-app';
 import { type PushState, usePushDevice, usePushPublicKey } from './use-push';
 
 const DEVICE_TEXT: Record<PushState, string> = {
@@ -21,14 +22,14 @@ const DEVICE_TEXT: Record<PushState, string> = {
 
 /**
  * Settings → Notifications (ADR 0022): push on this device, what it brings (account-wide, for
- * every device that has it on), and installing the app where the browser offers it.
+ * every device that has it on), and installing the app: the browser's offer, or Safari's steps.
  */
 export function PushSettings() {
   const me = useCurrentUser();
   const update = useUpdateSettings();
   const device = usePushDevice();
   const serverHasPush = typeof usePushPublicKey() === 'string';
-  const install = useInstallPrompt();
+  const install = useInstallApp();
   const deviceId = useId();
   const messagesId = useId();
   const previewsId = useId();
@@ -84,11 +85,12 @@ export function PushSettings() {
           <p className="text-muted-foreground text-sm">
             Install BeSo to open it from your home screen or app list, in a window of its own.
           </p>
-          <Button variant="outline" onClick={() => void install.install()}>
+          <Button variant="outline" onClick={install.start}>
             <DownloadIcon /> Install BeSo
           </Button>
         </div>
       ) : null}
+      <InstallHelp way={install.help} onClose={install.closeHelp} />
     </div>
   );
 }

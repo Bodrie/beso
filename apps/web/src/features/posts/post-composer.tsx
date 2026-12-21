@@ -15,6 +15,7 @@ import { isApiClientError } from '@/lib/api/client';
 import { firstName } from '@/lib/names';
 import { EmojiPickerButton } from '@/features/emoji/emoji-picker-button';
 import { insertText } from './insert-text';
+import { pictureGridClass } from './picture-grid';
 import type { PollDraft } from './poll-editor';
 import { useCreatePost } from './use-post-mutations';
 
@@ -43,6 +44,7 @@ export function PostComposer() {
   );
   const imagesBusy = imageKeys.length < images.items.length;
   const full = images.items.length >= POST_MAX_IMAGES;
+  const several = images.items.length > 1;
   const canSubmit = trimmed.length > 0 && remaining >= 0 && !imagesBusy && !createPost.isPending;
 
   const changePoll = (next: PollDraft) => {
@@ -129,15 +131,20 @@ export function PostComposer() {
             ) : null}
 
             {images.items.length > 0 ? (
-              <div className={cn(images.items.length > 1 && 'grid grid-cols-2 gap-2')}>
+              // Laid out as the post will show them: one whole, several cut to the card's grid.
+              <div className={cn(several && cn(pictureGridClass(images.items.length), 'gap-1'))}>
                 {images.items.map((item, index) => (
                   <AttachmentPreview
                     key={item.id}
                     state={item}
-                    position={images.items.length > 1 ? index + 1 : undefined}
+                    position={several ? index + 1 : undefined}
+                    compact={several}
                     onRetry={() => images.retry(item.id)}
                     onRemove={() => images.remove(item.id)}
-                    imageClassName={images.items.length > 1 ? 'aspect-video max-h-none' : undefined}
+                    className={several ? 'size-full min-h-0' : 'w-fit max-w-full'}
+                    imageClassName={
+                      several ? 'absolute inset-0 size-full max-h-none' : 'w-auto max-w-full'
+                    }
                   />
                 ))}
               </div>

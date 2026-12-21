@@ -223,7 +223,7 @@ export function PostCard({
           images={post.images}
           alt={`Posted by ${post.author.name}`}
           onOpen={(index) => doubleTap.single(() => setViewing(index))}
-          maxHeightClass={expanded ? 'max-h-[40rem]' : 'max-h-[32rem]'}
+          maxHeight={expanded ? '40rem' : '32rem'}
           className="mt-3"
         />
         <Lightbox

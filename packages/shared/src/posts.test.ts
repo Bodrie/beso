@@ -93,6 +93,7 @@ describe('postSchema', () => {
       likeCount: 2,
       commentCount: 0,
       likedByMe: true,
+      likers: [],
       bookmarkedByMe: false,
       repostCount: 0,
       repostedByMe: false,
@@ -109,6 +110,9 @@ describe('postSchema', () => {
       updatedAt: '2026-10-15T10:00:00.000Z',
     };
     expect(postSchema.parse(post)).toEqual(post);
+    // An API from before the "Liked by" line names nobody: an empty line, not a broken feed.
+    const { likers: _likers, ...unnamed } = post;
+    expect(postSchema.parse(unnamed).likers).toEqual([]);
 
     // A link card (ADR 0024), with and without a picture.
     const link = {

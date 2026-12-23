@@ -142,6 +142,8 @@ export function toPost(
     likeCount: row._count.likes,
     commentCount: row._count.comments,
     likedByMe: row.likes.length > 0,
+    // Named by `PostsService` for a whole page at once (one query, not one per post).
+    likers: [],
     bookmarkedByMe: row.bookmarks.length > 0,
     repostCount: row.repostCount,
     repostedByMe: row.reposts.length > 0,

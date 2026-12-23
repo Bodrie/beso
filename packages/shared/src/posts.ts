@@ -10,6 +10,9 @@ export const POST_MAX_LENGTH = 500;
 /** Pictures per post (D2), shown as a grid on the card. */
 export const POST_MAX_IMAGES = 4;
 
+/** How many of a post's likers its "Liked by" line names. */
+export const POST_LIKERS_SHOWN = 2;
+
 /** Kept next to `images` for tabs opened before D2 (they parse the old shape); drop it later. */
 const legacyImageUrlSchema = z.nullable(z.string());
 
@@ -117,6 +120,12 @@ export const postSchema = z.object({
   commentCount: z.int().check(z.nonnegative()),
   /** Whether the requesting user has liked this post. */
   likedByMe: z.boolean(),
+  /**
+   * Up to `POST_LIKERS_SHOWN` of the people who liked it, for its "Liked by" line: people the
+   * viewer follows first, then the latest; never the viewer, nor anyone blocked or muted either
+   * way. Absent from an API older than the line.
+   */
+  likers: z._default(z.array(userSummarySchema), []),
   /** The viewer's private save-for-later; nobody else's are counted or shown (C3a). */
   bookmarkedByMe: z.boolean(),
   /** Plain reposts and quotes of this post together (ADR 0017). */

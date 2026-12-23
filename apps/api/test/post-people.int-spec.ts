@@ -206,4 +206,48 @@ describe('who liked, reposted and quoted a post', () => {
 
     await request(t.server).get(`/api/v1/posts/${post.id}/likes`).expect(401);
   });
+
+  it('names two likers on every post for its "Liked by" line, people the reader follows first', async () => {
+    const [gina, hank, ivan, jade, kim, leo] = await Promise.all(
+      ['gina', 'hank', 'ivan', 'jade', 'kim', 'leo'].map((username) =>
+        createUser(t.prisma, { username }),
+      ),
+    );
+    if (!gina || !hank || !ivan || !jade || !kim || !leo) throw new Error('members missing');
+    const ginaAgent = await agentFor(t, gina);
+    const post = await createPost(aliceAgent, { content: 'Who likes this?' });
+    const quiet = await createPost(aliceAgent, { content: 'Nobody yet' });
+    await t.prisma.postLike.createMany({
+      data: [hank, ivan, jade, gina, kim, leo].map((user, minute) => ({
+        postId: post.id,
+        userId: user.id,
+        createdAt: at(minute),
+      })),
+    });
+    // Gina follows hank (the oldest like), blocks kim and mutes leo (the two newest).
+    await ginaAgent.put(`/api/v1/users/${hank.id}/follow`).expect(200);
+    await ginaAgent.put(`/api/v1/users/${kim.id}/block`).expect(204);
+    await ginaAgent.put(`/api/v1/users/${leo.id}/mute`).expect(204);
+
+    const likersIn = (item: Post | undefined) => item?.likers.map((user) => user.username);
+    const single = postSchema.parse(
+      (await ginaAgent.get(`/api/v1/posts/${post.id}`).expect(200)).body,
+    );
+    // Followed first however old; then the latest, past herself and whom she silenced.
+    expect(likersIn(single)).toEqual(['hank', 'jade']);
+    expect(single).toMatchObject({ likeCount: 6, likedByMe: true });
+
+    // Every list names the same people, in one go for the page.
+    const profile = postListSchema.parse(
+      (await ginaAgent.get(`/api/v1/users/${alice.id}/posts`).expect(200)).body,
+    );
+    expect(likersIn(profile.items.find((item) => item.id === post.id))).toEqual(['hank', 'jade']);
+    expect(likersIn(profile.items.find((item) => item.id === quiet.id))).toEqual([]);
+
+    // Someone who follows none of them and silenced nobody gets the latest two.
+    const asAlice = postSchema.parse(
+      (await aliceAgent.get(`/api/v1/posts/${post.id}`).expect(200)).body,
+    );
+    expect(likersIn(asAlice)).toEqual(['leo', 'kim']);
+  });
 });

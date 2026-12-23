@@ -23,6 +23,7 @@ import { CommentsSection } from '@/features/comments/comments-section';
 import { focusLater } from '@/lib/focus';
 import { useDoubleTap } from '@/lib/use-double-tap';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
+import { LikedBy } from './liked-by';
 import { PostImages } from './post-images';
 import { PostMenu } from './post-menu';
 import { PostPoll } from './post-poll';
@@ -283,6 +284,7 @@ export function PostCard({
           <BookmarkIcon className={cn(post.bookmarkedByMe && 'fill-current')} />
         </Button>
       </footer>
+      <LikedBy post={post} />
 
       {commentsOpen ? (
         <CommentsSection

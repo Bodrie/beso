@@ -395,7 +395,7 @@ export function StoryViewer({ groups, startAt, onClose }: StoryViewerProps) {
                       onChange={(event) => setReply(event.target.value)}
                       onFocus={() => setTyping(true)}
                       onBlur={() => setTyping(false)}
-                      className="border-story-foreground/40 placeholder:text-story-foreground/70 focus-visible:outline-story-foreground h-9 min-w-0 flex-1 rounded-full border bg-transparent px-4 text-base focus-visible:outline-2 md:text-sm"
+                      className="border-story-foreground/40 placeholder:text-story-foreground/70 focus-visible:outline-story-foreground h-9 min-w-0 flex-1 rounded-full border bg-transparent px-4 text-base focus-visible:outline-2 md:pointer-fine:text-sm"
                     />
                     <button
                       type="submit"

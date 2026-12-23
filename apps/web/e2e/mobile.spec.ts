@@ -215,6 +215,46 @@ test.describe('on a phone', () => {
       await expect(page.getByRole('button', { name: 'Love' })).toBeHidden();
     });
 
+    test('every field a finger types in is 16px or more, or Safari zooms the page into it', async ({
+      page,
+    }) => {
+      // Safari on iPhone and iPad zooms into a focused field whose text is under 16px and
+      // stays zoomed after the keyboard closes (2026-12-23: the chat composer and the comment
+      // box were 14px). Desktop keeps its smaller fields; a touch screen never gets them.
+      const smallFields = () =>
+        page.evaluate(() =>
+          [
+            ...document.querySelectorAll(
+              'input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=range]), textarea, select',
+            ),
+          ]
+            .filter((field) => field.getClientRects().length > 0)
+            .filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16)
+            .map((field) => field.getAttribute('aria-label') ?? field.id),
+        );
+      await openHome(page);
+      await page
+        .getByRole('button', { name: /^Comments/ })
+        .first()
+        .tap();
+      await expect(page.getByRole('textbox', { name: 'Write a comment' })).toBeVisible();
+      expect(await smallFields()).toEqual([]);
+
+      await page.goto('/messages/with/carol');
+      await expect(
+        page.getByRole('textbox', { name: `Message ${USERS.carol.name}` }),
+      ).toBeVisible();
+      expect(await smallFields()).toEqual([]);
+
+      await page.goto(`/u/${USERS.alice.username}`);
+      const own = page.getByRole('article', { name: USERS.alice.name }).first();
+      await own.getByRole('button', { name: 'Post options' }).tap();
+      await page.getByRole('menuitem', { name: 'Edit post' }).tap();
+      await expect(own.getByRole('textbox', { name: 'Edit post' })).toBeVisible();
+      expect(await smallFields()).toEqual([]);
+      await page.keyboard.press('Escape');
+    });
+
     test('two quick taps on a post like it', async ({ page }) => {
       await openHome(page);
       const text = `Tap tap ${Date.now()}`;

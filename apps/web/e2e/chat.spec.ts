@@ -559,6 +559,54 @@ test.describe('chat', () => {
     await bob.context().close();
   });
 
+  test('a member keeps notes in a chat with themselves: every message once, as sent', async ({
+    page,
+  }) => {
+    await page.goto('/messages');
+    await page
+      .getByRole('complementary', { name: 'Conversations' })
+      .getByRole('button', { name: 'New message' })
+      .click();
+    await page
+      .getByRole('dialog', { name: 'New message' })
+      .getByRole('button', { name: /Alice Anderson \(you\)/ })
+      .click();
+    await expect(page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
+    const log = page.getByRole('log', { name: 'Your notes to yourself' });
+    await expect(log).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Alice Anderson (you)' }),
+    ).toBeVisible();
+    // Nobody is on the other side: nothing to silence.
+    await expect(page.getByRole('button', { name: 'Mute chat' })).toHaveCount(0);
+
+    // A second tab of hers has the notes open too: the push reaches it, once.
+    const tab = await page.context().newPage();
+    await tab.goto(page.url());
+    const tabLog = tab.getByRole('log', { name: 'Your notes to yourself' });
+    await expect(tabLog).toBeVisible();
+
+    const note = `Note to self ${Date.now()}`;
+    await page.getByRole('textbox', { name: 'Message yourself' }).fill(note);
+    await page.keyboard.press('Enter');
+    await expect(log.getByText(note)).toHaveCount(1);
+    await expect(tabLog.getByText(note)).toHaveCount(1);
+    // Her own read mark is not somebody having seen it, and nothing in it is unread.
+    await expect(log.getByText(/Seen/)).toHaveCount(0);
+    const row = page
+      .getByRole('list', { name: 'Conversations' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Alice Anderson (you)' });
+    await expect(row).toContainText(note);
+    await expect(row).not.toContainText('Unread');
+    await expect(row).not.toContainText('You:');
+
+    // What the server kept is that one message.
+    await page.reload();
+    await expect(log.getByText(note)).toHaveCount(1);
+    await tab.close();
+  });
+
   test('a reply quotes the message it answers, for both sides', async ({ page, browser }) => {
     await openHome(page);
     await page.goto('/messages/with/bob');

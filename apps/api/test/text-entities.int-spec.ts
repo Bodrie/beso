@@ -201,14 +201,14 @@ describe('text entities (mentions, hashtags)', () => {
   });
 
   describe('GET /tags/trending', () => {
-    it('counts posts per tag over the last week, most used first', async () => {
+    it('ranks tags by the last week and counts every post behind them', async () => {
       const me = await createUser(t.prisma);
       const agent = await agentFor(t, me);
       // Tag rows from the other tests of this file would otherwise rank too.
       await t.prisma.postHashtag.deleteMany({});
       await createPost(agent, '#alpha #beta');
-      await createPost(agent, '#alpha');
-      const stale = await createPost(agent, '#alpha #gamma');
+      await createPost(agent, '#Alpha #delta');
+      const stale = await createPost(agent, '#alpha #gamma #delta');
       // Older than the window: the tag rows carry the post's timestamp.
       const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
       await t.prisma.postHashtag.updateMany({
@@ -217,15 +217,45 @@ describe('text entities (mentions, hashtags)', () => {
       });
 
       const trending = trendingTagListSchema.parse(
-        (await agent.get('/api/v1/tags/trending?limit=2').expect(200)).body,
+        (await agent.get('/api/v1/tags/trending?limit=3').expect(200)).body,
       );
+      // The week ranks (alpha twice; delta and beta once each, delta with more behind it, and
+      // gamma not at all); the number is the tag's page, the older post included.
       expect(trending).toEqual({
         items: [
-          { tag: 'alpha', count: 2 },
+          { tag: 'alpha', count: 3 },
+          { tag: 'delta', count: 2 },
           { tag: 'beta', count: 1 },
         ],
         nextCursor: null,
       });
+      const page = postListSchema.parse(
+        (await agent.get('/api/v1/tags/alpha/posts').expect(200)).body,
+      );
+      expect(page.items).toHaveLength(3);
+    });
+
+    it('counts for each reader the posts they would find', async () => {
+      const author = await createUser(t.prisma);
+      const quiet = await createUser(t.prisma);
+      const reader = await createUser(t.prisma);
+      const authorAgent = await agentFor(t, author);
+      const quietAgent = await agentFor(t, quiet);
+      const readerAgent = await agentFor(t, reader);
+      await quietAgent.put('/api/v1/users/me/private').expect(200);
+      await t.prisma.postHashtag.deleteMany({});
+      await createPost(authorAgent, '#harbour');
+      await createPost(quietAgent, '#harbour from a private account');
+      const counted = async (agent: TestAgent) =>
+        trendingTagListSchema.parse((await agent.get('/api/v1/tags/trending').expect(200)).body)
+          .items;
+
+      // A private account's post is its own and its followers', on the page and in the number.
+      expect(await counted(readerAgent)).toEqual([{ tag: 'harbour', count: 1 }]);
+      expect(await counted(quietAgent)).toEqual([{ tag: 'harbour', count: 2 }]);
+      // Whoever the reader does not hear from is in neither.
+      await readerAgent.put(`/api/v1/users/${author.id}/mute`).expect(204);
+      expect(await counted(readerAgent)).toEqual([]);
     });
 
     it('needs a session', async () => {

@@ -25,7 +25,13 @@ import { flattenPages } from '@/lib/infinite';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useChat } from './chat-context';
 import { ConversationAvatar } from './conversation-avatar';
-import { conversationName, directPeer, listNames } from './conversation-display';
+import {
+  conversationName,
+  directPeer,
+  isOwnNotes,
+  listNames,
+  ownName,
+} from './conversation-display';
 import { useConversations, useEnsureDirect } from './use-conversations';
 
 /** Chats one send reaches at most; each gets a message of its own. */
@@ -65,12 +71,17 @@ export function SendPostDialog({ post, open, onOpenChange }: SendPostDialogProps
   const people = useInfiniteQuery({ ...usersQueryOptions(q), enabled: q.length > 0 });
 
   const chats = flattenPages(conversations.data);
-  // Someone with a direct chat already is offered as that chat, never twice.
+  // Someone with a direct chat already is offered as that chat, never twice. The viewer is
+  // someone too: a post can be kept in their notes to themselves.
   const peers = new Set(chats.flatMap((c) => directPeer(c, me.id)?.id ?? []));
   const needle = q.toLowerCase();
   const matches = (c: Conversation) =>
     conversationName(c, me.id).toLowerCase().includes(needle) ||
-    c.members.some((m) => m.user.id !== me.id && m.user.username.toLowerCase().includes(needle));
+    c.members.some(
+      (m) =>
+        (m.user.id !== me.id || isOwnNotes(c, me.id)) &&
+        m.user.username.toLowerCase().includes(needle),
+    );
   const chatTargets: Target[] = (q ? chats.filter(matches) : chats.slice(0, RECENT)).map((c) => ({
     key: c.id,
     kind: 'conversation',
@@ -79,9 +90,14 @@ export function SendPostDialog({ post, open, onOpenChange }: SendPostDialogProps
   }));
   const personTargets: Target[] = q
     ? flattenPages(people.data)
-        .filter((user) => user.id !== me.id && !peers.has(user.id))
+        .filter((user) => !peers.has(user.id))
         .slice(0, MAX_PEOPLE)
-        .map((user) => ({ key: `user:${user.id}`, kind: 'person', user, name: user.name }))
+        .map((user) => ({
+          key: `user:${user.id}`,
+          kind: 'person',
+          user,
+          name: user.id === me.id ? ownName(user.name) : user.name,
+        }))
     : [];
 
   const isChosen = (target: Target) => chosen.some((t) => t.key === target.key);

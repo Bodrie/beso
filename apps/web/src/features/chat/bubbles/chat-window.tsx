@@ -7,7 +7,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { useChat } from '../chat-context';
 import { ConversationAvatar } from '../conversation-avatar';
-import { conversationName, directPeer, memberById, typingText } from '../conversation-display';
+import {
+  OWN_NOTES_HINT,
+  conversationName,
+  directPeer,
+  isOwnNotes,
+  memberById,
+  typingText,
+} from '../conversation-display';
 import { Thread } from '../thread';
 import { useConversation } from '../use-conversations';
 
@@ -47,15 +54,17 @@ export function ChatWindow({ id, phone = false, className, onMinimise }: ChatWin
     : null;
   const subtitle = !row
     ? ''
-    : typing
-      ? row.kind === 'direct'
-        ? 'typing…'
-        : typing
-      : peer
-        ? chat.isOnline(peer.id)
-          ? 'Online'
-          : `@${peer.username}`
-        : `${row.members.length} members`;
+    : isOwnNotes(row, me.id)
+      ? OWN_NOTES_HINT
+      : typing
+        ? row.kind === 'direct'
+          ? 'typing…'
+          : typing
+        : peer
+          ? chat.isOnline(peer.id)
+            ? 'Online'
+            : `@${peer.username}`
+          : `${row.members.length} members`;
 
   return (
     <dialog

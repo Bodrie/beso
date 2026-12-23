@@ -233,5 +233,8 @@ export function toConversation(
   };
 }
 
-/** The unique key of the direct conversation between two people, whichever order they come in. */
+/**
+ * The unique key of the direct conversation between two people, whichever order they come in;
+ * a member's notes to themselves have their id twice.
+ */
 export const directKeyOf = (a: string, b: string): string => [a, b].toSorted().join(':');

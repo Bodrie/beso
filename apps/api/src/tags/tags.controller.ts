@@ -20,15 +20,21 @@ export class TagsController {
 
   @Get('trending')
   @ZodResponse({ status: 200, type: TrendingTagListDto })
-  trending(@Query() query: TrendingQueryDto): Promise<Paginated<TrendingTag>> {
-    return this.tags.trending(query.limit);
+  trending(
+    @CurrentUser() user: AuthUser,
+    @Query() query: TrendingQueryDto,
+  ): Promise<Paginated<TrendingTag>> {
+    return this.tags.trending(user.id, query.limit);
   }
 
   /** Tags starting with `q`, for the `#` autocomplete; an unknown prefix is an empty list. */
   @Get('suggest')
   @ZodResponse({ status: 200, type: TrendingTagListDto })
-  suggest(@Query() query: TagSuggestQueryDto): Promise<Paginated<TrendingTag>> {
-    return this.tags.suggest(query.q);
+  suggest(
+    @CurrentUser() user: AuthUser,
+    @Query() query: TagSuggestQueryDto,
+  ): Promise<Paginated<TrendingTag>> {
+    return this.tags.suggest(user.id, query.q);
   }
 
   /** Every post carrying the tag, newest first; an unknown tag is simply an empty list. */

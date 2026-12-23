@@ -101,6 +101,25 @@ describe('sending a post to a chat', () => {
     ).toEqual(['Remove Carol Clark']);
   });
 
+  it('offers the viewer by name: a post sent there lands in their notes to themselves', async () => {
+    signedInAs(alice);
+    const [post] = seedPosts(1);
+    renderApp('/');
+    const { user, dialog } = await openDialog();
+
+    await user.type(dialog.getByRole('searchbox', { name: 'Search chats and people' }), 'alice');
+    const people = await dialog.findByRole('list', { name: 'People' });
+    await user.click(within(people).getByRole('button', { name: /Alice Anderson \(you\)/ }));
+    await user.click(dialog.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Sent to Alice Anderson (you)')).toBeInTheDocument();
+    const notes = directWith(alice.id);
+    expect(notes?.members.map((member) => member.userId)).toEqual([alice.id]);
+    expect(sharedMessages().map((m) => ({ to: m.conversationId, post: m.sharedPost }))).toEqual([
+      { to: notes?.id, post: { id: post?.id } },
+    ]);
+  });
+
   it('shows a sent post as a card in the thread, and a frame once it is gone or kept from me', async () => {
     signedInAs(alice);
     const [post] = seedPosts(1);

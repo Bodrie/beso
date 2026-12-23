@@ -239,6 +239,45 @@ describe('messages', () => {
     expect(screen.getByText('No conversations yet.')).toBeInTheDocument();
   });
 
+  it('keeps notes to oneself: one bubble a message, sent and never received', async () => {
+    signedInAs(alice);
+    seedChats();
+    renderApp('/messages');
+    const user = userEvent.setup();
+
+    const aside = within(await screen.findByRole('complementary', { name: 'Conversations' }));
+    await user.click(await aside.findByRole('button', { name: 'New message' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    await user.click(within(dialog).getByRole('button', { name: /Alice Anderson \(you\)/ }));
+
+    const log = await screen.findByRole('log', { name: 'Your notes to yourself' });
+    expect(await within(log).findByText(/your own space/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Alice Anderson (you)' })).toBeVisible();
+    // Nobody is on the other side: nothing to silence, nobody online.
+    expect(screen.queryByRole('button', { name: 'Mute chat' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Online')).not.toBeInTheDocument();
+    const notes = mockDb.conversations.find((c) => c.members.every((m) => m.userId === alice.id));
+    expect(notes?.members).toHaveLength(1);
+
+    await user.type(screen.getByRole('textbox', { name: 'Message yourself' }), 'Buy milk{Enter}');
+    expect(await within(log).findByText('Buy milk')).toBeInTheDocument();
+    await waitFor(() => expect(mockDb.messages.at(-1)?.content).toBe('Buy milk'));
+    await waitFor(() => expect(within(log).queryByText('Sending…')).not.toBeInTheDocument());
+    // The push of one's own message comes back to this tab too: still one bubble, one row.
+    expect(within(log).getAllByText('Buy milk')).toHaveLength(1);
+    expect(mockDb.messages.filter((m) => m.conversationId === notes?.id)).toHaveLength(1);
+    expect(within(log).queryByText(/Seen/)).not.toBeInTheDocument();
+
+    // Listed under the viewer's own name, without "You:", an unread badge or a read to report.
+    await waitFor(() => expect(rowsOf()[0]).toHaveTextContent('Alice Anderson (you)'));
+    expect(rowsOf()[0]).toHaveTextContent('Buy milk');
+    expect(rowsOf()[0]).not.toHaveTextContent('You:');
+    expect(rowsOf()[0]).not.toHaveTextContent('Unread');
+    expect(
+      readEvents().filter((e) => JSON.stringify(e.payload).includes(notes?.id ?? '-')),
+    ).toEqual([]);
+  });
+
   it('sends a picture, shows it in the thread and as the conversation snippet', async () => {
     signedInAs(alice);
     const { withBob } = seedChats();

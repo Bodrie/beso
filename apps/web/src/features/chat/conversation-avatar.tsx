@@ -13,7 +13,10 @@ type ConversationAvatarProps = {
   className?: string;
 };
 
-/** The other person's picture for a direct thread; the group's picture, or a group tile, otherwise. */
+/**
+ * The other person's picture for a direct thread (the viewer's own for their notes); the group's
+ * picture, or a group tile, otherwise.
+ */
 export function ConversationAvatar({
   conversation,
   meId,

@@ -49,6 +49,29 @@ parsing differently on the two sides would make the web link things the API neve
   The tag page reuses `PostList` under the posts lists prefix, so likes, edits and deletes
   reach it; a `TrendingCard` sits in the right bar and stays hidden while nothing is tagged.
 
+## Amendment 2026-12-22: the number next to a tag is its page (reported by the owner)
+
+The trending card said "#beso, 1 post" and the page behind it listed four. Nothing was
+miscounted and the case was folded as it should be: the number was the tag's use inside the
+seven-day window that ranks it, and three of the four posts were older. A count that is right
+about a window nobody is told of reads as a mistake.
+
+- **Two numbers, one of them shown.** The window still decides which tags are listed and in
+  what order: the posts of the last seven days (ninety for the `#` autocomplete) by authors
+  everyone can read. What is written next to a tag, `count`, is now the posts its page lists
+  for this reader, however old: every post carrying it whose author is not among
+  `VisibilityService.hiddenAuthorIds(viewer)`, which is the rule of `GET /tags/:tag/posts`. The
+  number and the page agree for everyone, the follower of a private account included.
+- **The reader counts.** `trending` and `suggest` take the viewer. A tag used inside the window
+  only by people the reader does not hear from (blocked, muted, suspended) is not listed for
+  them; before, it was listed and led to an empty page.
+- **Order.** Use inside the window, then the posts behind the tag, then the name: among tags
+  equally busy this week the established one comes first.
+- **One statement** (`TagsService.ranked`): the window's tags grouped as before, each with a
+  lateral count over the primary key `(tag, post_id)`. Still no cache.
+- Writing "1 post this week" on the card was the alternative: true, and it leaves the reader to
+  work out why the page is longer.
+
 ## Consequences
 
 - Mentions and tags written before this change are not indexed; editing such a post or

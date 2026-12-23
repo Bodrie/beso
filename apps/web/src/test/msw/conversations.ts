@@ -273,7 +273,8 @@ export const conversationHandlers = [
     if (!mockDb.user) return unauthorized();
     const me = mockDb.user.id;
     const userId = param(params.userId);
-    if (userId === me) return apiError(400, 'BAD_REQUEST', 'You cannot message yourself');
+    // One's own notes (ADR 0009 amendment 2026-12-22): nobody else is asked.
+    if (userId === me) return HttpResponse.json(conversationFor(me, seedDirect(me, me)));
     if (!mockDb.users.some((u) => u.id === userId)) {
       return apiError(404, 'NOT_FOUND', 'User not found');
     }

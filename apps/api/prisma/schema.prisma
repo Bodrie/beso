@@ -1048,13 +1048,15 @@ enum MessageKind {
   @@map("message_kind")
 }
 
-/// A direct conversation is the single thread between two people; a group has a title and members.
+/// A direct conversation is the single thread between two people, or a member's notes to
+/// themselves (one member); a group has a title and members.
 model Conversation {
   id              String           @id @default(uuid(7)) @db.Uuid
   kind            ConversationKind
   title           String?
   createdById     String?          @map("created_by_id") @db.Uuid
-  /// `<smaller user id>:<larger user id>` for direct conversations, so a pair has exactly one.
+  /// `<smaller user id>:<larger user id>` for direct conversations, so a pair has exactly one
+  /// (the same id twice for the notes to oneself).
   directKey       String?          @unique @map("direct_key")
   /// A group's picture (an upload of kind `group`, ADR 0009 amendment "group pictures"); null
   /// again when the upload leaves with its owner's account.

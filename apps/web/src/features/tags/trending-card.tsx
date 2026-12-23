@@ -3,7 +3,11 @@ import { Link } from 'react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTrendingTags } from './use-tags';
 
-/** The tags most posted with this week. Renders nothing until there is something to show. */
+/**
+ * The tags most posted with this week, each with the number of posts its page lists: the week
+ * ranks them, the number is everything behind the tag (ADR 0013 amendment 2026-12-22). Renders
+ * nothing until there is something to show.
+ */
 export function TrendingCard({ className }: { className?: string }) {
   const trending = useTrendingTags(5);
   if (!trending.isSuccess || trending.data.length === 0) return null;

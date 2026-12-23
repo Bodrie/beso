@@ -797,6 +797,47 @@ describe('chat', () => {
     expect(await own).toBe('io server disconnect');
   });
 
+  it("pushes a note to oneself once to each of the writer's tabs and to nobody else", async () => {
+    const tab = connect(t, { token: carolSession.token });
+    const otherTab = connect(t, { token: carolSession.token });
+    const bobSocket = connect(t, { token: bobSession.token });
+    sockets.push(tab, otherTab, bobSocket);
+    await Promise.all([connected(tab), connected(otherTab), connected(bobSocket)]);
+
+    const notes = await directWith(carolSession.agent, carol.id);
+    expect(notes.members.map((m) => m.user.id)).toEqual([carol.id]);
+
+    const here: unknown[] = [];
+    const there: unknown[] = [];
+    const elsewhere: unknown[] = [];
+    tab.on(SOCKET_EVENTS.messageNew, (payload) => here.push(payload));
+    otherTab.on(SOCKET_EVENTS.messageNew, (payload) => there.push(payload));
+    bobSocket.on(SOCKET_EVENTS.messageNew, (payload) => elsewhere.push(payload));
+    const ack = messageAckSchema.parse(
+      await tab.emitWithAck(SOCKET_EVENTS.messageSend, {
+        conversationId: notes.id,
+        content: 'water the plants',
+      }),
+    );
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+    expect(ack.message).toMatchObject({ senderId: carol.id, content: 'water the plants' });
+    await until(() => here.length > 0 && there.length > 0);
+    // A second copy would have been emitted with the first; give it time to arrive anyway.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(here.map((payload) => messageSchema.parse(payload).id)).toEqual([ack.message.id]);
+    expect(there.map((payload) => messageSchema.parse(payload).id)).toEqual([ack.message.id]);
+    expect(elsewhere).toEqual([]);
+
+    // One row, the writer's, and nothing to read.
+    const thread = messageListSchema.parse(
+      (await carolSession.agent.get(`/api/v1/conversations/${notes.id}/messages`).expect(200)).body,
+    );
+    expect(thread.items.map((message) => message.id)).toEqual([ack.message.id]);
+    const listed = (await listFor(carolSession.agent)).items.find((c) => c.id === notes.id);
+    expect(listed).toMatchObject({ unreadCount: 0, lastMessage: { id: ack.message.id } });
+  });
+
   it('requires a session on the HTTP endpoints', async () => {
     await request(t.server).get('/api/v1/conversations').expect(401);
     await request(t.server).put(`/api/v1/conversations/direct/${bob.id}`).expect(401);

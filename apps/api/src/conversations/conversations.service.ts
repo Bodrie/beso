@@ -71,9 +71,10 @@ type PersonRef = { id: string; name: string };
 type Tx = Prisma.TransactionClient;
 
 /**
- * Direct conversations exist once per pair and appear in the list only once something was
- * said; groups are created on purpose and show up right away. Every read goes through a
- * membership check, and non-members get a 404 so the existence of a group never leaks.
+ * Direct conversations exist once per pair (a member and themselves included: their notes) and
+ * appear in the list only once something was said; groups are created on purpose and show up
+ * right away. Every read goes through a membership check, and non-members get a 404 so the
+ * existence of a group never leaks.
  * Group admins (the creator at first) rename, set the picture, remove people and hand the
  * role on; the server writes a system line into the thread for every membership change,
  * rename and picture change.
@@ -89,21 +90,29 @@ export class ConversationsService {
     private readonly visibility: VisibilityService,
   ) {}
 
-  /** The one direct conversation between the caller and `userId`, created on first use. */
+  /**
+   * The one direct conversation between the caller and `userId`, created on first use. With
+   * oneself it is the caller's own notes (ADR 0009 amendment 2026-12-22): the same kind of
+   * thread with one member, so a message is stored once, is its writer's alone and counts as
+   * unread for nobody. Nobody else is asked, so no block or setting stands in its way.
+   */
   async ensureDirect(meId: string, userId: string): Promise<Conversation> {
-    if (meId === userId) throw badRequest('You cannot message yourself');
-    await this.users.assertExists(userId);
-    await this.visibility.assertNotBlocked(meId, userId);
+    const own = userId === meId;
+    if (!own) {
+      await this.users.assertExists(userId);
+      await this.visibility.assertNotBlocked(meId, userId);
+    }
     const directKey = directKeyOf(meId, userId);
     const existing = await this.prisma.conversation.findUnique({
       where: { directKey },
       select: conversationSelect,
     });
     if (existing) return this.withUnreadOne(existing, meId);
-    await this.assertOpenTo(meId, userId);
+    if (!own) await this.assertOpenTo(meId, userId);
+    const members = own ? [{ userId: meId }] : [{ userId: meId }, { userId }];
     try {
       const created = await this.prisma.conversation.create({
-        data: { kind: 'direct', directKey, members: { create: [{ userId: meId }, { userId }] } },
+        data: { kind: 'direct', directKey, members: { create: members } },
         select: conversationSelect,
       });
       return toConversation(created, meId, 0, this.assets.base);
@@ -161,7 +170,8 @@ export class ConversationsService {
    * Most recent activity first: the newest message, or the creation for a group that has none
    * yet. Keyset on that stamp and the id (the stamp is a `COALESCE`, so the page's ids come
    * from SQL and are hydrated afterwards). Direct threads need a message to show. `q` (R22)
-   * keeps the chats whose title, or one of whose other members' name or username, contains it.
+   * keeps the chats whose title, or one of whose other members' name or username, contains it;
+   * the caller's notes to themselves go by the caller's own.
    */
   async list(meId: string, query: ConversationListQuery): Promise<Paginated<Conversation>> {
     const cursor = decodeCursor(query.cursor);
@@ -179,7 +189,8 @@ export class ConversationsService {
           like
             ? Prisma.sql`AND (c.title ILIKE ${like} OR EXISTS (
                 SELECT 1 FROM conversation_members o JOIN users u ON u.id = o.user_id
-                WHERE o.conversation_id = c.id AND o.user_id <> ${meId}::uuid
+                WHERE o.conversation_id = c.id
+                  AND (o.user_id <> ${meId}::uuid OR c.direct_key = ${directKeyOf(meId, meId)})
                   AND (u.name ILIKE ${like} OR u.username ILIKE ${like})))`
             : Prisma.empty
         }

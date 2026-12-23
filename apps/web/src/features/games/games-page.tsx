@@ -1,5 +1,5 @@
 import { type GameSummary, paceLabel } from '@beso/shared/games';
-import { ChessKnightIcon, EyeIcon } from 'lucide-react';
+import { ChessKnightIcon, ChevronRightIcon, EyeIcon, Grid3x3Icon } from 'lucide-react';
 import { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router';
 import { EmptyState, ErrorState } from '@/components/empty-state';
@@ -165,6 +165,21 @@ export function GamesPage() {
           <ChessKnightIcon aria-hidden="true" /> Invite someone
         </Button>
       </div>
+
+      {/* Played alone, in the browser: always there, whatever the chess lists hold. */}
+      <Link
+        to="/games/sudoku"
+        className="bg-card hover:bg-accent/50 focus-visible:outline-ring flex items-center gap-3 rounded-xl border p-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <Grid3x3Icon className="text-primary size-8 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Sudoku</span>
+          <span className="text-muted-foreground block text-sm">
+            On your own: four levels, a new puzzle every game.
+          </span>
+        </span>
+        <ChevronRightIcon className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+      </Link>
 
       {open.isPending ? (
         <div className="space-y-2" aria-hidden="true">

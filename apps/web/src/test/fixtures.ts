@@ -156,6 +156,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     likeCount: 0,
     commentCount: 0,
     likedByMe: false,
+    likers: [],
     bookmarkedByMe: false,
     repostCount: 0,
     repostedByMe: false,

@@ -16,15 +16,42 @@ export function otherMembers(conversation: Conversation, meId: string): Conversa
   return conversation.members.filter((member) => member.user.id !== meId);
 }
 
-/** The other person in a direct conversation; null for groups. */
-export function directPeer(conversation: Conversation, meId: string): UserSummary | null {
-  if (conversation.kind !== 'direct') return null;
-  return otherMembers(conversation, meId)[0]?.user ?? null;
+/**
+ * A direct conversation nobody else is in: the viewer's notes to themselves (ADR 0009 amendment
+ * 2026-12-22). Every message in it is theirs, so it has no presence, no "Seen", nothing unread
+ * and nothing to silence.
+ */
+export function isOwnNotes(conversation: Conversation, meId: string): boolean {
+  return (
+    conversation.kind === 'direct' &&
+    conversation.members.length > 0 &&
+    conversation.members.every((member) => member.user.id === meId)
+  );
 }
 
+/** What the viewer's own notes say under their name, wherever a chat has a second line. */
+export const OWN_NOTES_HINT = 'Notes to yourself';
+
+/**
+ * Who a direct conversation is with: the other person, or the viewer in their own notes; null
+ * for groups.
+ */
+export function directPeer(conversation: Conversation, meId: string): UserSummary | null {
+  if (conversation.kind !== 'direct') return null;
+  const other = otherMembers(conversation, meId)[0];
+  if (other) return other.user;
+  return isOwnNotes(conversation, meId) ? (conversation.members[0]?.user ?? null) : null;
+}
+
+/** The viewer among other people: "Alice Anderson (you)". */
+export const ownName = (name: string): string => `${name} (you)`;
+
+/** A group's title, the other person's name, or the viewer's own with "(you)" for their notes. */
 export function conversationName(conversation: Conversation, meId: string): string {
   if (conversation.kind === 'group') return conversation.title ?? 'Group';
-  return directPeer(conversation, meId)?.name ?? 'Conversation';
+  const peer = directPeer(conversation, meId);
+  if (!peer) return 'Conversation';
+  return isOwnNotes(conversation, meId) ? ownName(peer.name) : peer.name;
 }
 
 export function memberById(

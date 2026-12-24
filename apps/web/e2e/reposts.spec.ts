@@ -105,12 +105,13 @@ test('the counts on a post lead to who liked, reposted and quoted it', async ({
   await bob.getByRole('button', { name: 'Quote' }).click();
   await expect(bob.getByText('Quote posted')).toBeVisible();
 
-  // alice opens her post: the counts say how many and lead to who.
+  // alice opens her post: the counts say how many and lead to who; the likes are named.
   await mine.locator('a[href^="/p/"]').first().click();
   await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/);
   const card = page.getByRole('article').filter({ hasText: text }).first();
   await expect(card.getByRole('link', { name: '2 reposts' })).toBeVisible();
-  await card.getByRole('link', { name: '1 like' }).click();
+  await expect(card.getByRole('link', { name: '1 like' })).toHaveCount(0);
+  await card.getByRole('link', { name: `Liked by ${USERS.bob.name}` }).click();
   await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}\/likes$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Likes' })).toBeVisible();
   const likes = page.getByRole('list', { name: 'People who liked this post' });

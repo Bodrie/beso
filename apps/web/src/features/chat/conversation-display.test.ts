@@ -5,6 +5,7 @@ import {
   conversationName,
   directPeer,
   isAdmin,
+  isOwnNotes,
   messagePreview,
   quoteOf,
   reactionSummaryOf,
@@ -57,6 +58,23 @@ describe('directPeer / conversationName', () => {
     const group = conversation('group', { [alice.id]: null, [bob.id]: null }, 'Trip');
     expect(directPeer(group, alice.id)).toBeNull();
     expect(conversationName(group, alice.id)).toBe('Trip');
+  });
+
+  it("takes a direct thread nobody else is in for the viewer's notes to themselves", () => {
+    const notes = conversation('direct', { [alice.id]: T2 });
+    expect(isOwnNotes(notes, alice.id)).toBe(true);
+    expect(directPeer(notes, alice.id)?.id).toBe(alice.id);
+    expect(conversationName(notes, alice.id)).toBe('Alice Anderson (you)');
+    // Their own read mark is not somebody having seen it.
+    expect(readBy(notes, alice.id, T1)).toEqual([]);
+    expect(seenText(notes, alice.id, T1)).toBeNull();
+
+    const direct = conversation('direct', { [alice.id]: null, [bob.id]: null });
+    expect(isOwnNotes(direct, alice.id)).toBe(false);
+    // A group of one (everybody else left) is still a group.
+    const alone = conversation('group', { [alice.id]: null }, 'Trip');
+    expect(isOwnNotes(alone, alice.id)).toBe(false);
+    expect(conversationName(alone, alice.id)).toBe('Trip');
   });
 });
 

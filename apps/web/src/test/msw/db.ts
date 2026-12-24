@@ -282,9 +282,13 @@ export function seedConversation(
   return conversation;
 }
 
-/** The direct thread between two people, created on first use (like the API). */
+/**
+ * The direct thread between two people, created on first use (like the API). The same id twice
+ * is that member's notes to themselves: one member.
+ */
 export function seedDirect(aId: string, bId: string): MockConversation {
-  const pair = [aId, bId].toSorted().join(':');
+  const memberIds = [...new Set([aId, bId])].toSorted();
+  const pair = memberIds.join(':');
   const existing = mockDb.conversations.find(
     (c) =>
       c.kind === 'direct' &&
@@ -293,7 +297,7 @@ export function seedDirect(aId: string, bId: string): MockConversation {
         .toSorted()
         .join(':') === pair,
   );
-  return existing ?? seedConversation('direct', [aId, bId]);
+  return existing ?? seedConversation('direct', memberIds);
 }
 
 /** Moves a member's read mark (null clears it). */

@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useCurrentUser } from '@/features/auth/current-user';
 import { useChat } from '../chat-context';
 import { ConversationAvatar } from '../conversation-avatar';
-import { conversationName, directPeer } from '../conversation-display';
+import { conversationName, directPeer, isOwnNotes } from '../conversation-display';
 import { PresenceDot } from '../presence-dot';
 import { useConversation } from '../use-conversations';
 
@@ -63,7 +63,9 @@ export function ChatBubble({
             onClick={onOpen}
           >
             <ConversationAvatar conversation={row} meId={me.id} size="lg" />
-            {peer ? <PresenceDot online={chat.isOnline(peer.id)} /> : null}
+            {peer && !isOwnNotes(row, me.id) ? (
+              <PresenceDot online={chat.isOnline(peer.id)} />
+            ) : null}
             {unread > 0 ? (
               <span
                 aria-hidden="true"

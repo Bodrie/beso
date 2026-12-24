@@ -119,6 +119,13 @@ export const routes: RouteObject[] = [
                 }),
               },
               {
+                // Sudoku is played alone in the browser: a chunk of its own, no games data.
+                path: 'games/sudoku',
+                lazy: async () => ({
+                  Component: (await import('@/features/games/sudoku/sudoku-page')).SudokuPage,
+                }),
+              },
+              {
                 path: 'games/:gameId',
                 lazy: async () => ({
                   Component: (await import('@/features/games/routes')).GamePage,

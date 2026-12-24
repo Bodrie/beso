@@ -13,6 +13,7 @@ import {
   extractEntities,
   EXPLORE_POPULAR_DAYS,
   POLL_DURATION_HOURS,
+  POST_LIKERS_SHOWN,
   type ExploreQuery,
 } from '@beso/shared';
 import { AssetsService } from '../assets/assets.service.js';
@@ -206,7 +207,11 @@ export class PostsService {
     if (!row || !(await this.visibility.canRead(viewerId, row.author.id))) {
       throw notFound('Post not found');
     }
-    return toPost(row, this.assets.base, viewerId, { hidden: await this.hiddenFor(viewerId) });
+    const post = toPost(row, this.assets.base, viewerId, {
+      hidden: await this.hiddenFor(viewerId),
+    });
+    const [named] = await this.withLikers(viewerId, [post]);
+    return named ?? post;
   }
 
   /** Authors the viewer must not see, as a set for the mapper's embed masking. */
@@ -386,12 +391,15 @@ export class PostsService {
       ];
     });
     const hiddenSet = new Set(hidden);
-    return paginateBy(
-      items,
-      query.limit,
-      (item) => ({ createdAt: item.sortAt, id: item.row.id }),
-      (item) =>
-        toPost(item.row, this.assets.base, viewerId, { repost: item.repost, hidden: hiddenSet }),
+    return this.namingLikers(
+      viewerId,
+      paginateBy(
+        items,
+        query.limit,
+        (item) => ({ createdAt: item.sortAt, id: item.row.id }),
+        (item) =>
+          toPost(item.row, this.assets.base, viewerId, { repost: item.repost, hidden: hiddenSet }),
+      ),
     );
   }
 
@@ -447,12 +455,15 @@ export class PostsService {
       const row = byId.get(rank.id);
       return row ? [{ rank, row }] : [];
     });
-    return paginateWith(
-      ordered,
-      query.limit,
-      ({ rank }) =>
-        encodeRankedCursor({ score: rank.score, createdAt: rank.created_at, id: rank.id }),
-      ({ row }) => toPost(row, this.assets.base, viewerId, { hidden: hiddenSet }),
+    return this.namingLikers(
+      viewerId,
+      paginateWith(
+        ordered,
+        query.limit,
+        ({ rank }) =>
+          encodeRankedCursor({ score: rank.score, createdAt: rank.created_at, id: rank.id }),
+        ({ row }) => toPost(row, this.assets.base, viewerId, { hidden: hiddenSet }),
+      ),
     );
   }
 
@@ -482,8 +493,11 @@ export class PostsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     const hiddenSet = new Set(hidden);
-    return paginate(rows, query.limit, (row) =>
-      toPost(row, this.assets.base, viewerId, { hidden: hiddenSet }),
+    return this.namingLikers(
+      viewerId,
+      paginate(rows, query.limit, (row) =>
+        toPost(row, this.assets.base, viewerId, { hidden: hiddenSet }),
+      ),
     );
   }
 
@@ -683,6 +697,70 @@ export class PostsService {
   }
 
   /**
+   * Names up to `POST_LIKERS_SHOWN` of each post's likers for its "Liked by" line, in one query
+   * for the whole page: people the viewer follows first, then the latest. The viewer is left out
+   * (their own heart says it), and so is everyone silenced either way (a block, a mute, a
+   * suspension), as in every list of people picked for them. A like is public where the post is
+   * (R19), a private member's too.
+   */
+  private async withLikers(viewerId: string, posts: Post[]): Promise<Post[]> {
+    const liked = posts.filter((post) => post.likeCount > (post.likedByMe ? 1 : 0));
+    if (liked.length === 0) return posts;
+    const silenced = await this.visibility.silencedIds(viewerId);
+    const ids = [...new Set(liked.map((post) => post.id))];
+    // Per post, the latest likers the viewer follows and the latest of all, each enough to fill
+    // the line alone; the index on (post_id, created_at) keeps each read short however liked.
+    const picks = await this.prisma.$queryRaw<{ post_id: string; user_id: string }[]>`
+      SELECT p.id AS post_id, pick.user_id
+      FROM unnest(${ids}::uuid[]) AS p(id)
+      CROSS JOIN LATERAL (
+        -- Ties (likes in one statement) break on the id, as the index is ordered.
+        (SELECT l.user_id, true AS followed, l.created_at
+           FROM post_likes AS l
+           JOIN follows AS f ON f.followee_id = l.user_id AND f.follower_id = ${viewerId}::uuid
+          WHERE l.post_id = p.id
+            AND l.user_id <> ${viewerId}::uuid
+            AND NOT (l.user_id = ANY(${silenced}::uuid[]))
+          ORDER BY l.created_at DESC, l.user_id DESC
+          LIMIT ${POST_LIKERS_SHOWN})
+        UNION ALL
+        (SELECT l.user_id, false AS followed, l.created_at
+           FROM post_likes AS l
+          WHERE l.post_id = p.id
+            AND l.user_id <> ${viewerId}::uuid
+            AND NOT (l.user_id = ANY(${silenced}::uuid[]))
+          ORDER BY l.created_at DESC, l.user_id DESC
+          LIMIT ${POST_LIKERS_SHOWN})
+      ) AS pick
+      ORDER BY pick.followed DESC, pick.created_at DESC, pick.user_id DESC`;
+    if (picks.length === 0) return posts;
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(picks.map((pick) => pick.user_id))] } },
+      select: userSummarySelect,
+    });
+    const summaries = new Map(
+      users.map((user) => [user.id, toUserSummary(user, this.assets.base)]),
+    );
+    const byPost = new Map<string, Post['likers']>();
+    for (const pick of picks) {
+      const named = byPost.get(pick.post_id) ?? [];
+      const summary = summaries.get(pick.user_id);
+      // The same person can come from both halves; a full line takes nobody else.
+      if (!summary || named.length >= POST_LIKERS_SHOWN) continue;
+      if (named.some((user) => user.id === summary.id)) continue;
+      byPost.set(pick.post_id, [...named, summary]);
+    }
+    return posts.map((post) => {
+      const likers = byPost.get(post.id);
+      return likers ? { ...post, likers } : post;
+    });
+  }
+
+  private async namingLikers(viewerId: string, page: Paginated<Post>): Promise<Paginated<Post>> {
+    return { ...page, items: await this.withLikers(viewerId, page.items) };
+  }
+
+  /**
    * 404 unless the viewer can open the post (as `getById` answers); gives the viewer's blocked
    * set for the list of people that follows. Whoever liked or reposted a post did it where
    * its readers see it, a private account as much as any other.
@@ -728,11 +806,14 @@ export class PostsService {
       take: query.limit + 1,
     });
     const hiddenSet = new Set(hidden);
-    return paginateBy(
-      rows,
-      query.limit,
-      (row) => ({ createdAt: row.createdAt, id: row.postId }),
-      (row) => toPost(row.post, this.assets.base, viewerId, { hidden: hiddenSet }),
+    return this.namingLikers(
+      viewerId,
+      paginateBy(
+        rows,
+        query.limit,
+        (row) => ({ createdAt: row.createdAt, id: row.postId }),
+        (row) => toPost(row.post, this.assets.base, viewerId, { hidden: hiddenSet }),
+      ),
     );
   }
 
@@ -756,8 +837,11 @@ export class PostsService {
       take: query.limit + 1,
     });
     const hiddenSet = new Set(hidden);
-    return paginate(rows, query.limit, (row) =>
-      toPost(row, this.assets.base, viewerId, { hidden: hiddenSet }),
+    return this.namingLikers(
+      viewerId,
+      paginate(rows, query.limit, (row) =>
+        toPost(row, this.assets.base, viewerId, { hidden: hiddenSet }),
+      ),
     );
   }
 }

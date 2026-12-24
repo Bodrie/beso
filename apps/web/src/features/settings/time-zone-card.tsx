@@ -51,7 +51,7 @@ export function TimeZoneCard() {
             value={saved ?? NOT_SET}
             disabled={update.isPending}
             onChange={(event) => update.mutate({ timeZone: event.target.value })}
-            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:text-sm"
+            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:pointer-fine:text-sm"
           >
             {saved === null ? (
               <option value={NOT_SET} disabled>

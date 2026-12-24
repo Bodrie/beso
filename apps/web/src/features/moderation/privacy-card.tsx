@@ -144,7 +144,7 @@ export function PrivacyCard() {
               const messagesFrom = MESSAGES_FROM.find((value) => value === event.target.value);
               if (messagesFrom) update.mutate({ messagesFrom });
             }}
-            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:text-sm"
+            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:pointer-fine:text-sm"
           >
             {MESSAGES_FROM.map((value) => (
               <option key={value} value={value}>
@@ -168,7 +168,7 @@ export function PrivacyCard() {
               const gameInvites = GAME_INVITES_FROM.find((value) => value === event.target.value);
               if (gameInvites) update.mutate({ gameInvites });
             }}
-            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:text-sm"
+            className="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 md:pointer-fine:text-sm"
           >
             {GAME_INVITES_FROM.map((value) => (
               <option key={value} value={value}>

@@ -355,6 +355,50 @@ test.describe('accessibility (signed in)', () => {
     await audits('dark');
   });
 
+  test('sudoku: a clash, notes and the solved card, light and dark', async ({ page }) => {
+    await page.goto('/games/sudoku');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sudoku' })).toBeVisible();
+    const board = page.getByRole('region', { name: 'Sudoku grid' });
+    await expect(board.getByRole('button')).toHaveCount(81);
+    // A digit already given in the first open cell's row: a clash, drawn in red.
+    const open = board.getByRole('button', { name: /, empty/ }).first();
+    const row = /^Row (\d)/.exec((await open.getAttribute('aria-label')) ?? '')?.[1];
+    const given = await board
+      .getByRole('button', { name: new RegExp(`^Row ${row}, column \\d, \\d, given`) })
+      .first()
+      .getAttribute('aria-label');
+    const digit = /, (\d), given/.exec(given ?? '')?.[1];
+    if (!digit) throw new Error('No given digit in the row');
+    await open.click();
+    await page.keyboard.press(digit);
+    await expect(board.getByRole('button', { name: /clashes/ }).first()).toBeVisible();
+    // Pencil notes in the next open cell.
+    await board
+      .getByRole('button', { name: /, empty/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByRole('button', { name: /^1, \d left$/ }).click();
+    await expect(board.getByRole('button', { name: /notes 1/ })).toHaveCount(1);
+    await audit(page, '/games/sudoku (light)');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await audit(page, '/games/sudoku (dark)');
+
+    // Hints fill the grid cell by cell, the wrong one too, until it is solved: one press per
+    // try, tried again until the solved line shows.
+    const solved = page.getByText(/^Solved in \d+:\d\d \(Easy\)$/);
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Hint' }).click();
+      await expect(solved).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 60_000, intervals: [0] });
+    await expect(solved).toBeVisible();
+    await audit(page, 'a solved sudoku (dark)');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    await audit(page, 'a solved sudoku (light)');
+  });
+
   test('follow requests of a private account, light and dark', async ({ browser }) => {
     const context = await contextAs(browser, 'dana');
     const dana = await context.newPage();

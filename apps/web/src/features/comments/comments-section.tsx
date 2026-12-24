@@ -157,7 +157,7 @@ export function CommentsSection({
           value={text}
           onValueChange={setText}
           onKeyDown={onKeyDown}
-          className="min-h-9 py-1.5 text-sm"
+          className="min-h-9 py-1.5 text-sm pointer-coarse:text-base"
         />
         <Button type="submit" size="icon-sm" aria-label="Send comment" disabled={!canSend}>
           {create.isPending ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
@@ -464,7 +464,7 @@ function ReplyComposer({ postId, parentId, prefill, me, onSent, onClose }: Reply
         value={text}
         onValueChange={setText}
         onKeyDown={onKeyDown}
-        className="min-h-8 py-1 text-sm"
+        className="min-h-8 py-1 text-sm pointer-coarse:text-base"
       />
       <Button type="submit" size="icon-sm" aria-label="Send reply" disabled={!canSend}>
         {create.isPending ? <Loader2Icon className="animate-spin" /> : <SendIcon />}

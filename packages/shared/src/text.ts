@@ -137,7 +137,10 @@ export const hashtagSchema = z.pipe(
 
 export const trendingTagSchema = z.object({
   tag: z.string(),
-  /** Posts carrying the tag inside the trending window. */
+  /**
+   * Posts carrying the tag that the reader can open, however old: what the tag's page lists.
+   * The window only ranks the tags (ADR 0013 amendment 2026-12-22).
+   */
   count: z.int().check(z.nonnegative()),
 });
 export type TrendingTag = z.infer<typeof trendingTagSchema>;

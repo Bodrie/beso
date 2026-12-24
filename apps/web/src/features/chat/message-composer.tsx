@@ -296,7 +296,7 @@ export function MessageComposer({
             value={content}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="max-h-40 min-h-9 flex-1 resize-none py-1.5 text-sm"
+            className="max-h-40 min-h-9 flex-1 resize-none py-1.5 text-sm pointer-coarse:text-base"
           />
           {remaining <= 100 ? <CharacterCounter remaining={remaining} className="pb-2" /> : null}
           {canRecord ? (

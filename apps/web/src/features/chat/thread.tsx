@@ -68,10 +68,12 @@ import { SharedPostCard } from './shared-post-card';
 import { StoryQuote } from './story-quote';
 import { ConversationAvatar } from './conversation-avatar';
 import {
+  OWN_NOTES_HINT,
   attachmentPhrase,
   conversationName,
   directPeer,
   isAdmin,
+  isOwnNotes,
   memberById,
   quoteOf,
   reactionSummaryOf,
@@ -139,11 +141,13 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
   const { activateConversation, markRead, setTyping } = chat;
 
   const peer = directPeer(conversation, me.id);
+  // The viewer's notes to themselves: their own name and picture, and nobody to wait for.
+  const own = isOwnNotes(conversation, me.id);
   const name = conversationName(conversation, me.id);
   const admin = conversation.kind === 'group' && isAdmin(conversation, me.id);
   // The pin (R24) is either side's in a direct chat and the admins' in a group.
   const canPin = conversation.kind === 'direct' || admin;
-  const online = peer ? chat.isOnline(peer.id) : false;
+  const online = peer && !own ? chat.isOnline(peer.id) : false;
   const typingNames = chat
     .typingIn(conversation.id)
     .map((userId) => memberById(conversation, userId)?.user.name ?? 'Someone');
@@ -360,15 +364,17 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
     }
   };
 
-  const subtitle = typing
-    ? conversation.kind === 'direct'
-      ? 'typing…'
-      : typing
-    : peer
-      ? online
-        ? 'Online'
-        : `@${peer.username}`
-      : `${conversation.members.length} members`;
+  const subtitle = own
+    ? OWN_NOTES_HINT
+    : typing
+      ? conversation.kind === 'direct'
+        ? 'typing…'
+        : typing
+      : peer
+        ? online
+          ? 'Online'
+          : `@${peer.username}`
+        : `${conversation.members.length} members`;
 
   return (
     <div className={cn('flex h-full min-h-0 flex-col', className)}>
@@ -432,17 +438,20 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
           >
             <SearchIcon />
           </Button>
-          {/* The viewer's own (R22): the name stays, `aria-pressed` says whether it is on. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Mute chat"
-            aria-pressed={conversation.muted}
-            disabled={setMuted.isPending}
-            onClick={() => setMuted.mutate({ id: conversation.id, muted: !conversation.muted })}
-          >
-            {conversation.muted ? <BellOffIcon /> : <BellRingIcon />}
-          </Button>
+          {/* The viewer's own (R22): the name stays, `aria-pressed` says whether it is on.
+              Their notes to themselves never ring, so there is nothing to silence. */}
+          {own ? null : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Mute chat"
+              aria-pressed={conversation.muted}
+              disabled={setMuted.isPending}
+              onClick={() => setMuted.mutate({ id: conversation.id, muted: !conversation.muted })}
+            >
+              {conversation.muted ? <BellOffIcon /> : <BellRingIcon />}
+            </Button>
+          )}
           {admin && !renaming ? (
             <Button
               variant="ghost"
@@ -488,7 +497,9 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
           tabIndex={0}
           role="log"
-          aria-label={peer ? `Conversation with ${name}` : `Group ${name}`}
+          aria-label={
+            own ? 'Your notes to yourself' : peer ? `Conversation with ${name}` : `Group ${name}`
+          }
           // Off: with the default "polite" every page of history, every optimistic bubble and
           // every "Sending…"/"Seen" swap would be read out. New messages from others are
           // announced once, through the status line below the log.
@@ -506,9 +517,11 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
               <>
                 {messages.length === 0 ? (
                   <p className="text-muted-foreground py-10 text-center text-sm">
-                    {peer
-                      ? `This is the beginning of your conversation with ${name}.`
-                      : `This is the beginning of ${name}. Say hi to everyone.`}
+                    {own
+                      ? 'This is your own space: notes, links and pictures to keep. Only you see it.'
+                      : peer
+                        ? `This is the beginning of your conversation with ${name}.`
+                        : `This is the beginning of ${name}. Say hi to everyone.`}
                   </p>
                 ) : (
                   <MessageList
@@ -569,12 +582,13 @@ export function Thread({ conversation, embedded = false, className }: ThreadProp
       </output>
 
       <MessageComposer
-        recipientName={name}
+        recipientName={own ? 'yourself' : name}
         onSend={(outgoing) => {
           void send({ ...outgoing, replyTo: replyTo ? quoteOf(replyTo) : undefined });
           setReplyTo(null);
         }}
-        onTyping={(isTyping) => setTyping(conversation.id, isTyping)}
+        // Nobody is there to be told that the writer of their own notes is typing.
+        onTyping={own ? undefined : (isTyping) => setTyping(conversation.id, isTyping)}
         replyingTo={
           replyTo
             ? {

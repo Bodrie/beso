@@ -104,14 +104,83 @@ describe('conversations', () => {
       expect(upper.id).toBe(lower.id);
     });
 
-    it('refuse yourself, strangers and malformed ids', async () => {
-      await aliceAgent.put(`/api/v1/conversations/direct/${alice.id}`).expect(400);
+    it('refuse strangers and malformed ids', async () => {
       await aliceAgent.put(`/api/v1/conversations/direct/${GHOST}`).expect(404);
       const malformed = await aliceAgent.put('/api/v1/conversations/direct/nope').expect(400);
       expect(apiErrorSchema.parse(malformed.body)).toMatchObject({
         code: 'VALIDATION_ERROR',
         fields: { userId: expect.any(String) },
       });
+    });
+  });
+
+  describe('notes to oneself', () => {
+    it('are one thread with one member, where every message is stored once and is read', async () => {
+      const notes = conversationSchema.parse(
+        (await daveAgent.put(`/api/v1/conversations/direct/${dave.id}`).expect(200)).body,
+      );
+      expect(notes).toMatchObject({ kind: 'direct', title: null, lastMessage: null });
+      expect(memberIds(notes)).toEqual([dave.id]);
+      const again = conversationSchema.parse(
+        (await daveAgent.put(`/api/v1/conversations/direct/${dave.id}`).expect(200)).body,
+      );
+      expect(again.id).toBe(notes.id);
+      // Like any direct thread: listed once something was said.
+      expect((await list(daveAgent)).items.map((c) => c.id)).not.toContain(notes.id);
+
+      const first = await send(daveAgent, notes.id, 'buy milk');
+      await send(daveAgent, notes.id, 'call the plumber');
+      expect(first).toMatchObject({ senderId: dave.id, content: 'buy milk' });
+
+      const thread = messageListSchema.parse(
+        (await daveAgent.get(`/api/v1/conversations/${notes.id}/messages`).expect(200)).body,
+      );
+      // Nothing comes back as received: two messages written, two rows, both the writer's.
+      expect(thread.items.map((message) => message.content)).toEqual([
+        'call the plumber',
+        'buy milk',
+      ]);
+      expect(thread.items.every((message) => message.senderId === dave.id)).toBe(true);
+      expect((await list(daveAgent)).items[0]).toMatchObject({ id: notes.id, unreadCount: 0 });
+      expect(await conversation(daveAgent, notes.id)).toMatchObject({ unreadCount: 0 });
+    });
+
+    it("are the writer's alone, and found in the list by their own name", async () => {
+      const notes = conversationSchema.parse(
+        (await daveAgent.put(`/api/v1/conversations/direct/${dave.id}`).expect(200)).body,
+      );
+      await conversation(aliceAgent, notes.id, 404);
+      await aliceAgent
+        .post(`/api/v1/conversations/${notes.id}/messages`)
+        .send({ content: 'let me in' })
+        .expect(404);
+      // Alice's own notes are another thread.
+      const hers = conversationSchema.parse(
+        (await aliceAgent.put(`/api/v1/conversations/direct/${alice.id}`).expect(200)).body,
+      );
+      expect(hers.id).not.toBe(notes.id);
+
+      const found = conversationListSchema.parse(
+        (
+          await daveAgent
+            .get(`/api/v1/conversations?q=${encodeURIComponent(dave.username)}`)
+            .expect(200)
+        ).body,
+      );
+      expect(found.items.map((c) => c.id)).toContain(notes.id);
+    });
+
+    it('can be written to whatever the member lets others do', async () => {
+      const loner = await createUser(t.prisma);
+      const lonerAgent = await agentFor(loner);
+      await lonerAgent
+        .patch('/api/v1/users/me/settings')
+        .send({ messagesFrom: 'nobody' })
+        .expect(200);
+      const notes = conversationSchema.parse(
+        (await lonerAgent.put(`/api/v1/conversations/direct/${loner.id}`).expect(200)).body,
+      );
+      await send(lonerAgent, notes.id, 'still mine to write in');
     });
   });
 

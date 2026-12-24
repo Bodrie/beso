@@ -157,3 +157,34 @@ describe('who liked, reposted and quoted a post', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
 });
+
+describe('the "Liked by" line', () => {
+  it('names who liked a post under its actions, opens the list, and follows the viewer’s own like', async () => {
+    signedInAs(alice);
+    const [post] = seedPosts(1, { likeCount: 3, likers: [summaryOf(carol)] });
+    renderApp('/');
+    const user = userEvent.setup();
+
+    const article = await screen.findByRole('article', { name: 'Bob Brown' });
+    const line = within(article).getByRole('link', { name: 'Liked by Carol Clark and 2 others' });
+    expect(line).toHaveAttribute('href', `/p/${post!.id}/likes`);
+
+    await user.click(within(article).getByRole('button', { name: 'Like 3' }));
+    expect(
+      await within(article).findByRole('link', { name: 'Liked by you, Carol Clark and 2 others' }),
+    ).toBeInTheDocument();
+  });
+
+  it('is the way to the likes on the post page, which then counts only the reposts', async () => {
+    signedInAs(alice);
+    const [post] = seedPosts(1, { likeCount: 2, repostCount: 1, likers: [summaryOf(carol)] });
+    renderApp(`/p/${post!.id}`);
+
+    const article = await screen.findByRole('article', { name: 'Bob Brown' });
+    expect(
+      within(article).getByRole('link', { name: 'Liked by Carol Clark and 1 other' }),
+    ).toBeInTheDocument();
+    expect(within(article).queryByRole('link', { name: '2 likes' })).not.toBeInTheDocument();
+    expect(within(article).getByRole('link', { name: '1 repost' })).toBeInTheDocument();
+  });
+});

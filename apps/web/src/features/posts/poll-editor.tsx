@@ -101,7 +101,7 @@ export function PollEditor({ value, onChange, onRemove, problem }: PollEditorPro
           onChange={(event) =>
             onChange({ ...value, duration: pollDurationSchema.parse(event.target.value) })
           }
-          className="border-input bg-background focus-visible:ring-ring/50 h-8 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none dark:bg-input/30"
+          className="border-input bg-background focus-visible:ring-ring/50 h-8 rounded-md border px-2 text-sm pointer-coarse:text-base focus-visible:ring-2 focus-visible:outline-none dark:bg-input/30"
         >
           {POLL_DURATIONS.map((duration) => (
             <option key={duration} value={duration}>

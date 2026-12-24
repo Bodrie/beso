@@ -26,6 +26,7 @@ import { ConversationAvatar } from './conversation-avatar';
 import {
   conversationName,
   directPeer,
+  isOwnNotes,
   memberById,
   messagePreview,
   typingText,
@@ -151,6 +152,7 @@ function ConversationItem({ conversation }: { conversation: Conversation }) {
   const { conversationId } = useParams();
   const { lastMessage, unreadCount } = conversation;
   const peer = directPeer(conversation, me.id);
+  const own = isOwnNotes(conversation, me.id);
   const name = conversationName(conversation, me.id);
   const active = conversationId === conversation.id;
   const typing = typingText(
@@ -160,8 +162,9 @@ function ConversationItem({ conversation }: { conversation: Conversation }) {
     }),
   );
   // A system line reads as a sentence of its own; a deleted message says so without a picture.
+  // In one's own notes every line is one's own, so saying so tells nothing.
   const senderPrefix =
-    lastMessage === null || lastMessage.kind === 'system'
+    lastMessage === null || lastMessage.kind === 'system' || own
       ? ''
       : lastMessage.senderId === me.id
         ? 'You: '
@@ -181,7 +184,7 @@ function ConversationItem({ conversation }: { conversation: Conversation }) {
       >
         <span className="relative shrink-0">
           <ConversationAvatar conversation={conversation} meId={me.id} size="lg" />
-          {peer ? <PresenceDot online={isOnline(peer.id)} /> : null}
+          {peer && !own ? <PresenceDot online={isOnline(peer.id)} /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">

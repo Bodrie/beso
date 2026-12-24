@@ -299,6 +299,34 @@ the asymmetry that makes such a switch feel unfair in a small community.
   gone. A window around the message (the other design) would have needed a second kind of
   cache for a thread and a way to stitch the two together.
 
+## Amendment 2026-12-22: notes to oneself (owner's request, R29)
+
+A member can write to themselves: a place for notes, links and pictures, and for posts sent
+there from the feed. The request named the trap as well: no message twice, and nothing that
+comes back as received.
+
+- **A direct conversation with one member.** `PUT /conversations/direct/:userId` with the
+  caller's own id no longer answers 400: it finds or creates the conversation whose
+  `direct_key` is their id twice and whose only member is them. No new kind, column or
+  migration. A message there is one row with one sender, so there is no second copy to show;
+  the unread count never counted one's own messages, so it stays 0; `message:new` goes to the
+  member's room once and reaches their tabs as any message of theirs does; web push, the sound,
+  the alert and the bubbles only ever concerned other people's messages.
+- **Nobody else is asked.** No block and no "who may message me" applies: the member who takes
+  messages from nobody still writes to themselves. Only they read it (404 for anyone else, as
+  for every conversation). Like any direct thread it is listed once something was said, and the
+  list's search finds it by the member's own name. Its messages count for the message badges
+  like any others; account deletion erases it with the other direct threads.
+- The alternatives were the member in the conversation twice, or a flag on a group of one: both
+  need every reader of `members` to know about them. One member in a direct conversation needs
+  the web to know one thing.
+- **Web.** That one thing is `isOwnNotes(conversation, me)`: a direct conversation in which
+  every member is the viewer. There `directPeer` answers the viewer and `conversationName`
+  their name with "(you)", the second line reads "Notes to yourself", and there is no presence
+  dot, no "Seen", no "You:" in the list row and no mute button. The way in is the first row of
+  the New message dialog (and `/messages/with/<own username>`); "Send" on a post offers the
+  viewer by name.
+
 ## Consequences
 
 - The web client addresses threads by conversation id (`/messages/:conversationId`); `/messages/with/:username` resolves a person to their direct thread and redirects. Member lists, per-member read receipts and multi-person typing all derive from the conversation's `members`; a group's avatar is its own picture when an admin set one (amendment 2026-10-31), a tile otherwise.

@@ -7,6 +7,7 @@ import { NotFoundPage } from '@/features/not-found/not-found-page';
 import { isApiClientError } from '@/lib/api/client';
 import { flattenPages } from '@/lib/infinite';
 import { usePageTitle } from '@/lib/use-page-title';
+import { likedByParts } from './liked-by-text';
 import { PostCard } from './post-card';
 import { PostSkeleton } from './post-skeleton';
 import { usePost } from './use-posts';
@@ -63,7 +64,9 @@ function PostDetail({ postId }: { postId: string }) {
  * `/p/:postId/`. Nothing while both are zero. Reposts count quotes too, as on the button.
  */
 function PostCounts({ post }: { post: Post }) {
-  if (post.likeCount === 0 && post.repostCount === 0) return null;
+  // Once the card's "Liked by" line names people, it is the way to the likes; not said twice.
+  const likes = likedByParts(post) ? 0 : post.likeCount;
+  if (likes === 0 && post.repostCount === 0) return null;
   const count = (value: number, one: string, list: string) =>
     value > 0 ? (
       <Link to={`/p/${post.id}/${list}`} className="hover:underline">
@@ -73,7 +76,7 @@ function PostCounts({ post }: { post: Post }) {
     ) : null;
   return (
     <p className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 px-5 pt-3 text-sm">
-      {count(post.likeCount, 'like', 'likes')}
+      {count(likes, 'like', 'likes')}
       {count(post.repostCount, 'repost', 'reposts')}
     </p>
   );

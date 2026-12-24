@@ -61,7 +61,7 @@ export function InlineEditor({
         onKeyDown={onKeyDown}
         ref={textareaRef}
         rows={2}
-        className="min-h-16 text-[15px]/6"
+        className="min-h-16 text-[15px]/6 pointer-coarse:text-base/6"
       />
       <div className="flex items-center gap-2">
         <CharacterCounter remaining={remaining} />
